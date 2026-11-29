@@ -2399,19 +2399,29 @@ function unpin(state: GameState, pin: Pin): void {
  * is in reach.
  */
 export function managerLine(state: GameState, department: Genre | undefined, rng: Rng = Math.random): Pin | null {
-  const lines: { pin: Pin; words: number }[] = [];
+  return pickManagerLine(managerLineChoices(state, department), rng);
+}
+
+function pickManagerLine(pool: Pin[], rng: Rng): Pin | null {
+  return pool.length > 0 ? pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))] : null;
+}
+
+function managerLineChoices(state: GameState, department: Genre | undefined): Pin[] {
+  const lines: Pin[] = [];
+  const fit: Pin[] = [];
+  const slots = departmentSlots(state, department).length;
   const genre = textGenre(state, department);
   for (const play of plays.values()) {
     if (play.genre !== genre) continue;
     const done = new Set(state.completed[play.id] ?? []);
     play.lines.forEach((line, index) => {
-      if (!done.has(index) && ownsLine(state, play, index) && inReach(state, line.letters, genre)) lines.push({ pin: { play: play.id, index }, words: line.words.length });
+      if (done.has(index) || !ownsLine(state, play, index) || !inReach(state, line.letters, genre)) return;
+      const pin = { play: play.id, index };
+      lines.push(pin);
+      if (line.words.length <= slots) fit.push(pin);
     });
   }
-  const slots = departmentSlots(state, department).length;
-  const fit = lines.filter((l) => l.words <= slots);
-  const pool = fit.length > 0 ? fit : lines;
-  return pool.length > 0 ? pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))].pin : null;
+  return fit.length > 0 ? fit : lines;
 }
 
 /** Whether a line has no more words than a department has word slots, so its slots can steer all of it. */
@@ -2472,17 +2482,23 @@ export function nextSlotChange(state: GameState, genre: Genre | undefined, boss:
  * time too). A manager with nothing to change is ready to change one at once.
  */
 export function manage(state: GameState, seconds = 0, rng: Rng = Math.random): void {
+  runManagers(state, seconds, rng, managerLine);
+}
+
+type ManagerLinePicker = (state: GameState, department: Genre | undefined, rng: Rng) => Pin | null;
+
+function runManagers(state: GameState, seconds: number, rng: Rng, pickLine: ManagerLinePicker): void {
   for (const genre of departmentGenres(state)) {
     const boss = managerOf(state, genre);
     if (!boss) continue;
     const t = boss.target;
     // A line longer than the slots can't be steered home, and writing lines is what pays for more
     // slots: when it's time to change a slot, a manager swaps such a line for one that fits, if any.
-    const swap = !!t && boss.slotWait <= seconds && !fitsSlots(state, genre, t) && fitsSlots(state, genre, managerLine(state, genre, rng));
+    const swap = !!t && boss.slotWait <= seconds && !fitsSlots(state, genre, t) && fitsSlots(state, genre, pickLine(state, genre, rng));
     if (!t || !lineStands(state, t) || swap) {
       if (t) unpin(state, t);
       const asked = slotsWanted(state, genre) > 0;
-      boss.target = managerLine(state, genre, rng);
+      boss.target = pickLine(state, genre, rng);
       const wanted = slotsWanted(state, genre);
       if (wanted > 0 && !asked) announce(state, `${boss.name ? `${boss.name}, the manager,` : 'A manager'} asks for ${wanted} more word slot${wanted === 1 ? '' : 's'} to steer a longer line (Word slots, in the shop).`);
       if (boss.target && state.pinned.length < maxPinnedLines && !state.pinned.some((p) => samePin(p, boss.target!))) {
@@ -2555,7 +2571,7 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
 }
 
 type TempOutput = { bananas: number; words: number };
-type OfflineTick = { tempOutput?: TempOutput };
+type OfflineTick = { pickLine: ManagerLinePicker; tempOutput?: TempOutput };
 
 function runTick(state: GameState, seconds: number, rng: Rng, lettersPerSecondCap: number, offline?: OfflineTick): void {
   if (seconds <= 0 || state.letters.length === 0) return;
@@ -2566,7 +2582,7 @@ function runTick(state: GameState, seconds: number, rng: Rng, lettersPerSecondCa
   noteManagerChairs(state);
   if (!offline) endTemps(state, seconds);
   for (const m of state.monkeys) m.petHappiness = Math.max(0, m.petHappiness - (petting.fadePerMinute * seconds) / 60);
-  manage(state, seconds, rng);
+  runManagers(state, seconds, rng, offline?.pickLine ?? managerLine);
   advanceResearch(state, seconds);
   checkLetterGifts(state);
   const royaltyRate = royalties(state);
@@ -2730,17 +2746,34 @@ export function checkAchievements(state: GameState): string[] {
   return got;
 }
 
+/** managerLine for catch-up, scanning the plays again only when the lines in reach can have changed. */
+function offlineManagerLinePicker(): ManagerLinePicker {
+  const cached = new Map<Genre | undefined, { key: string; pool: Pin[] }>();
+  return (state, department, rng) => {
+    // During catch-up, letters, owned texts and completed lines can only be added.
+    const completed = Object.values(state.completed).reduce((n, lines) => n + lines.length, 0);
+    const key = `${textGenre(state, department)}:${state.letters.length}:${state.owned.length}:${completed}`;
+    let entry = cached.get(department);
+    if (entry?.key !== key) {
+      entry = { key, pool: managerLineChoices(state, department) };
+      cached.set(department, entry);
+    }
+    return pickManagerLine(entry.pool, rng);
+  };
+}
+
 function nextTempDeparture(state: GameState, limit: number): number {
   for (const m of state.monkeys) if (isTemp(m)) limit = Math.min(limit, m.tempLeft);
   return limit;
 }
 
-/** Typing while away, in slices that end as temps leave, so each works until it goes. */
+/** Interleave manager slot changes and typing, and let temps work until they leave. */
 function simulateOfflineTyping(state: GameState, seconds: number, rng: Rng, tempOutput?: TempOutput): void {
   if (state.letters.length === 0) return;
-  const offline = { tempOutput };
+  const managed = state.monkeys.some((m) => m.manager && departmentSlots(state, monkeyGenre(state, m)).length > 0);
+  const offline = { pickLine: managed ? offlineManagerLinePicker() : managerLine, tempOutput };
   while (seconds > 0) {
-    const step = nextTempDeparture(state, seconds);
+    const step = nextTempDeparture(state, managed ? Math.min(seconds, 1) : seconds);
     runTick(state, step, rng, maxSimulatedLettersPerSecond, offline);
     seconds -= step;
   }

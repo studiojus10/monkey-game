@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { monkeyStats } from '../src/game/config';
-import { applyOfflineProgress } from '../src/game/logic';
+import { applyOfflineProgress, setPlays, setWordList, tick } from '../src/game/logic';
 import { deserialize, serialize } from '../src/game/save';
 import { createMonkey } from '../src/game/state';
 import { startedGame } from './start';
@@ -87,4 +87,39 @@ describe('offline progress', () => {
     expect(s).toEqual(before);
   });
 
+  it('gives a manager time to steer a second line during offline typing', () => {
+    setWordList(['CATS', 'DOGS', 'BIRD', 'FISH', 'SWAN', 'BEAR']);
+    setPlays([{
+      id: 'probe',
+      title: 'Probe',
+      genre: 'comedy',
+      lines: [
+        [1, 1, 'A', 'Cats dogs bird.'],
+        [1, 1, 'B', 'Fish swan bear.'],
+        [1, 1, 'C', 'Never.'],
+      ],
+    }]);
+    try {
+      const s = startedGame(0);
+      s.departments = ['comedy'];
+      s.owned = ['probe'];
+      s.letters = [...new Set('CATSDOGSBIRDFISHSWANBEARX')];
+      Object.assign(s.monkeys[0], plain);
+      s.monkeys.push({ ...createMonkey(), ...plain, number: 2, manager: true });
+      s.slots = [1, 2, 3].map((position) => ({ department: 'comedy', position, word: '', on: false }));
+      const raw = serialize(s);
+      const live = deserialize(raw, 0);
+      const resumed = deserialize(raw, 0);
+      const pickX = () => 0.999;
+      for (let i = 0; i < 210 * 4; i++) tick(live, 0.25, pickX);
+      applyOfflineProgress(resumed, 210 * 1000, pickX);
+      expect(live.completed.probe).toEqual([1, 0]);
+      expect(resumed.completed.probe).toEqual(live.completed.probe);
+      expect(resumed.lines).toBe(2);
+      expect(resumed.stats.linesTyped).toBeGreaterThanOrEqual(2);
+    } finally {
+      setPlays([]);
+      setWordList([]);
+    }
+  });
 });
