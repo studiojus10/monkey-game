@@ -2399,19 +2399,29 @@ function unpin(state: GameState, pin: Pin): void {
  * is in reach.
  */
 export function managerLine(state: GameState, department: Genre | undefined, rng: Rng = Math.random): Pin | null {
-  const lines: { pin: Pin; words: number }[] = [];
+  return pickManagerLine(managerLineChoices(state, department), rng);
+}
+
+function pickManagerLine(pool: Pin[], rng: Rng): Pin | null {
+  return pool.length > 0 ? pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))] : null;
+}
+
+function managerLineChoices(state: GameState, department: Genre | undefined): Pin[] {
+  const lines: Pin[] = [];
+  const fit: Pin[] = [];
+  const slots = departmentSlots(state, department).length;
   const genre = textGenre(state, department);
   for (const play of plays.values()) {
     if (play.genre !== genre) continue;
     const done = new Set(state.completed[play.id] ?? []);
     play.lines.forEach((line, index) => {
-      if (!done.has(index) && ownsLine(state, play, index) && inReach(state, line.letters, genre)) lines.push({ pin: { play: play.id, index }, words: line.words.length });
+      if (done.has(index) || !ownsLine(state, play, index) || !inReach(state, line.letters, genre)) return;
+      const pin = { play: play.id, index };
+      lines.push(pin);
+      if (line.words.length <= slots) fit.push(pin);
     });
   }
-  const slots = departmentSlots(state, department).length;
-  const fit = lines.filter((l) => l.words <= slots);
-  const pool = fit.length > 0 ? fit : lines;
-  return pool.length > 0 ? pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))].pin : null;
+  return fit.length > 0 ? fit : lines;
 }
 
 /** Whether a line has no more words than a department has word slots, so its slots can steer all of it. */
@@ -2472,17 +2482,23 @@ export function nextSlotChange(state: GameState, genre: Genre | undefined, boss:
  * time too). A manager with nothing to change is ready to change one at once.
  */
 export function manage(state: GameState, seconds = 0, rng: Rng = Math.random): void {
+  runManagers(state, seconds, rng, managerLine);
+}
+
+type ManagerLinePicker = (state: GameState, department: Genre | undefined, rng: Rng) => Pin | null;
+
+function runManagers(state: GameState, seconds: number, rng: Rng, pickLine: ManagerLinePicker): void {
   for (const genre of departmentGenres(state)) {
     const boss = managerOf(state, genre);
     if (!boss) continue;
     const t = boss.target;
     // A line longer than the slots can't be steered home, and writing lines is what pays for more
     // slots: when it's time to change a slot, a manager swaps such a line for one that fits, if any.
-    const swap = !!t && boss.slotWait <= seconds && !fitsSlots(state, genre, t) && fitsSlots(state, genre, managerLine(state, genre, rng));
+    const swap = !!t && boss.slotWait <= seconds && !fitsSlots(state, genre, t) && fitsSlots(state, genre, pickLine(state, genre, rng));
     if (!t || !lineStands(state, t) || swap) {
       if (t) unpin(state, t);
       const asked = slotsWanted(state, genre) > 0;
-      boss.target = managerLine(state, genre, rng);
+      boss.target = pickLine(state, genre, rng);
       const wanted = slotsWanted(state, genre);
       if (wanted > 0 && !asked) announce(state, `${boss.name ? `${boss.name}, the manager,` : 'A manager'} asks for ${wanted} more word slot${wanted === 1 ? '' : 's'} to steer a longer line (Word slots, in the shop).`);
       if (boss.target && state.pinned.length < maxPinnedLines && !state.pinned.some((p) => samePin(p, boss.target!))) {
@@ -2551,18 +2567,28 @@ export function buyTypewriter(state: GameState, index = 0): boolean {
 }
 
 export function tick(state: GameState, seconds: number, rng: Rng = Math.random, lettersPerSecondCap = maxSimulatedLettersPerSecond): void {
+  runTick(state, seconds, rng, lettersPerSecondCap);
+}
+
+type TempOutput = { bananas: number; words: number };
+type OfflineTick = { pickLine: ManagerLinePicker; tempOutput?: TempOutput };
+
+function runTick(state: GameState, seconds: number, rng: Rng, lettersPerSecondCap: number, offline?: OfflineTick): void {
   if (seconds <= 0 || state.letters.length === 0) return;
   state.stats.secondsTyping += seconds;
   giveTraits(state, rng);
   drawCandidates(state, seconds, rng);
   for (const m of state.monkeys) m.worked += seconds;
   noteManagerChairs(state);
-  endTemps(state, seconds);
+  if (!offline) endTemps(state, seconds);
   for (const m of state.monkeys) m.petHappiness = Math.max(0, m.petHappiness - (petting.fadePerMinute * seconds) / 60);
-  manage(state, seconds, rng);
+  runManagers(state, seconds, rng, offline?.pickLine ?? managerLine);
   advanceResearch(state, seconds);
   checkLetterGifts(state);
-  earn(state, royalties(state) * seconds);
+  const royaltyRate = royalties(state);
+  earn(state, royaltyRate * seconds);
+  const tempOutput = offline?.tempOutput;
+  if (tempOutput && royaltyRate > 0) tempOutput.bananas += (royaltyRate - royaltyRateFor(state, false)) * seconds;
   crackSafes(state, seconds, rng);
   unlockGreek(state);
   shelveBooks(state);
@@ -2588,21 +2614,40 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
   const share = total > budget ? budget / total : 1;
   const before = wordEarnings;
   const wordsBefore = state.wordsTyped;
+  let tempWords = 0;
+  let tempWordEarnings = 0;
   due.forEach((n, i) => {
     const typed = share < 1 ? Math.round(n * share) : n;
+    const bananas = state.currency;
+    const words = state.wordsTyped;
+    const wordBananas = wordEarnings;
     for (let k = 0; k < typed; k++) typeLetter(state, i, rng);
+    if (tempOutput && typed > 0 && isTemp(state.monkeys[i])) {
+      tempOutput.bananas += state.currency - bananas; // includes any line or milestone rewards
+      tempWords += state.wordsTyped - words;
+      tempWordEarnings += wordEarnings - wordBananas;
+    }
   });
   // Letters past the budget earn what the simulated ones did for words, on average.
   let typed = wordEarnings - before;
   if (share < 1) {
     const extra = total / Math.max(1, due.reduce((a, n) => a + Math.round(n * share), 0)) - 1;
+    const words = state.wordsTyped - wordsBefore;
+    const estimatedWords = Math.round(words * extra);
     earn(state, (wordEarnings - before) * extra);
     typed *= 1 + extra;
-    state.wordsTyped += Math.round((state.wordsTyped - wordsBefore) * extra);
+    state.wordsTyped += estimatedWords;
+    // This estimate is for work within this slice, including temps still on shift.
+    if (tempOutput) {
+      tempOutput.bananas += tempWordEarnings * extra;
+      tempWords += estimatedWords - Math.round((words - tempWords) * extra);
+    }
   }
+  if (tempOutput) tempOutput.words += tempWords;
   // The recent rate, over about bananaRateSeconds (temps are priced by it).
   const k = 1 - Math.exp(-seconds / bananaRateSeconds);
   state.bananaRate += (typed / seconds - state.bananaRate) * k;
+  if (offline) endTemps(state, seconds);
   checkAchievements(state);
 }
 
@@ -2701,10 +2746,54 @@ export function checkAchievements(state: GameState): string[] {
   return got;
 }
 
+/** managerLine for catch-up, scanning the plays again only when the lines in reach can have changed. */
+function offlineManagerLinePicker(): ManagerLinePicker {
+  const cached = new Map<Genre | undefined, { key: string; pool: Pin[] }>();
+  return (state, department, rng) => {
+    // During catch-up, letters, owned texts and completed lines can only be added.
+    const completed = Object.values(state.completed).reduce((n, lines) => n + lines.length, 0);
+    const key = `${textGenre(state, department)}:${state.letters.length}:${state.owned.length}:${completed}`;
+    let entry = cached.get(department);
+    if (entry?.key !== key) {
+      entry = { key, pool: managerLineChoices(state, department) };
+      cached.set(department, entry);
+    }
+    return pickManagerLine(entry.pool, rng);
+  };
+}
+
+function nextTempDeparture(state: GameState, limit: number): number {
+  for (const m of state.monkeys) if (isTemp(m)) limit = Math.min(limit, m.tempLeft);
+  return limit;
+}
+
+/** Interleave manager slot changes and typing, and let temps work until they leave. */
+function simulateOfflineTyping(state: GameState, seconds: number, rng: Rng, tempOutput?: TempOutput): void {
+  if (state.letters.length === 0) return;
+  const managed = state.monkeys.some((m) => m.manager && departmentSlots(state, monkeyGenre(state, m)).length > 0);
+  const offline = { pickLine: managed ? offlineManagerLinePicker() : managerLine, tempOutput };
+  while (seconds > 0) {
+    const step = nextTempDeparture(state, managed ? Math.min(seconds, 1) : seconds);
+    runTick(state, step, rng, maxSimulatedLettersPerSecond, offline);
+    seconds -= step;
+  }
+}
+
+/** Real-time clocks continue beyond the typing budget, with temps on shift until they leave. */
+function advanceOfflineClocks(state: GameState, seconds: number): void {
+  while (seconds > 0) {
+    const step = nextTempDeparture(state, seconds);
+    advanceResearch(state, step);
+    for (const m of state.monkeys) m.worked += step;
+    endTemps(state, step);
+    seconds -= step;
+  }
+}
+
 /**
  * Credits typing for time spent away. Returns the points earned. Long
  * absences with many monkeys simulate only the first maxOfflineLetters
- * letters and scale up the points and words from those.
+ * letters and scale up the continuing workforce's points and words.
  */
 export function applyOfflineProgress(state: GameState, now: number, rng: Rng = Math.random): number {
   const away = Math.max(0, (now - state.lastSaved) / 1000);
@@ -2712,17 +2801,16 @@ export function applyOfflineProgress(state: GameState, now: number, rng: Rng = M
   const seconds = Math.min(away, maxOfflineSeconds);
   const letters = seconds * state.monkeys.reduce((n, m) => n + (isTypist(m) ? monkeySpeed(state, m) : 0), 0);
   const simulated = Math.min(1, maxOfflineLetters / Math.max(letters, 1));
+  const simulatedSeconds = seconds * simulated;
   const before = state.currency;
   const wordsBefore = state.wordsTyped;
-  tick(state, seconds * simulated, rng);
-  // Research runs in real time: the whole time away, not just what was simulated.
-  if (state.letters.length > 0) advanceResearch(state, away - seconds * simulated);
-  // So does the time each monkey has worked at the company.
-  if (state.letters.length > 0) for (const m of state.monkeys) m.worked += away - seconds * simulated;
   const scale = 1 / simulated - 1;
+  const tempOutput = scale > 0 && state.monkeys.some(isTemp) ? { bananas: 0, words: 0 } : undefined;
+  simulateOfflineTyping(state, simulatedSeconds, rng, tempOutput);
+  if (state.letters.length > 0) advanceOfflineClocks(state, away - simulatedSeconds);
   if (scale > 0) {
-    earn(state, (state.currency - before) * scale);
-    state.wordsTyped += Math.round((state.wordsTyped - wordsBefore) * scale);
+    earn(state, Math.max(0, state.currency - before - (tempOutput?.bananas ?? 0)) * scale);
+    state.wordsTyped += Math.round((state.wordsTyped - wordsBefore - (tempOutput?.words ?? 0)) * scale);
   }
   return state.currency - before;
 }
@@ -3181,8 +3269,12 @@ export function popularity(state: GameState): { lines: number; pages: number } {
 
 /** Bananas a second Marketing earns: royalties on finished scenes and Folio pages, per marketing monkey at its desk (more or less by how it feels about marketing), raised by tactics. */
 export function royalties(state: GameState): number {
+  return royaltyRateFor(state, true);
+}
+
+function royaltyRateFor(state: GameState, includeTemps: boolean): number {
   const working = marketers(state)
-    .filter((i) => canReachDesk(state, state.monkeys[i]) && deskOf(state, i) !== undefined)
+    .filter((i) => (includeTemps || !isTemp(state.monkeys[i])) && canReachDesk(state, state.monkeys[i]) && deskOf(state, i) !== undefined)
     .reduce((n, i) => n + (1 + jobBonus(state.monkeys[i])) * (1 + traitBonus(state, state.monkeys[i], 'speed')), 0);
   if (working <= 0) return 0;
   const { lines, pages } = popularity(state);
