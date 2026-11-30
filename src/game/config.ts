@@ -313,19 +313,18 @@ export const office = {
   mapWidth: 18, // squares across the office map before new rooms go below instead
   // The most squares a room of each kind can grow to (Justin, 2026-11-30: so
   // the player can't pile furniture into ever bigger rooms). A department's
-  // room holds its 5 typists' desks and temps with room to spare; a manager's
-  // office starts at 2 x 2. Rooms already bigger in old saves keep their size
-  // but can't grow. Placeholders.
+  // Justin, 2026-11-30: 24 squares for every kind. Rooms already bigger in
+  // old saves keep their size but can't grow. Placeholders.
   maxSquares: {
-    department: 16,
-    break: 12,
-    office: 6,
-    lab: 12,
-    hr: 12,
-    marketing: 12,
-    codebreaking: 12,
-    records: 12,
-    library: 12,
+    department: 24,
+    break: 24,
+    office: 24,
+    lab: 24,
+    hr: 24,
+    marketing: 24,
+    codebreaking: 24,
+    records: 24,
+    library: 24,
   } as Record<RoomKind, number>,
 };
 
