@@ -744,7 +744,7 @@ describe('office space on screen', () => {
     const text = plain(renderOffice(s));
     expect(text).toContain(' INFINITE MONKEYS > OFFICE ');
     expect(text).toContain('\n\n+-C-----+\n|[@]  . :\n|       |\n| .   . |\n+-------+');
-    expect(squash(text)).toContain('\n C Comedies Department 4/16 none - Bobo\n');
+    expect(squash(text)).toContain('\n C Comedies Department 4/24 none - Bobo\n');
     expect(text).toContain('[r] build a room');
     expect(text).toContain('[n] open a department');
     expect(text).not.toContain('Each monkey gets a desk'); // how rooms work is on the [/] page
@@ -783,13 +783,13 @@ describe('office space on screen', () => {
     s.furniture.push({ kind: 'tv', room: 'r3', x: s.office[2].cells[0][0], y: s.office[2].cells[0][1] });
     const text = squash(renderOffice(s));
     expect(text).toContain('\n # ROOM SIZE LOUNGE EFFECTS WHO\n');
-    expect(text).toContain('\n C Comedies Department 4/16 Break room recovers 40% faster, +3% happy M-1\n');
-    expect(text).toContain('\n T Tragedies Department 9/16 Break room recovers 40% faster, +3% happy\n');
-    expect(text).toContain('\n B Break room 9/12 - - lounge of Comedies Department, Tragedies Department\n');
+    expect(text).toContain('\n C Comedies Department 4/24 Break room recovers 40% faster, +3% happy M-1\n');
+    expect(text).toContain('\n T Tragedies Department 9/24 Break room recovers 40% faster, +3% happy\n');
+    expect(text).toContain('\n B Break room 9/24 - - lounge of Comedies Department, Tragedies Department\n');
     // On a narrow screen who works in each room goes under it.
     const narrow = plain(renderOffice(s, '', null, -1, false, null, 80));
     expect(narrow).toContain(' #  ROOM                  SIZE  LOUNGE      EFFECTS\n');
-    expect(narrow).toContain('\n B  Break room            9/12  -           -\n      lounge of Comedies Department, Tragedies Department\n');
+    expect(narrow).toContain('\n B  Break room            9/24  -           -\n      lounge of Comedies Department, Tragedies Department\n');
     for (const row of narrow.split('\n')) expect(row.length).toBeLessThan(80);
   });
 
@@ -987,7 +987,7 @@ describe('feng shui on screen', () => {
     s.managerBook = false;
     s.furniture.pop();
     const read = plain(renderOffice(s));
-    expect(squash(read)).toContain(' # ROOM SIZE CHI LOUNGE EFFECTS WHO\n C Comedies Department 4/16 80% ');
+    expect(squash(read)).toContain(' # ROOM SIZE CHI LOUNGE EFFECTS WHO\n C Comedies Department 4/24 80% ');
     expect(plain(renderOfficeHelp(s))).toContain('[b]       book'); // every key is on the help page
     expect(read).toContain('[/] all keys and help');
     const book = plain(renderFengShuiBook(s));
@@ -1022,10 +1022,10 @@ describe('managers and traits on screen', () => {
     expect(popup()).toMatch(/\[2\] Comedies manager \(0\/1\) \* [\d,]+ Bananas/);
     const map = plain(renderOffice(s));
     expect(map).toContain(' D ');
-    expect(squash(map)).toContain('CO Comedies Office 4/6 - - no manager yet');
+    expect(squash(map)).toContain('CO Comedies Office 4/24 - - no manager yet');
     expect(hireManager(s, 'comedy')).toBe(true);
     const hired = squash(plain(renderOffice(s)));
-    expect(hired).toContain('CO Comedies Office 4/6 - a slot every 30.0s M-6 (manager)');
+    expect(hired).toContain('CO Comedies Office 4/24 - a slot every 30.0s M-6 (manager)');
     expect(hired).not.toMatch(/Comedies Department[^\n]*M-6/);
     const office = Array.from({ length: storePages(s, 'furniture') }, (_, page) => plain(renderShop(s, 'furniture', page * storePageSize))).join('\n');
     expect(office).toContain("Manager's desk"); // a spare, in case one's needed
