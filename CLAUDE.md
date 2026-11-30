@@ -32,6 +32,7 @@ src/
     replacedTexts.ts the old and new scene layouts of texts replaced by other editions (textMap), for save migrations
     save.ts        versioned JSON (de)serialization: SAVE_VERSION (the format), gameVersion in every save, migrations (one per format version, run in order on older saves), saveVersions(); SaveStorage interface; deserialize() tolerates missing/corrupt fields
   cli/             terminal front end
+    keys.ts        createKeyStream(): key presses decoded from the input left once mouse events and terminal replies are taken out; a lone Escape is read after 30 ms, not readline's 500
     mouse.ts       mouse support: parseMouse() (SGR mouse sequences out of the input), targetAt() (the field under the mouse, highlighted on hover), clickPress()/mousePress() turn a click, right click or wheel into the key press it stands for
     inventory.ts   renderMonkeyPicker() (the menu of monkeys to give a hat or dye), hatChoices()/renderHatPicker() (the popup of inventory hats for a monkey's hat spot, from [i] and the roster's [h]), inventoryRows() and renderInventory() (the [i] screen: each monkey's typewriter and hat, then the player's inventory of hats and furniture)
     main.ts        entry: the [tab] page menu (currentPage, goTo, pageMenu), loads data/words.txt and data/plays/*.json into the logic, loads save, applies offline progress, raw-mode keypress loop, redraw every 250ms and on resize (the game as tall as the window), autosave

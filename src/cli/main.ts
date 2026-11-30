@@ -1,6 +1,4 @@
 import { resolve } from 'node:path';
-import { emitKeypressEvents } from 'node:readline';
-import { PassThrough } from 'node:stream';
 import { achievements, safe, research, hr, marketing, codebreaking, records, library, departmentRules, desk, furnitureKinds, type RoomKind, hatColors, hats, maxMonkeyNameLength, maxPinnedLines, opening as openingRules, startingLetters, theme } from '../game/config';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -211,6 +209,7 @@ import {
 import { bookRows, renderBook, renderLibrary } from './library';
 import { askBackground, flipChanceText, bold, dim, fillUnderList, forLightBackground, inverseSpan, lightShade, screenTop, showCursors, spreadHeight, terminalBackground, terminalFrame, wrapAnsi } from './style';
 import { fitPage, fitRows } from './fit';
+import { createKeyStream } from './keys';
 import { labelPress, mouseOff, mouseOn, mousePress, parseMouse, targetAt, type MouseEvent } from './mouse';
 import { devTools } from '../game/dev';
 import { setLexicon } from '../game/grammar';
@@ -2529,9 +2528,7 @@ if (!process.stdin.isTTY) {
 
 // Keys reach handleKey through a stream with the mouse's escape sequences taken out;
 // each click or wheel turn becomes the key press it stands for.
-const keys = new PassThrough();
-emitKeypressEvents(keys);
-keys.on('keypress', pressKey);
+const keys = createKeyStream(pressKey);
 process.stdin.setRawMode(true);
 process.stdin.on('data', (chunk: Buffer) => {
   const background = terminalBackground(chunk.toString('utf8'));
