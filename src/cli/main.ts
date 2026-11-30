@@ -39,6 +39,8 @@ import {
   rotateFurniture,
   buyRoom,
   expandRoom,
+  roomFull,
+  roomMaxSize,
   sellSquare,
   takeApplicant,
   sellRoom,
@@ -71,6 +73,7 @@ import {
   departmentChoices,
   canAffordLetter,
   moveMonkeyTo,
+  demotePosts,
   posts,
   monkeyGenre,
   promoteMonkey,
@@ -212,7 +215,7 @@ import { devTools } from '../game/dev';
 import { setLexicon } from '../game/grammar';
 import { cheapestHire, columnBox, hirePosts, keyBox, promptBox, menuBox, overlay, postName, renderCandidates, renderTemps, confirmBox, renderApplicants, renderNewspaper, renderNote, newspaperTyped, renderManuscript, manuscriptTyped, renderPostPopup } from './hiring';
 import { hatChoices, inventoryRows, itemName, renderHatPicker, renderInventory, renderMonkeyPicker, type Holder, type Item } from './inventory';
-import { renderRoster, rosterActions, rosterKeys, rosterOrder, rosterPageRows } from './roster';
+import { renderRoster, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from './roster';
 import { achievementPageRows, dictionaryColumns, dictionaryPageRows, dictionaryRowFor, dictionaryWords, renderAchievements, renderDictionary, renderStats } from './stats';
 import { legendSize, renderFurniturePicker, sideName, furnitureName, inspectSquare, libraryBooks, renderFengShuiBook, renderManagerBook, renderOffice, renderOfficeHelp, roomName, type Cell } from './office';
 import { cycleDoor, cycleWindow, doorBetween, loungeOf, officeBounds, placeDoor, roomAt, servedBy, takeDoor, toggleHall, touchingRooms } from '../game/layout';
@@ -442,9 +445,18 @@ function startHire(managers = false): void {
   }
 }
 
-/** Opens the department popup to move monkey `i`. */
+/** Opens the department popup to move monkey `i` (for a manager, to demote it; with no open seat, it can only be fired). */
 function startMove(i: number): void {
   if (i < 0 || !state.monkeys[i]) return;
+  if (state.monkeys[i].manager && demotePosts(state, i).length === 0) {
+    const name = monkeyName(state, i);
+    if (!showingRoster) message = `No department has an open seat for ${name}: fire it from the roster ([m]) instead.`;
+    else {
+      confirmingFire = true;
+      ask(`No department has an open seat for ${name}. Fire it instead? It leaves for good; its hat goes into your inventory.`, 'Fire it');
+    }
+    return;
+  }
   choosingPost = { kind: 'move', monkey: i };
   if (postList().length === 0) {
     choosingPost = null;
@@ -467,7 +479,7 @@ function bossChoices(): string[] {
 /** The department popup's lines. */
 function postPopup(): string[] {
   const c = choosingPost!;
-  const title = c.kind === 'temp' ? `Which department gets the temp (${formatPrice(tempPrice(state, c.from))} ${theme.currency})?` : c.kind === 'hire' ? `Which department gets the new ${hiringManager ? 'manager' : 'monkey'}?` : `Move ${monkeyName(state, c.monkey)} to which department?`;
+  const title = c.kind === 'temp' ? `Which department gets the temp (${formatPrice(tempPrice(state, c.from))} ${theme.currency})?` : c.kind === 'hire' ? `Which department gets the new ${hiringManager ? 'manager' : 'monkey'}?` : state.monkeys[c.monkey]?.manager ? `Demote ${monkeyName(state, c.monkey)} to which department? It loses its manager upgrades.` : `Move ${monkeyName(state, c.monkey)} to which department?`;
   return renderPostPopup(state, title, postList(), postCursor, c.kind === 'hire', c.kind === 'hire' ? c.from : undefined);
 }
 
@@ -480,7 +492,8 @@ function pickPost(p: Post): void {
   }
   if (c.kind === 'move') {
     const name = monkeyName(state, c.monkey);
-    if (moveMonkeyTo(state, c.monkey, p.id)) message = `${name} now works in ${postName(state, p)}.`;
+    const was = state.monkeys[c.monkey]?.manager ? departmentName(state, monkeyGenre(state, state.monkeys[c.monkey])) : '';
+    if (moveMonkeyTo(state, c.monkey, p.id)) message = was ? `${name} is no longer the ${was} manager and now works in ${postName(state, p)}. Its chair is open: Promote or hire a manager, in the shop.` : `${name} now works in ${postName(state, p)}.`;
     // The roster's cursor stays on the monkey that moved.
     rosterCursor = Math.max(0, rosterOrder(state).indexOf(c.monkey));
     choosingPost = null;
@@ -2148,6 +2161,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       heldDoor.side = turn[heldDoor.side];
     } else if (str === 'x' && !holding) {
       if (officeGrowing) officeGrowing = '';
+      else if (here && roomFull(here) && !here.bought) message = `The ${roomName(state, here)} is as big as it can get (${roomMaxSize(here)} squares).`;
       else if (here) officeGrowing = here.id;
       else message = 'Put the cursor in the room you want to grow.';
     } else if (str === 'd' && !holding && !officeGrowing) {
@@ -2222,7 +2236,8 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       // Space (or enter) picks up and puts down: furniture first, else a door in the square's walls.
       if (officeGrowing) {
         const room = state.office.find((r) => r.id === officeGrowing);
-        if (here) message = 'That square is already part of a room. Choose a +.';
+        if (room && roomFull(room)) message = `The ${roomName(state, room)} is as big as it can get (${roomMaxSize(room)} squares).`;
+        else if (here) message = 'That square is already part of a room. Choose a +.';
         else if (state.sentences < squareCost(state)) message = noSentences;
         else if (!room || !expandRoom(state, room.id, [c.x, c.y])) message = 'Rooms grow onto empty squares next to them, not touching another room. Choose a +.';
       } else if (heldFurniture >= 0) {
@@ -2348,7 +2363,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     else if (str === 'n' && order[rosterCursor] !== undefined) startNaming(order[rosterCursor]);
     else if (str === 'd' && i !== undefined) startMove(i);
     else if ((key.name === 'return' || key.name === 'enter') && i !== undefined) {
-      keyMenu = { title: monkeyName(state, i), keys: rosterActions };
+      keyMenu = { title: monkeyName(state, i), keys: rosterActionsFor(state.monkeys[i]) };
       keyMenuCursor = 0;
     }
     return draw();

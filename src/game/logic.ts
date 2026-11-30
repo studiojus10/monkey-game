@@ -1311,12 +1311,24 @@ export function squareCost(state: GameState): number {
   return Math.ceil(officeRules.squareBaseCost * Math.pow(officeRules.squareCostGrowth, state.squaresBought) * (1 - researchBonus(state, 'squares')));
 }
 
+/** The most squares a room of this kind can grow to (office.maxSquares). */
+export function roomMaxSize(room: Pick<Room, 'kind'>): number {
+  return officeRules.maxSquares[room.kind] ?? Infinity;
+}
+
+/** Whether a room is as big as it can grow (rooms already bigger, from old saves, stay as they are). */
+export function roomFull(room: Room): boolean {
+  return room.cells.length >= roomMaxSize(room);
+}
+
 /**
  * Squares a room could grow into, in reading order: next to it, empty (not a
- * hallway) and not touching another room of its kind.
+ * hallway) and not touching another room of its kind. None once the room is
+ * full (roomFull).
  */
 export function expansionSquares(state: GameState, room: Room): [number, number][] {
   const out: [number, number][] = [];
+  if (roomFull(room)) return out;
   for (const [x, y] of room.cells) {
     for (const [nx, ny] of [[x, y - 1], [x - 1, y], [x + 1, y], [x, y + 1]] as [number, number][]) {
       if (!hasCell(room, nx, ny) && !out.some(([ox, oy]) => ox === nx && oy === ny) && roomCanUse(state, nx, ny, room)) out.push([nx, ny]);
@@ -3474,7 +3486,8 @@ export function postOf(state: GameState, m: MonkeyState): string {
 
 /**
  * Moves a monkey to another department, typing or staff (see posts), with
- * its desk. A manager who moves goes back to typing (or to its new job).
+ * its desk. A manager who moves is demoted: it goes back to typing (or to
+ * its new job) and loses its manager upgrades and streak (Justin, 2026-11-30).
  */
 export function moveMonkeyTo(state: GameState, index: number, postId: string): boolean {
   const m = state.monkeys[index];
@@ -3487,10 +3500,34 @@ export function moveMonkeyTo(state: GameState, index: number, postId: string): b
     m.manager = false;
     if (m.target) unpin(state, m.target);
     m.target = null;
+    m.managerLevel = 0;
+    m.sentenceStreak = 0;
+    m.slotWait = 0;
   }
   m.department = post.id;
   seatAtNewDesk(state, index, post.job === 'typing' ? departmentRoom(state, post.genre) : staffRoom(state, post.id));
   return true;
+}
+
+/**
+ * Where a manager can go if demoted (Justin, 2026-11-30): every department,
+ * typing or staff, with an open seat, its own department's typing desks
+ * included. Empty means it has to be fired instead.
+ */
+export function demotePosts(state: GameState, index: number): Post[] {
+  const m = state.monkeys[index];
+  if (!m?.manager) return [];
+  return posts(state, false).filter((p) => !p.blocked && p.id !== postOf(state, m));
+}
+
+/**
+ * Demotes a manager into a department with an open seat (see demotePosts):
+ * it loses its manager upgrades, and its department's chair stays open for
+ * another monkey to be promoted or hired.
+ */
+export function demoteManager(state: GameState, index: number, postId: string): boolean {
+  if (!state.monkeys[index]?.manager) return false;
+  return moveMonkeyTo(state, index, postId);
 }
 
 /** Takes away the desk a monkey sits at (not a manager's desk), so the others keep theirs. */
