@@ -21,7 +21,7 @@ import {
   managerSpeed,
   slotDelay,
 } from '../game/logic';
-import type { GameState } from '../game/state';
+import type { GameState, MonkeyState } from '../game/state';
 import { bySeniority, codebreakingStatus, recordsStatus, departmentName as deptName, dyed, hatEffect, staffViews, iconOf, speedText, traitNow } from './screen';
 import { formatDuration } from '../format';
 import { bold, dim, green, isCursor, shortKeyRow, red, rule, scrollMarks, titleBar, highlight, wrapAnsi } from './style';
@@ -29,8 +29,13 @@ import { bold, dim, green, isCursor, shortKeyRow, red, rule, scrollMarks, titleB
 /** What [enter] offers for the chosen monkey on the roster (Justin, 2026-10-21: an actions menu instead of a long key row). */
 export const rosterActions: [string, string][] = [['n', 'Rename'], ['d', 'Move department'], ['h', 'Change hat'], ['v', 'Sell its hat'], ['f', 'Fire']];
 
+/** The actions for one monkey: a manager's [d] demotes it (Justin, 2026-11-30: so a better-suited monkey can take its chair). */
+export function rosterActionsFor(m: MonkeyState | undefined): [string, string][] {
+  return m?.manager ? rosterActions.map(([k, what]) => [k, k === 'd' ? 'Demote' : what]) : rosterActions;
+}
+
 /** Every key of the roster; its key row shows the main ones, [/] the rest. */
-export const rosterKeys: [string, string][] = [['up/down', 'choose a monkey'], ['enter', 'actions'], ...rosterActions, ['esc', 'back']];
+export const rosterKeys: [string, string][] = [['up/down', 'choose a monkey'], ['enter', 'actions'], ...rosterActions.map(([k, what]): [string, string] => [k, k === 'd' ? 'Move department (managers: demote)' : what]), ['esc', 'back']];
 
 /** Monkeys shown at once in the roster's list; the list scrolls to keep the cursor in view. */
 export const rosterPageRows = 12;
