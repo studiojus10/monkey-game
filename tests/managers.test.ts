@@ -19,6 +19,10 @@ import {
   noteManagerChairs,
   promoteBlocker,
   promoteMonkey,
+  demoteManager,
+  demotePosts,
+  fireMonkey,
+  postOf,
   readManagerBook,
   roomDesks,
   setHour,
@@ -97,6 +101,43 @@ describe('promoting a monkey to manager', () => {
     expect(roomDesks(s2, room)).toHaveLength(desks - 1); // its typing desk is free for a new hire
     expect(new Set(s2.monkeys.map((_, i) => deskOf(s2, i))).size).toBe(s2.monkeys.length);
     expect(promoteBlocker(s2, 2)).toBe('has a manager');
+  });
+});
+
+describe('demoting a manager', () => {
+  it('sends it to a department with an open seat, without its manager upgrades, and its chair stays open', () => {
+    const s = department(managers.minDepartmentMonkeys + 1);
+    buyRoom(s, 'office', 'comedy');
+    expect(promoteMonkey(s, 0)).toBe(true);
+    const boss = s.monkeys[0];
+    boss.managerLevel = 3;
+    boss.sentenceStreak = 2;
+    expect(demoteManager(s, 1, 'comedy')).toBe(false); // not a manager
+    expect(demotePosts(s, 0).map((p) => p.id)).toContain('comedy'); // back to its own typists
+    expect(demoteManager(s, 0, 'comedy')).toBe(true);
+    expect(boss).toMatchObject({ manager: false, managerLevel: 0, sentenceStreak: 0, target: null });
+    expect(postOf(s, boss)).toBe('comedy');
+    expect(managerOf(s, 'comedy')).toBeUndefined();
+    expect(s.furniture[deskOf(s, 0)!]).toMatchObject({ kind: 'desk', room: departmentRoom(s, 'comedy')!.id });
+    expect(new Set(s.monkeys.map((_, i) => deskOf(s, i))).size).toBe(s.monkeys.length);
+    expect(promoteBlocker(s, 1)).toBe(''); // a better-suited monkey can take the chair
+    expect(promoteMonkey(s, 1)).toBe(true);
+  });
+
+  it('has nowhere to go when every department is full, so it can only be fired', () => {
+    const s = department(managers.minDepartmentMonkeys);
+    buyRoom(s, 'office', 'comedy');
+    expect(promoteMonkey(s, 0)).toBe(true);
+    const room = departmentRoom(s, 'comedy')!;
+    room.cells.push([3, 2], [3, 3], [4, 2], [4, 3]);
+    while (demotePosts(s, 0).length > 0) {
+      s.monkeys.push({ ...createMonkey(), department: 'comedy' });
+      const [x, y] = room.cells.find(([cx, cy]) => !s.furniture.some((f) => f.room === room.id && f.x === cx && f.y === cy))!;
+      s.furniture.push({ kind: 'desk', room: room.id, x, y });
+    }
+    expect(demoteManager(s, 0, 'comedy')).toBe(false); // full
+    expect(fireMonkey(s, 0)).toBe(true);
+    expect(managerOf(s, 'comedy')).toBeUndefined();
   });
 });
 
