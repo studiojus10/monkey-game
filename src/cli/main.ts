@@ -41,6 +41,8 @@ import {
   rotateFurniture,
   buyRoom,
   expandRoom,
+  roomFull,
+  roomMaxSize,
   sellSquare,
   takeApplicant,
   sellRoom,
@@ -2160,6 +2162,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       heldDoor.side = turn[heldDoor.side];
     } else if (str === 'x' && !holding) {
       if (officeGrowing) officeGrowing = '';
+      else if (here && roomFull(here) && !here.bought) message = `The ${roomName(state, here)} is as big as it can get (${roomMaxSize(here)} squares).`;
       else if (here) officeGrowing = here.id;
       else message = 'Put the cursor in the room you want to grow.';
     } else if (str === 'd' && !holding && !officeGrowing) {
@@ -2234,7 +2237,8 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       // Space (or enter) picks up and puts down: furniture first, else a door in the square's walls.
       if (officeGrowing) {
         const room = state.office.find((r) => r.id === officeGrowing);
-        if (here) message = 'That square is already part of a room. Choose a +.';
+        if (room && roomFull(room)) message = `The ${roomName(state, room)} is as big as it can get (${roomMaxSize(room)} squares).`;
+        else if (here) message = 'That square is already part of a room. Choose a +.';
         else if (state.sentences < squareCost(state)) message = noSentences;
         else if (!room || !expandRoom(state, room.id, [c.x, c.y])) message = 'Rooms grow onto empty squares next to them, not touching another room. Choose a +.';
       } else if (heldFurniture >= 0) {

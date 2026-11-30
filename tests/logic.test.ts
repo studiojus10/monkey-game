@@ -48,6 +48,8 @@ import {
   buyRoom,
   roomCost,
   expandRoom,
+  roomFull,
+  roomMaxSize,
   sellSquare,
   roomHireCost,
   takeApplicant,
@@ -1296,7 +1298,7 @@ describe('department limits and slots', () => {
       s.letters = ['A'];
       s.lines = 1e9;
       s.currency = s.sentences = 1e30;
-      for (let i = 0; i < 40; i++) s.office[0].cells.push(bestExpansion(s, s.office[0])!);
+      while (expansionSquares(s, s.office[0]).length > 0) s.office[0].cells.push(bestExpansion(s, s.office[0])!);
       while (s.monkeys.length < departmentRules.maxTypists) expect(buyMonkey(s)).toBe(true); // one department: automatic
       expect(buyMonkey(s)).toBe(false); // full of typists
       expect(toggleManager(s, 0)).toBe(true); // a manager frees a typing seat
@@ -1572,6 +1574,24 @@ describe('office space', () => {
     expect(expansionSquares(s, room).some(([x, y]) => x === -2 && y === 0)).toBe(true);
     s.sentences = 0;
     expect(expandRoom(s, room.id)).toBe(false);
+  });
+
+  it('stops a room growing at its most squares, leaving bigger old rooms as they are', () => {
+    const s = startedGame(0);
+    const room = s.office[0];
+    s.sentences = 1e12;
+    const most = office.maxSquares.department;
+    expect(roomMaxSize(room)).toBe(most);
+    while (room.cells.length < most) expect(expandRoom(s, room.id)).toBe(true);
+    expect(roomFull(room)).toBe(true);
+    expect(expansionSquares(s, room)).toEqual([]);
+    expect(expandRoom(s, room.id)).toBe(false);
+    expect(room.cells).toHaveLength(most);
+    // A room already over the cap (an old save) keeps its squares but can't grow.
+    room.cells.push([-5, -5]);
+    expect(expandRoom(s, room.id)).toBe(false);
+    expect(room.cells).toHaveLength(most + 1);
+    for (const kind of Object.keys(office.maxSquares) as (keyof typeof office.maxSquares)[]) expect(office.maxSquares[kind]).toBeGreaterThanOrEqual(managerOffice.width * managerOffice.height);
   });
 
   it('sells back squares bought onto a room, never below the size it came in', () => {
