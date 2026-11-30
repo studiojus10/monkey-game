@@ -4,6 +4,8 @@ import {
   storedFitting,
   departmentMonkeys,
   expansionSquares,
+  roomFull,
+  roomMaxSize,
   monkeyName,
   roomCost,
   roomGenre,
@@ -285,7 +287,9 @@ export function renderOffice(
         ? [[['arrows', 'move'], ['space', 'put it in'], ['r', 'next wall'], ['esc', 'cancel']]]
         : [];
   const doing = grow
-    ? `Growing the ${roomName(state, grow)}: move to a + and press [enter] to buy that square${grow.bought ? `, or onto one of the ${grow.bought} bought ([v] sells it back for ${formatPrice(squareRefund(state))} Sentences)` : ''}.`
+    ? roomFull(grow)
+      ? `The ${roomName(state, grow)} is as big as it can get (${roomMaxSize(grow)} squares)${grow.bought ? `: [v] on one of the ${grow.bought} bought sells it back for ${formatPrice(squareRefund(state))} Sentences` : ''}.`
+      : `Growing the ${roomName(state, grow)} (${grow.cells.length}/${roomMaxSize(grow)} squares): move to a + and press [enter] to buy that square${grow.bought ? `, or onto one of the ${grow.bought} bought ([v] sells it back for ${formatPrice(squareRefund(state))} Sentences)` : ''}.`
     : held >= 0
       ? (() => {
           const [w, h] = pieceSize(state.furniture[held].kind, state.furniture[held].turned);
@@ -356,7 +360,7 @@ function roomTable(state: GameState, columns = 0): string[] {
       cols: [
         names.get(r.id) ?? '?',
         roomName(state, r),
-        String(r.cells.length),
+        `${r.cells.length}/${roomMaxSize(r)}`,
         ...(state.fengShuiBook ? [r.kind === 'lab' || r.kind === 'hr' || r.kind === 'marketing' || r.kind === 'codebreaking' || r.kind === 'library' || r.kind === 'records' ? '-' : pct(roomChi(state, r))] : []),
         r.kind !== 'department' ? '-' : lounge ? roomName(state, lounge) : 'none',
         open.has(r.id) ? effects : 'NO WAY IN: add a door or hallway',
@@ -421,7 +425,8 @@ export function renderOfficeHelp(state: GameState, columns = 0): string {
     '   Every room needs a way in from your first room: doors (/) and hallways.',
     '   Rooms are labelled on the map by their first letter (two when they share one).',
     '   [l] opens the legend beside the map: arrows choose an item to light it up on the map.',
-    '   A room grows one square at a time ([x] on the map).',
+    '   A room grows one square at a time ([x] on the map), up to a most for its kind',
+    '   (the SIZE column: squares now / most).',
     '   While growing, [v] sells back a square you bought onto it, for what the',
     '   last square cost. A room never gets smaller than it came.',
     '   [v] on an empty square sells the whole room, if no monkeys work there',

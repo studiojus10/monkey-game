@@ -1311,12 +1311,24 @@ export function squareCost(state: GameState): number {
   return Math.ceil(officeRules.squareBaseCost * Math.pow(officeRules.squareCostGrowth, state.squaresBought) * (1 - researchBonus(state, 'squares')));
 }
 
+/** The most squares a room of this kind can grow to (office.maxSquares). */
+export function roomMaxSize(room: Pick<Room, 'kind'>): number {
+  return officeRules.maxSquares[room.kind] ?? Infinity;
+}
+
+/** Whether a room is as big as it can grow (rooms already bigger, from old saves, stay as they are). */
+export function roomFull(room: Room): boolean {
+  return room.cells.length >= roomMaxSize(room);
+}
+
 /**
  * Squares a room could grow into, in reading order: next to it, empty (not a
- * hallway) and not touching another room of its kind.
+ * hallway) and not touching another room of its kind. None once the room is
+ * full (roomFull).
  */
 export function expansionSquares(state: GameState, room: Room): [number, number][] {
   const out: [number, number][] = [];
+  if (roomFull(room)) return out;
   for (const [x, y] of room.cells) {
     for (const [nx, ny] of [[x, y - 1], [x - 1, y], [x + 1, y], [x, y + 1]] as [number, number][]) {
       if (!hasCell(room, nx, ny) && !out.some(([ox, oy]) => ox === nx && oy === ny) && roomCanUse(state, nx, ny, room)) out.push([nx, ny]);
