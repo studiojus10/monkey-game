@@ -7,6 +7,7 @@ import {
   roomFitsAt,
   chainSentences,
   hatCost,
+  hatPrice,
   unlocked,
   unlockNeeds,
   hatsForSale,
@@ -2030,11 +2031,26 @@ describe('hats', () => {
     expect(wearHat(s, 0, 'tophat')).toBe(true);
     expect(m.hat).toBe('');
     expect(s.stored.hats).toEqual({ cowboy: 1, tophat: 1 });
+    expect(hatPrice(s, 'tophat')).toBe(0);
+    expect(wearHat(s, 0, 'tophat')).toBe(true); // the store hands out the inventory's one first, free
+    expect(s.sentences).toBe(left);
+    expect(s.stored.hats).toEqual({ cowboy: 1 });
+    expect(hatsOwned(s, 'tophat')).toBe(1);
     const price = hatCost(s, 'tophat');
-    expect(wearHat(s, 0, 'tophat')).toBe(true); // the store always sells a new one
+    expect(hatPrice(s, 'tophat')).toBe(price);
+    s.monkeys.push(createMonkey());
+    expect(wearHat(s, 1, 'tophat')).toBe(true); // none left in the inventory: a new one
     expect(s.sentences).toBe(left - price);
-    expect(s.stored.hats).toEqual({ cowboy: 1, tophat: 1 });
     expect(hatsOwned(s, 'tophat')).toBe(2);
+  });
+
+  it('hands out an undyed hat from the inventory before a dyed one', () => {
+    const s = startedGame(0);
+    s.sentences = 0;
+    s.stored.hats = { 'tophat:red': 1, tophat: 1 };
+    expect(wearHat(s, 0, 'tophat')).toBe(true);
+    expect(s.monkeys[0]).toMatchObject({ hat: 'tophat', hatColor: '' });
+    expect(s.stored.hats).toEqual({ 'tophat:red': 1 });
   });
 
   it('has hats that share a price, and some very dear ones', () => {

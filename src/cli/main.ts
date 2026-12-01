@@ -6,7 +6,7 @@ import { isForeign, textToWords, type Genre, type PlayData } from '../game/plays
 import {
   applyOfflineProgress,
   dyeHat,
-  hatCost,
+  hatPrice,
   placeStoredFurniture,
   wearHat,
   buyFurniture,
@@ -627,9 +627,11 @@ function wearHatOn(i: number, id: string): string {
   const name = monkeyName(state, i);
   const hatName = hats.find((h) => h.id === id)!.name.toLowerCase();
   if (m.hat === id) return wearHat(state, i, id) ? `${name} takes off its ${hatName}.` : '';
-  if (state.sentences < hatCost(state, id)) return noSentences;
+  const cost = hatPrice(state, id);
+  if (state.sentences < cost) return noSentences;
   const old = m.hat ? hats.find((h) => h.id === m.hat)!.name.toLowerCase() : '';
-  return wearHat(state, i, id) ? `${name} puts on a new ${hatName}.${old ? ` Its ${old} goes into your inventory.` : ''}` : noSentences;
+  const which = cost === 0 ? `the ${hatName} from your inventory` : `a new ${hatName}`;
+  return wearHat(state, i, id) ? `${name} puts on ${which}.${old ? ` Its ${old} goes into your inventory.` : ''}` : noSentences;
 }
 
 /** Dyes monkey `i`'s hat `color` ('' washes it out); returns the message to show. */

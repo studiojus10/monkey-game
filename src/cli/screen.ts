@@ -7,7 +7,7 @@ import {
   folioMultiplierAfter,
   folioPagesNow,
   furnitureSpot,
-  hatCost,
+  hatPrice,
   hatsOwned,
   furnitureOwned,
   furnitureCost,
@@ -1093,14 +1093,14 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
           cost: [[dyeCost(state), 'sentences']],
         },
         ...inRevealOrder(state, hatsForSale(state), (h) => `hat:${h.id}`).map((h): ShopItem => {
-          const cost = hatCost(state, h.id);
+          const cost = hatPrice(state, h.id);
           const owned = hatsOwned(state, h.id);
           const someone = team.some((i) => state.monkeys[i].hat !== h.id);
-          const effect = hatEffect(h);
-          return { id: `hat:${h.id}`, star: someone && state.sentences >= cost, text: `${h.name}${owned > 0 ? ` (${owned})` : ''}`, glyph: `${h.icon}${monkeyIcon}`, effect, cost: [[cost, 'sentences']] };
+          const effect = cost === 0 ? `${hatEffect(h)}; free, from your inventory` : hatEffect(h);
+          return { id: `hat:${h.id}`, star: someone && state.sentences >= cost, text: `${h.name}${owned > 0 ? ` (${owned})` : ''}`, glyph: `${h.icon}${monkeyIcon}`, effect, ...(cost > 0 ? { cost: [[cost, 'sentences']] as [number, Currency][] } : {}) };
         }),
         ...lockedNote(state, hats),
-        { text: 'Hats taken off go into your inventory: [i] puts one back on for free.' },
+        { text: 'Hats taken off or left by temps go into your inventory: the store hands those out first, free ([i] picks one).' },
       ];
     }
   }
@@ -1145,8 +1145,9 @@ export function hatEffect(h: Hat): string {
 /** The monkey menu for giving a hat: its title, and a note for each monkey. */
 export function hatPick(state: GameState, id: string): { title: string; notes: string[] } {
   const h = hats.find((x) => x.id === id)!;
+  const cost = hatPrice(state, id);
   return {
-    title: `${h.name} (${priceNamed(hatCost(state, id), state.sentences, 'sentences')}): which monkey gets a new one?`,
+    title: cost === 0 ? `${h.name} (free, from your inventory): which monkey gets it?` : `${h.name} (${priceNamed(cost, state.sentences, 'sentences')}): which monkey gets a new one?`,
     notes: state.monkeys.map((m) =>
       m.hat === id ? 'wearing it: takes it off' : hatOf(m) ? `swaps its ${hats.find((x) => x.id === m.hat)!.name.toLowerCase()} (into your inventory)` : '',
     ),
