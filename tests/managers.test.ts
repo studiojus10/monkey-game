@@ -633,6 +633,7 @@ describe('temps', () => {
     expect(s.furniture.filter((f) => f.kind === 'desk')).toHaveLength(desks - 1);
     expect(s.monkeys.map((_, k) => s.furniture[L.deskOf(s, k)!])).toEqual(seats);
     expect(s.stored.hats[hats[0].id]).toBe(1);
+    expect(s.lately.news.at(-1)?.text).toBe(`${temp.name}'s ${hats[0].name.toLowerCase()} goes into your inventory.`); // said, so it isn't bought again
     const back = deserialize(serialize(s));
     expect(back.temps).toEqual(s.temps);
     expect(back.bananaRate).toBe(1e6);

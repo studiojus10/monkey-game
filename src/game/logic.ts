@@ -591,6 +591,11 @@ export function hatCost(state: GameState, id: string): number {
   return Math.ceil(h.cost * Math.pow(h.costGrowth, hatsOwned(state, id)));
 }
 
+/** What the store charges for a hat of a kind: nothing while one is in the inventory (it hands that one out), or a new one's hatCost. */
+export function hatPrice(state: GameState, id: string): number {
+  return storedHat(state, id) ? 0 : hatCost(state, id);
+}
+
 /** A monkey takes its hat off; it goes into the inventory, dye and all. */
 function takeOffHat(state: GameState, m: MonkeyState): void {
   if (!m.hat) return;
@@ -601,10 +606,10 @@ function takeOffHat(state: GameState, m: MonkeyState): void {
 }
 
 /**
- * Puts a hat on a monkey: a new one bought with Sentences (the store always
- * sells a new one, Justin 2026-10-16), or with `key` the one from the
- * inventory, for free. The hat it wore goes into the inventory. Buying the
- * kind it already wears takes that off instead.
+ * Puts a hat on a monkey: with `key` that one from the inventory, for free;
+ * without, one of the kind from the inventory if there is one (undyed first,
+ * free), or else a new one bought with Sentences. The hat it wore goes into
+ * the inventory. Buying the kind it already wears takes that off instead.
  */
 export function wearHat(state: GameState, index: number, id: string, key?: string): boolean {
   const m = state.monkeys[index];
@@ -613,7 +618,7 @@ export function wearHat(state: GameState, index: number, id: string, key?: strin
     takeOffHat(state, m);
     return true;
   }
-  const stored = key && state.stored.hats[key] ? key : undefined;
+  const stored = key ? (state.stored.hats[key] ? key : undefined) : storedHat(state, id);
   if (key && !stored) return false;
   if (!stored && !unlocked(state, hats.find((h) => h.id === id)?.unlock)) return false;
   const cost = stored ? 0 : hatCost(state, id);
@@ -3690,6 +3695,8 @@ export function endTemps(state: GameState, seconds: number): string[] {
     m.tempLeft -= seconds;
     if (m.tempLeft > 0) continue;
     left.unshift(monkeyName(state, i));
+    const hat = hats.find((h) => h.id === m.hat);
+    if (hat) announce(state, `${left[0]}'s ${hat.name.toLowerCase()} goes into your inventory.`);
     removeDesk(state, i); // its desk goes with it
     letGo(state, i);
   }

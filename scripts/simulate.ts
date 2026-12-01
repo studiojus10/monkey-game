@@ -44,7 +44,7 @@ import {
   expandRoom,
   furnitureCost,
   furnitureSpot,
-  hatCost,
+  hatPrice,
   wearHat,
   keyCost,
   letterCost,
@@ -198,7 +198,7 @@ function shop(): void {
     const rank = (id: string) => hats.findIndex((h) => h.id === id);
     for (const h of [...hats].reverse()) {
       const i = typists.find((k) => rank(s.monkeys[k].hat) < rank(h.id));
-      if (i !== undefined && s.sentences >= hatCost(s, h.id) * 2 && wearHat(s, i, h.id)) bought = true;
+      if (i !== undefined && s.sentences >= hatPrice(s, h.id) * 2 && wearHat(s, i, h.id)) bought = true;
     }
     if (!bought) break;
   }

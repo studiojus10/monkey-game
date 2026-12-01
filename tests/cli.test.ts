@@ -1114,8 +1114,11 @@ describe('hats on screen', () => {
     s.monkeys[0].hat = 'cap';
     expect(hatPick(s, 'crown').notes[0]).toBe('swaps its thinking cap (into your inventory)');
     s.stored.hats = { tophat: 1 };
-    expect(plain(hatPick(s, 'tophat').title)).toMatch(/^Top hat \(\d.* Sentences\): which monkey gets a new one\?$/); // the store sells new ones at full price
+    expect(plain(hatPick(s, 'tophat').title)).toBe('Top hat (free, from your inventory): which monkey gets it?'); // the inventory's one first
     expect(squash(renderShop(s, 'hats'))).toContain('Top hat (1)');
+    expect(squash(renderShop(s, 'hats'))).toMatch(/Top hat \(1\).*free, from your inventory ?$/m); // no price, so no lone *
+    s.stored.hats = {};
+    expect(plain(hatPick(s, 'tophat').title)).toMatch(/^Top hat \(\d.* Sentences\): which monkey gets a new one\?$/);
     expect(plain(dyeColorPrompt())).toContain('[1] Red   [2] Green');
     expect(plain(dyePick(s, 'red').title)).toBe("Red (150 Sentences): which monkey's hat?");
     expect(dyePick(s, 'red').notes).toEqual(['already', 'no hat']);
