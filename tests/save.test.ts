@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buyRoom, chooseFirstLetter, typeLetter } from '../src/game/logic';
+import { buyRoom, chooseFirstLetter, slotCost, typeLetter } from '../src/game/logic';
 import { connectedRooms } from '../src/game/layout';
 import { deserialize, serialize } from '../src/game/save';
 import { createInitialState, createMonkey } from '../src/game/state';
@@ -81,7 +81,7 @@ describe('save/load', () => {
     const s = deserialize(JSON.stringify({ version: 3, state: { currency: 7, letters: ['I', 'bad'] } }), 5);
     expect(s.currency).toBe(7);
     expect(s.letters).toEqual(['I']);
-    expect(s.monkeys).toEqual(startedGame(5).monkeys);
+    expect(s.monkeys).toEqual(startedGame(5).monkeys.map((m) => ({ ...m, performer: '' }))); // picked when it starts work
     expect(s.lastSaved).toBe(5);
   });
 });
@@ -230,5 +230,22 @@ describe('migrations', () => {
     expect(back.office[0].bought).toBe(3);
     expect(back.office.find((r) => r.id === 'r9')?.bought).toBeUndefined(); // no squares bought left for it
     expect(back.freeHires).toEqual([raw.state.office[0].department]); // departments built already had their free monkey
+  });
+
+  it("8 -> 9: word slots stay with a department's manager; without one they go and their Lines come back", () => {
+    const s = startedGame(0);
+    s.departments = ['comedy', 'tragedy'];
+    const raw = JSON.parse(serialize(s));
+    raw.version = 8;
+    raw.state.monkeys = [{ ...raw.state.monkeys[0], department: 'comedy', manager: true }, { ...raw.state.monkeys[0], department: 'tragedy' }];
+    raw.state.slots = [
+      { department: 'comedy', position: 1, word: 'AY', on: true },
+      { department: 'tragedy', position: 1, word: 'NO', on: true },
+      { department: 'tragedy', position: 2, word: 'MY', on: true },
+    ];
+    raw.state.lines = 5;
+    const back = deserialize(JSON.stringify(raw));
+    expect(back.slots.map((x) => x.department)).toEqual(['comedy']);
+    expect(back.lines).toBe(5 + slotCost(0) + slotCost(1));
   });
 });

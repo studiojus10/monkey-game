@@ -1,11 +1,8 @@
 import { GAME_VERSION } from '../version';
-import { records, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening } from '../game/config';
+import { records, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
 import {
   availableKeys,
-  canPublishFolio,
   folioMultiplier,
-  folioMultiplierAfter,
-  folioPagesNow,
   furnitureSpot,
   hatCost,
   hatsOwned,
@@ -34,11 +31,19 @@ import {
   wordKeySpellsNeeded,
   keysUnlocked,
   letterCost,
-  letterWordsCost,
   lettersHeld,
   canAffordLetter,
   monkeySpeed,
   currentSpeed,
+  clockText,
+  monkeyPhase,
+  shiftPhase,
+  nightShiftOpen,
+  paycheckLate,
+  weekNote,
+  rentShare,
+  lightsOff,
+  unpaid,
   ownedProgress,
   ownsLine,
   ownsScene,
@@ -55,7 +60,7 @@ import {
   typingUpgradeCost,
   skillCap,
   typewriterCost,
-  typewriterName,
+  payShare,
   traitOf,
   roomMates,
   traitBonus,
@@ -106,11 +111,12 @@ import {
   shopRevealed,
   shopRevealsNow,
   researchList,
+  canSwapManager,
 } from '../game/logic';
 import { departmentOf, isForeign, lineLocation, sceneName, textToWords, type Genre, type Play } from '../game/plays';
 import { devTools } from '../game/dev';
 
-import type { GameState, MonkeyState, Pin } from '../game/state';
+import type { GameState, MonkeyState, PayrollEvent, Pin } from '../game/state';
 import { formatAmount, formatDuration, formatMultiplier, formatNumber, formatPrice } from '../format';
 import { inGroups, rotorNames } from '../game/enigma';
 import { shortKeyRow, flipChanceText, affordable, coverBottom, fillHeight, blue, bold, currencyColors, dim, furnitureColor, green, inverse, cursorsOn, isCursor, keyRow, padVisible, plainText, red, rule, scrollMarks, spreadHeight, titleBar, wrapAnsi, yellow, highlight } from './style';
@@ -197,7 +203,7 @@ export function renderLetterPicker(state: GameState, free: boolean, cursor: numb
     .join(' ');
   const title = free
     ? `${state.letterGiftFor ? `A free letter for ${state.letterGiftFor}!` : 'A new letter key!'} Choose one.${state.freeLetters > 1 ? `  (${state.freeLetters} letters to choose)` : ''}`
-    : `Buy a letter for ${priceNamed(letterCost(lettersHeld(state)), state.currency)}${letterWordsCost(lettersHeld(state)) > 0 ? ` and ${priceNamed(letterWordsCost(lettersHeld(state)), state.words, 'words')}` : ''}.`;
+    : `Buy a letter for ${priceNamed(letterCost(lettersHeld(state)), state.currency)}.`;
   return [
     titleBar(state, 'Letters', columns),
     '',
@@ -308,13 +314,108 @@ export function speedText(n: number): string {
   return `${text}/s`;
 }
 
-/** A typist's energy as a percent, green when fresh, yellow when tiring, red when nearly spent; Resting in blue on a break. */
-function energyText(m: MonkeyState): string {
+/** A typist's energy as a percent, green when fresh, yellow when tiring, red when nearly spent; Break or Lunch in blue, Home dim, off its shift. */
+function energyText(state: GameState, m: MonkeyState): string {
   if (!isTypist(m)) return dim('-'.padStart(col.energy));
-  if (m.resting) return blue('Resting'.padStart(col.energy));
+  const phase = monkeyPhase(state, m);
+  if (phase.kind === 'break') return blue(phase.name.padStart(col.energy));
+  if (phase.kind === 'home') return dim(phase.name.padStart(col.energy));
   const p = Math.round(m.energy * 100);
   const text = `${p}%`.padStart(col.energy);
   return p > energyColors.green ? green(text) : p > energyColors.yellow ? yellow(text) : red(text);
+}
+
+/** Whether the Payroll store has a report or checks: once a week has ended or a check is due. */
+export function payrollOpen(state: GameState): boolean {
+  return state.payroll.week > 0 || unpaid(state).length > 0;
+}
+
+/** Whether raises are for sale: once a typist reaches its skill cap (see shopRevealed). */
+function raiseShown(state: GameState): boolean {
+  return trainees(state).length > 0 && shopRevealed(state, 'shop:typewriter');
+}
+
+/** A pay period's report by its weeks: "Weeks 1-2". */
+function reportName(week: number): string {
+  return payroll.periodWeeks > 1 ? `Weeks ${week - payroll.periodWeeks + 1}-${week}` : `Week ${week}`;
+}
+
+const pctText = (n: number) => `${Math.round(n * 1000) / 10}%`;
+
+/** A week's event, as the report tells it. */
+export function eventText(state: GameState, e: PayrollEvent): string {
+  const dept = departmentName(state, e.genre) ?? 'the';
+  if (e.kind === 'sick') return `${e.names[0]} is out sick until ${workday.days[Math.floor(e.until / 1440) % 7]}.`;
+  if (e.kind === 'drama') return `Drama in the ${dept} department: ${e.names[0]} and ${e.names[1]} aren't speaking this week.`;
+  return `The ${dept} department threw a party. Spirits are high this week.`;
+}
+
+/**
+ * The Payroll store (Justin, 2026-12-02): last week's report as notes (letters typed,
+ * the week's events, monkeys that stand out), raises, signing every check, then a row
+ * for each monkey (not temps): its week and its check, signed with [enter].
+ */
+function payrollItems(state: GameState, raise: ShopItem): ShopItem[] {
+  const team = state.monkeys.flatMap((m, i) => (isTemp(m) ? [] : [i]));
+  const total = team.reduce((n, i) => n + state.monkeys[i].lastWeek.letters, 0);
+  const due = unpaid(state);
+  const owed = due.reduce((n, i) => n + state.monkeys[i].owed, 0);
+  const report = state.payroll.week;
+  // At most three standouts, so the report stays short however big the office.
+  const standouts = team.flatMap((i) => {
+    const note = weekNote(state, state.monkeys[i]);
+    return note ? [{ text: `${monkeyName(state, i)} ${note}.` }] : [];
+  }).slice(0, 3);
+  return [
+    report > 0 ? { text: `${reportName(report)} report: ${formatNumber(total)} letters typed.` } : { text: `The first report comes with the first paychecks, every ${payroll.periodWeeks} weeks.` },
+    ...(report > 0 ? (state.payroll.events.length > 0 ? state.payroll.events.map((e) => ({ text: `* ${eventText(state, e)}` })) : [{ text: 'A quiet week.' }]) : []),
+    ...standouts,
+    ...(raiseShown(state) ? [raise] : []),
+    due.length > 0
+      ? { id: 'signall', star: state.currency >= owed, text: 'Sign every check', effect: `${due.length} check${due.length === 1 ? '' : 's'}; a check left a week makes its monkey slower`, cost: [[owed, 'currency']] as [number, Currency][] }
+      : { id: 'signall', text: 'Sign every check', effect: 'every check is signed' },
+    ...(state.rent.due
+      ? [
+          state.rent.owed > 0
+            ? { id: 'rent', star: state.currency >= state.rent.owed, text: 'Pay the rent', effect: `${pctText(rentShare(state))} of a month's ${theme.currency}; more for a bigger office`, cost: [[state.rent.owed, 'currency']] as [number, Currency][] }
+            : { id: 'rent', text: 'Pay the rent', effect: `next due at the end of the month: ${pctText(rentShare(state))} of its ${theme.currency}`, blocked: 'paid' },
+        ]
+      : []),
+    ...team.map((i): ShopItem => {
+      const m = state.monkeys[i];
+      const w = m.lastWeek;
+      const week = isTypist(m) ? `typed ${formatNumber(w.letters)}${total > 0 ? ` (${Math.round((w.letters / total) * 100)}%)` : ''}, earned ${formatNumber(w.earned)}` : 'staff';
+      const effect = `${week}; paid ${Math.round(payShare(m) * 100)}%${paycheckLate(state, m) ? '; LATE' : ''}`;
+      return m.owed > 0
+        ? { id: `sign:${i}`, star: state.currency >= m.owed, text: `Pay ${monkeyName(state, i)}`, effect, cost: [[m.owed, 'currency']] }
+        : { id: `sign:${i}`, text: `Pay ${monkeyName(state, i)}`, effect, blocked: 'paid' };
+    }),
+  ];
+}
+
+/** LATELY's payroll news: a new weekly report, checks to sign, late ones. */
+function payrollNews(state: GameState): string[] {
+  const due = unpaid(state);
+  const late = due.filter((i) => paycheckLate(state, state.monkeys[i])).length;
+  return [
+    ...(!state.payroll.seen && state.payroll.week > 0 ? [`* The ${reportName(state.payroll.week).toLowerCase()} report is in: Payroll in the shop.`] : []),
+    ...(state.rent.owed > 0 ? [(lightsOff(state) ? red : (t: string) => t)(`* Rent is due: ${formatPrice(state.rent.owed)} ${theme.currency} (Payroll in the shop).${lightsOff(state) ? ' The lights are off.' : ''}`)] : []),
+    ...(due.length > 0 ? [`* Payday: ${due.length} check${due.length === 1 ? '' : 's'} to sign (${formatPrice(due.reduce((n, i) => n + state.monkeys[i].owed, 0))} ${theme.currency}).`] : []),
+    ...(late > 0 ? [red(`* ${late} monkey${late === 1 ? "'s" : "s'"} pay is late: ${late === 1 ? 'it types' : 'they type'} slower until you sign.`)] : []),
+  ];
+}
+
+/** The game clock on the home screen: "Week 1, Monday 9:05   day shift at work, lunch at 12:00". */
+export function clockLine(state: GameState): string {
+  const { day, time, week } = clockText(state.clock);
+  const shifts = nightShiftOpen(state) ? workday.shifts : workday.shifts.slice(0, 1);
+  const status = shifts.map((sh) => {
+    const p = shiftPhase(sh.id, state.clock);
+    const at = clockText(state.clock + p.minutesLeft).time;
+    const what = p.kind === 'work' ? `at work till ${at}` : p.kind === 'home' ? `home till ${at}` : `${p.name.toLowerCase()} till ${at}`;
+    return `${sh.name.toLowerCase()}: ${what}`;
+  });
+  return `Week ${week}, ${day} ${time}${dim(`   ${status.join(', ')}`)}`;
 }
 
 /** The departments < and > go through on the home screen: only the typing departments. */
@@ -401,7 +502,7 @@ function monkeyRow(state: GameState, i: number, room: number, chosen = false): s
   const speed = !isTypist(m) ? dim('-'.padStart(col.speed)) : speedText(currentSpeed(state, m)).padStart(col.speed);
   const combo = !isTypist(m) ? dim('-'.padStart(col.combo)) : `x${comboMultiplier(state, m).toFixed(1)}`.padStart(col.combo);
   const trait = hasTraitColumn(state) ? `${traitText(state, m)}  ` : '';
-  return ` ${dyed(m, iconOf(m))} ${dept}${name}  ${trait}${speed}  ${energyText(m)}  ${combo}  ${m.manager ? managerLine(m) : isResearcher(m) ? researcherLine(state) : isCodebreaker(m) ? codebreakingStatus(state).toUpperCase() : isRecorder(m) ? recordsStatus(state).toUpperCase() : renderLine(m, room)}`;
+  return ` ${dyed(m, iconOf(m))} ${dept}${name}  ${trait}${speed}  ${energyText(state, m)}  ${combo}  ${m.manager ? managerLine(m) : isResearcher(m) ? researcherLine(state) : isCodebreaker(m) ? codebreakingStatus(state).toUpperCase() : isRecorder(m) ? recordsStatus(state).toUpperCase() : renderLine(m, room)}`;
 }
 
 /** What Records has written down: sentences, and how full the book under way is. */
@@ -503,7 +604,7 @@ function latelyLines(state: GameState, message: string, columns = 0, news = late
     ...(l.longSentence.length > 0 ? [sentence(`Longest sentence lately (${l.longSentence.length} words)`, l.longSentence)] : []),
     ...[...lastLineText(state), ...lastMilestoneText(state)].map((t) => dim(t.replace(/^\* /, ''))),
     ...l.news.filter((n) => state.stats.secondsTyping - n.at <= latelyRules.windowSeconds).filter((_, i, all) => i >= all.length - news).map((n) => `* ${n.text}`),
-    ...folioOffer(state),
+    ...payrollNews(state),
     ...(departmentPicks(state) > 0 && departmentGenres(state).length > 0 ? ['* You can open a new department in the Staff store.'] : []),
     ...(canBuildLab(state) ? ['* You can build an R&D lab on the office map ([o], then [n]).'] : []),
     ...(canBuildHR(state) ? [`* You can build an ${hr.name} Department on the office map ([o], then [n]).`] : []),
@@ -533,7 +634,6 @@ function homeKeys(state: GameState, columns: number): string[] {
       ['enter', 'details'],
       ['h', theme.pokeAction],
       ['space', 'open shop'], // the button to open the shop, as [esc] closes it (Justin, 2026-10-26)
-      ...(canPublishFolio(state) ? [['f', 'publish a Folio'] as [string, string]] : []),
       ['/', 'all keys'],
       ['q', 'quit'],
     ], columns),
@@ -550,7 +650,7 @@ export function renderHomeKeys(state: GameState): string {
       ['tab', 'the menu of every page, from any screen (or click [tab] menu in the title bar); [ and ] switch a page\'s tabs'],
       ['space', 'the shop (then [up/down] choose, [enter] or [1-9] buy, [[/]] another store, [i] inspect)'],
       ['m', 'your monkeys: each one\'s job, typing, hats and trait (the Monkeys page)'],
-      ['i', 'the inventory: your hats and furniture put away; move hats, swap typewriters (a Monkeys tab)'],
+      ['i', 'the inventory: your hats and furniture put away; move hats (a Monkeys tab)'],
       ['p', 'the script: plays, pins and scenes to buy (the Texts page, once you have foreign texts or codes: [c] for its contents, [/] for its tabs)'],
       ['o', 'the office map, from any screen'],
       ['backspace', 'back home, from any screen'],
@@ -569,7 +669,6 @@ export function renderHomeKeys(state: GameState): string {
     ]),
     ...group('ANY TIME', [['?', `flip a coin: double all your ${theme.currency} or lose them all`]]),
     ...group('GAME', [
-      ...(canPublishFolio(state) ? [['f', 'publish a Folio and start over'] as [string, string]] : []),
       ['s', 'save now (the game also saves on its own)'],
       ['tab 0', 'restart: start a new game (in the [tab] menu)'],
       ['`', 'dev tools'],
@@ -710,6 +809,7 @@ function homeLines(state: GameState, message: string, columns: number, chosen = 
     '',
     // Only an alphabet still to finish (Justin, 2026-10-17): Greek and Latin monkeys have all their letters from the start.
     ...(state.letters.length < Object.keys(letterValues).length ? [`${label('Letters')} ${letterRow(state)}`] : []),
+    ...(state.monkeys.length > 0 ? [`${label('Time')} ${clockLine(state)}`] : []),
     ...(state.owned.length === 0 ? [] : [`${label('Script')} ${count(written)} / ${count(ownedLines)} lines written${dim(`   ${count(ownedScenes)} scene${ownedScenes === 1 ? '' : 's'} owned`)}`]),
     // Research under the script line, not in LATELY (Justin, 2026-11-27).
     ...(state.researchOpen ? [`${label('Research')} ${researchStatus(state)}`] : []),
@@ -730,7 +830,17 @@ export function trainees(state: GameState): number[] {
   return typists(state).filter((i) => !isTemp(state.monkeys[i]));
 }
 
-/** Shop items for typing skill and typewriters: spelled out for one monkey, the cheapest for several. */
+/** A raise's pay: "5% -> 7%" of what the monkey earns (see payroll). */
+function raiseText(m: MonkeyState): string {
+  return `${Math.round(payShare(m) * 100)}% -> ${Math.round((payShare(m) + payroll.perRaise) * 100)}%`;
+}
+
+/**
+ * Shop items for typing skill and raises: spelled out for one monkey, the cheapest for several.
+ * A raise (Justin, 2026-12-02: "instead of upgrading the monkey's typewriter to increase their skill
+ * potential, you can give them a raise") lifts the skill cap as a typewriter did, at its price, and
+ * raises the monkey's weekly pay.
+ */
 function typingItems(state: GameState): { skill: ShopItem; typewriter: ShopItem } {
   const team = trainees(state);
   const can = (n: number) => state.currency >= n;
@@ -752,12 +862,12 @@ function typingItems(state: GameState): { skill: ShopItem; typewriter: ShopItem 
               effect: `${name}: ${monkeySpeed(state, m).toFixed(2)} -> ${monkeySpeed(state, m, m.skill + 1).toFixed(2)}/s, skill ${m.skill}/${skillCap(m)}`,
               cost: [[cost, 'currency']],
             }
-          : { id: 'train', text: 'Faster typing', effect: `${name}: skill ${m.skill}/${skillCap(m)}, needs a better typewriter` },
+          : { id: 'train', text: 'Faster typing', effect: `${name}: skill ${m.skill}/${skillCap(m)}, needs a raise` },
       typewriter: {
         id: 'typewriter',
         star: can(writer),
-        text: typewriterName(m.typewriter + 1),
-        effect: `${name}: skill cap ${skillCap(m)} -> ${skillCap(m) + typing.levelsPerTypewriter}`,
+        text: 'Give a raise',
+        effect: `${name}: skill cap ${skillCap(m)} -> ${skillCap(m) + typing.levelsPerTypewriter}, pay ${raiseText(m)}`,
         cost: [[writer, 'currency']],
       },
     };
@@ -766,19 +876,19 @@ function typingItems(state: GameState): { skill: ShopItem; typewriter: ShopItem 
     skill:
       trainable.length > 0
         ? { id: 'train', star: can(cheapestSkill), text: 'Faster typing', effect: '+1 skill for a monkey', cost: [[cheapestSkill, 'currency']], costFrom: true }
-        : { id: 'train', text: 'Faster typing', effect: 'every typewriter is maxed out' },
+        : { id: 'train', text: 'Faster typing', effect: 'every monkey needs a raise' },
     typewriter: {
       id: 'typewriter',
       star: can(cheapestWriter),
-      text: 'Better typewriter',
-      effect: `skill cap +${typing.levelsPerTypewriter} for a monkey`,
+      text: 'Give a raise',
+      effect: `skill cap +${typing.levelsPerTypewriter}, pay +${Math.round(payroll.perRaise * 100)}% for a monkey`,
       cost: [[cheapestWriter, 'currency']],
       costFrom: true,
     },
   };
 }
 
-/** Who an upgrade popup offers: Faster typing or a better typewriter for a typist, a manager's upgrade, or a typist to promote to manager. */
+/** Who an upgrade popup offers: Faster typing or a raise for a typist, a manager's upgrade, or a typist to promote to manager. */
 export type UpgradeKind = 'skill' | 'typewriter' | 'manager' | 'promote';
 
 /**
@@ -795,29 +905,45 @@ export function upgradeColumns(state: GameState, kind: UpgradeKind): { cols: { h
       kind === 'manager'
         ? state.monkeys.flatMap((m, i) => (m.manager && !isTemp(m) && monkeyGenre(state, m) === g ? [i] : []))
         : kind === 'promote'
-          ? managerOf(state, g) ? [] : state.monkeys.flatMap((m, i) => (isTypist(m) && !isTemp(m) && monkeyGenre(state, m) === g ? [i] : []))
+          ? state.monkeys.flatMap((m, i) => (isTypist(m) && !isTemp(m) && monkeyGenre(state, m) === g ? [i] : []))
           : trainees(state).filter((i) => monkeyGenre(state, state.monkeys[i]) === g);
     if (team.length === 0) continue;
+    if (kind === 'manager') {
+      const cells: string[][] = [];
+      const who: number[] = [];
+      for (const i of team) {
+        const m = state.monkeys[i];
+        const now = 1 + managers.bonusPerLevel * m.managerLevel;
+        const next = managers.secondsPerSlot / (managerSpeed(state, m) + managers.speedPerLevel);
+        const cost = managerUpgradeCost(state, m);
+        const bonus = [`${monkeyName(state, i)}: bonus`, `bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}`, `sentences x${sentenceMultiplier(m).toFixed(1)}`, `a slot ${slotDelay(state, m).toFixed(1)}s -> ${next.toFixed(1)}s`, `${formatPrice(cost)} Sentences`];
+        const owned = departmentSlots(state, g).length;
+        const full = owned >= wordSlots.maxSlots;
+        const slotCostNow = slotCost(owned);
+        const slot = [`${monkeyName(state, i)}: word slot`, `word slots ${owned} -> ${full ? owned : owned + 1}`, owned === 0 ? 'it fills them with its line' : `${slotRequestText(state, g)}`, full ? 'all slots' : `${formatPrice(slotCostNow)} Lines`];
+        cells.push(state.sentences >= cost ? bonus.map(affordable) : bonus, !full && state.lines >= slotCostNow ? slot.map(affordable) : full ? slot.map(dim) : slot);
+        who.push(i, i);
+      }
+      cols.push({ heading: departmentName(state, g), cells });
+      monkeys.push(who);
+      continue;
+    }
     cols.push({
       heading: departmentName(state, g),
       cells: team.map((i) => {
         const m = state.monkeys[i];
         if (kind === 'promote') {
+          const boss = managerOf(state, g);
+          if (boss && canSwapManager(state, i)) return [affordable(`${monkeyName(state, i)}  swap with ${monkeyName(state, state.monkeys.indexOf(boss))}`)];
           const why = promoteBlocker(state, i);
           const cell = `${monkeyName(state, i)}  ${why || 'free'}`;
           return [why ? dim(cell) : affordable(cell)];
         }
-        if (kind === 'manager') {
-          const now = 1 + managers.bonusPerLevel * m.managerLevel;
-          const next = managers.secondsPerSlot / (managerSpeed(state, m) + managers.speedPerLevel);
-          const cost = managerUpgradeCost(state, m);
-          const cell = [monkeyName(state, i), `bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}`, `sentences x${sentenceMultiplier(m).toFixed(1)}`, `a slot ${slotDelay(state, m).toFixed(1)}s -> ${next.toFixed(1)}s`, `${formatPrice(cost)} Sentences`];
-          return state.sentences >= cost ? cell.map(affordable) : cell;
-        }
+
         const capped = kind === 'skill' && m.skill >= skillCap(m);
         const cost = kind === 'skill' ? typingUpgradeCost(m.skill) : typewriterCost(m);
-        const what = kind === 'skill' ? `skill ${m.skill}/${skillCap(m)}` : `cap ${skillCap(m)} -> ${skillCap(m) + typing.levelsPerTypewriter}`;
-        const cell = `${monkeyName(state, i)}  ${what}  ${capped ? 'needs a typewriter' : `${formatPrice(cost)} ${theme.currency}`}`;
+        const what = kind === 'skill' ? `skill ${m.skill}/${skillCap(m)}` : `cap ${skillCap(m)} -> ${skillCap(m) + typing.levelsPerTypewriter}, pay ${raiseText(m)}`;
+        const cell = `${monkeyName(state, i)}  ${what}  ${capped ? 'needs a raise' : `${formatPrice(cost)} ${theme.currency}`}`;
         return [!capped && state.currency >= cost ? affordable(cell) : capped ? dim(cell) : cell];
       }),
     });
@@ -827,7 +953,7 @@ export function upgradeColumns(state: GameState, kind: UpgradeKind): { cols: { h
 }
 
 /** The main shop's stores, shown as tabs; [ ] (or left and right) switch between them. Furniture is sold on the office map, research on its own page. */
-export const stores = ['typewriters', 'staff', 'hats'] as const;
+export const stores = ['typewriters', 'staff', 'hats', 'payroll'] as const;
 /** The office map's own shop: one store of every piece of furniture (Justin, 2026-10-21: "combine the furniture store into one large store"). */
 export const officeStores = ['furniture'] as const;
 /** The script page's own shop: the scene, act and play under the cursor. */
@@ -844,7 +970,8 @@ export function openStores(state: GameState, store: Store = 'typewriters', onMap
   if (store === 'script' || store === 'research') return [store];
   if (onMap) return [...officeStores];
   // A store shows once it sells something: Staff with the first monkey, Hats with the first Sentence (Justin, 2026-10-26).
-  return stores.filter((x) => x === 'typewriters' || (x === 'hats' ? shopRevealed(state, 'store:hats') : storeItems(state, x).some((i) => i.id)));
+  // Payroll once a raise is due or the first week ends (Justin, 2026-12-02: "a tab in the home page shop menu").
+  return stores.filter((x) => x === 'typewriters' || (x === 'hats' ? shopRevealed(state, 'store:hats') : x === 'payroll' ? payrollOpen(state) || raiseShown(state) : storeItems(state, x).some((i) => i.id)));
 }
 export const storeNames: Record<Store, string> = {
   typewriters: 'Typewriters',
@@ -853,6 +980,7 @@ export const storeNames: Record<Store, string> = {
   research: 'Research',
   furniture: 'Furniture',
   hats: 'Hats',
+  payroll: 'Payroll',
 };
 
 /** A currency, by its GameState field. */
@@ -901,7 +1029,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
       const free = typingPosts.filter((p) => !p.blocked);
       const chairs = posts(state).filter((p) => p.job === 'managing' && p.have === 0);
       const freeChairs = chairs.filter((p) => !p.blocked);
-      const promotable = state.monkeys.some((_, i) => !promoteBlocker(state, i));
+      const promotable = state.monkeys.some((_, i) => !promoteBlocker(state, i) || canSwapManager(state, i));
       const chairPrice = Math.min(...freeChairs.map((p) => postCost(state, p)));
       const cheapest = Math.min(...free.map((p) => postCost(state, p)));
       const hireItem: ShopItem = {
@@ -924,7 +1052,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
               } as ShopItem,
             ]
           : []),
-        ...(chairs.length > 0
+        ...(chairs.length > 0 || promotable
           ? [
               {
                 id: 'boss',
@@ -941,10 +1069,10 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
               {
                 id: 'manager',
                 text: 'Upgrade a manager',
-                effect: `+${managers.bonusPerLevel}x bananas and base sentences for its department, changes slots +${pct(managers.speedPerLevel)} faster`,
+                effect: `a bonus (+${managers.bonusPerLevel}x bananas and sentences, quicker slots) or a word slot`,
                 cost: [[Math.min(...managerChoices(state).map((i) => managerUpgradeCost(state, state.monkeys[i]))), 'sentences']] as [number, Currency][],
-                costFrom: managerChoices(state).length > 1,
-                star: managerChoices(state).some((i) => state.sentences >= managerUpgradeCost(state, state.monkeys[i])),
+                costFrom: true,
+                star: managerChoices(state).some((i) => state.sentences >= managerUpgradeCost(state, state.monkeys[i]) || (departmentSlots(state, monkeyGenre(state, state.monkeys[i])).length < wordSlots.maxSlots && state.lines >= slotCost(departmentSlots(state, monkeyGenre(state, state.monkeys[i])).length))),
               },
             ]
           : []),
@@ -998,7 +1126,6 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
     }
     case 'typewriters': {
       const nextLetter = letterCost(lettersHeld(state));
-      const nextLetterWords = letterWordsCost(lettersHeld(state));
       return [
         // Kept once every letter is owned, so the items under it don't move.
         unownedLetters(state).length > 0 && state.freeLetters > 0
@@ -1014,17 +1141,15 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
               star: canAffordLetter(state),
               text: 'Buy a letter key',
               effect: `you choose it (${unownedLetters(state).length} left)`,
-              cost: [[nextLetter, 'currency'], ...(nextLetterWords > 0 ? [[nextLetterWords, 'words'] as [number, Currency]] : [])] as [number, Currency][],
+              cost: [[nextLetter, 'currency']] as [number, Currency][],
             }
           : { id: 'letter', text: 'Buy a letter key', effect: 'every letter is yours', blocked: 'all owned' },
-        // Shown once they matter: a typewriter at the skill cap, keys and slots once unlocked (Justin, 2026-10-26).
-        ...(trainees(state).length > 0 && shopRevealed(state, 'shop:typewriter') ? [typingShop.typewriter] : []),
+        // Shown once they matter: keys and slots once unlocked (Justin, 2026-10-26). Raises are in Payroll.
         ...(shopRevealed(state, 'shop:keys')
           ? [keysUnlocked(state) ? { id: 'keys', text: 'Typewriter keys...', effect: 'letter combos and whole words' } : { text: `Typewriter keys unlock when you own ${typewriterKeys.unlockLetters} letters.` }]
           : []),
-        ...(shopRevealed(state, 'shop:slots')
-          ? [slotsUnlocked(state) ? { id: 'slots', text: 'Word slots...', effect: slotRequests(state) || `${state.slots.filter((x) => x.on && x.word).length} active` } : { text: `Word slots unlock when you own ${wordSlots.unlockLetters} letters.` }]
-          : []),
+        // Word slots come from managers (Justin, 2026-12-02); this shows them once one has any.
+        ...(slotsUnlocked(state) ? [{ id: 'slots', text: 'Word slots...', effect: slotRequests(state) || `${state.slots.filter((x) => x.on && x.word).length} active` }] : []),
       ];
     }
     case 'furniture': {
@@ -1081,6 +1206,8 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
       if (sectionPrice(state, play) === 0) return [{ text: `You own ${play.title}.` }];
       return [section('section:w', play.genre === 'sonnet' ? 'All the sonnets' : isForeign(play.genre) ? 'The whole text' : 'The whole play', sectionPrice(state, play), `${play.title}, ${lines(play.lines.length)}`)];
     }
+    case 'payroll':
+      return payrollItems(state, typingShop.typewriter);
     case 'hats': {
       const team = state.monkeys.map((_, i) => i).filter((i) => i < 9);
       // Dyeing first, so hats unlocked later go at the bottom.
@@ -1179,7 +1306,7 @@ export function furnitureEffect(k: FurnitureKind): string {
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   return [
     ...(k.drain ? [`tire ${pct(k.drain)} slower`] : []),
-    ...(k.rest ? [`recovers ${pct(k.rest)} faster`] : []),
+    ...(k.rest ? [`+${pct(k.rest * workday.refreshPerRest)} typing after breaks`] : []),
     ...(k.happiness ? [`+${pct(k.happiness)} pay`] : []),
   ].join(', ');
 }
@@ -1403,8 +1530,6 @@ export function renderSlotsMenu(
   columns = 0,
 ): string {
   const mine = departmentSlots(state, genre);
-  const next = slotCost(mine.length);
-  const canBuy = mine.length < wordSlots.maxSlots;
   const rows = mine.map((i, k) => {
     const x = state.slots[i];
     const word = i === selected && typing !== null ? `${typing}_` : x.word || dim('(no word)');
@@ -1418,15 +1543,13 @@ export function renderSlotsMenu(
     titleBar(state, 'Word slots', columns),
     '',
     ...(genre ? [` ${bold(`${departmentName(state, genre)} department`)}`, ''] : []),
-    dim(' Each slot makes the word at its position in a chain always the word you'),
-    dim(' choose, e.g. 3rd word: FRIEND. Switch slots off for fully random typing.'),
+    dim(' Each slot makes the word at its position in a chain always the same word,'),
+    dim(" e.g. 3rd word: FRIEND. A department's manager sets them to the words of its"),
+    dim(' line. Give a manager slots with Upgrade a manager (Staff store).'),
     '',
-    ...(managed ? [" This department's manager sets these slots for you.", ''] : []),
+    ...(managed ? [] : [' This department has no manager, so no slots.', '']),
     ...(wanted > 0 ? [` ${yellow(`The manager asks for ${wanted} more slot${wanted === 1 ? '' : 's'}: its line is longer than the slots.`)}`, ''] : []),
     ...(rows.length > 0 ? rows : [dim('   No slots yet.')]),
-    ...(canBuy
-      ? ['', state.lines >= next ? ` ${affordable(`${bold('[b]')} buy a slot   * ${bold(formatPrice(next))} Lines`)}` : ` ${bold('[b]')} buy a slot   ${formatPrice(next)} Lines`]
-      : []),
     ...(message ? ['', ` ${bold(message)}`] : []),
     '',
     rule(columns),
@@ -1435,9 +1558,6 @@ export function renderSlotsMenu(
       : keyRow(
           [
             ['up/down', 'select'],
-            ['w', 'set word'],
-            ['enter', 'on/off'],
-            ['left/right', 'move position'],
             ...(many ? [['<>', 'department'] as [string, string]] : []),
             ['esc', 'back'],
           ],
@@ -1533,23 +1653,6 @@ function milestoneSummary(state: GameState): string[] {
     ...(state.folios > 0 ? [`Folio bananas ${formatMultiplier(folioMultiplier(state))} (${plural(state.folios, 'Folio')} published)`] : []),
   ];
   return parts.length > 0 ? [parts.join('   ')] : [];
-}
-
-/** The offer to publish a Folio, once a play is finished. */
-export function folioOffer(state: GameState): string[] {
-  if (!canPublishFolio(state)) return [];
-  const pages = folioPagesNow(state);
-  return [`* You can publish a Folio: [f] start over with ${count(pages)} more pages, bananas ${formatMultiplier(folioMultiplierAfter(state))} for good.`];
-}
-
-/** The question before publishing a Folio. */
-export function folioPrompt(state: GameState): string {
-  const pages = folioPagesNow(state);
-  return (
-    `Publish a Folio? Everything starts over: monkeys, letters, office, script and currencies. ` +
-    `You keep achievements and statistics, and the Folio gains ${count(pages)} pages (one per line written, finished plays twice): ` +
-    `bananas ${formatMultiplier(folioMultiplierAfter(state))} for good (each Folio multiplies the last).`
-  );
 }
 
 function lastMilestoneText(state: GameState): string[] {
@@ -1923,6 +2026,11 @@ export function slotHighlight(state: GameState, text: string, genre: Genre | und
 }
 
 /** The shop's note on the Word slots item when managers ask for more slots, e.g. "managers ask for 3 more"; '' when none do. */
+function slotRequestText(state: GameState, g: Genre | undefined): string {
+  const n = slotsWanted(state, g);
+  return n > 0 ? `its line wants ${n} more` : 'steers one more word';
+}
+
 function slotRequests(state: GameState): string {
   const wanted = departmentGenres(state).reduce((n, g) => n + slotsWanted(state, g), 0);
   return wanted > 0 ? `managers ask for ${wanted} more` : '';

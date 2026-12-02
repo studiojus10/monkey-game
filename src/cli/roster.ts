@@ -1,5 +1,8 @@
-import { hatColors, hats, marketing, codebreaking, records, research, hr, monkeyStats } from '../game/config';
+import { hatColors, hats, marketing, codebreaking, records, research, hr, monkeyStats, workday } from '../game/config';
 import {
+  monkeyPhase,
+  nightShiftOpen,
+  refreshBoost,
   comboMultiplier,
   currentSpeed,
   isResearcher,
@@ -17,25 +20,31 @@ import {
   monkeyName,
   skillCap,
   traitOf,
-  typewriterName,
+  payShare,
   managerSpeed,
   slotDelay,
 } from '../game/logic';
 import type { GameState, MonkeyState } from '../game/state';
 import { bySeniority, codebreakingStatus, recordsStatus, departmentName as deptName, dyed, hatEffect, staffViews, iconOf, speedText, traitNow } from './screen';
-import { formatDuration } from '../format';
+import { formatDuration, formatPrice } from '../format';
 import { bold, dim, green, isCursor, shortKeyRow, red, rule, scrollMarks, titleBar, highlight, wrapAnsi } from './style';
 
 /** What [enter] offers for the chosen monkey on the roster (Justin, 2026-10-21: an actions menu instead of a long key row). */
 export const rosterActions: [string, string][] = [['n', 'Rename'], ['d', 'Move department'], ['h', 'Change hat'], ['v', 'Sell its hat'], ['f', 'Fire']];
 
-/** The actions for one monkey: a manager's [d] demotes it (Justin, 2026-11-30: so a better-suited monkey can take its chair). */
-export function rosterActionsFor(m: MonkeyState | undefined): [string, string][] {
-  return m?.manager ? rosterActions.map(([k, what]) => [k, k === 'd' ? 'Demote' : what]) : rosterActions;
+/** A typist's shift, by name. */
+export function shiftName(m: MonkeyState): string {
+  return (workday.shifts.find((x) => x.id === m.shift) ?? workday.shifts[0]).name;
+}
+
+/** The actions for one monkey: a manager's [d] demotes it (Justin, 2026-11-30: so a better-suited monkey can take its chair); a typist can switch shifts once the night shift is open. */
+export function rosterActionsFor(m: MonkeyState | undefined, state?: GameState): [string, string][] {
+  const actions = m?.manager ? rosterActions.map(([k, what]): [string, string] => [k, k === 'd' ? 'Demote' : what]) : rosterActions;
+  return m && state && isTypist(m) && nightShiftOpen(state) ? [...actions.slice(0, -1), ['s', m.shift === 'night' ? 'Move to the day shift' : 'Move to the night shift'], ...actions.slice(-1)] : actions;
 }
 
 /** Every key of the roster; its key row shows the main ones, [/] the rest. */
-export const rosterKeys: [string, string][] = [['up/down', 'choose a monkey'], ['enter', 'actions'], ...rosterActions.map(([k, what]): [string, string] => [k, k === 'd' ? 'Move department (managers: demote)' : what]), ['esc', 'back']];
+export const rosterKeys: [string, string][] = [['up/down', 'choose a monkey'], ['enter', 'actions'], ...rosterActions.map(([k, what]): [string, string] => [k, k === 'd' ? 'Move department (managers: demote)' : what]), ['s', 'Switch shift (once the night shift opens)'], ['esc', 'back']];
 
 /** Monkeys shown at once in the roster's list; the list scrolls to keep the cursor in view. */
 export const rosterPageRows = 12;
@@ -146,11 +155,13 @@ function detailsOf(state: GameState, i: number, exact = true): string[] {
         `${label('Job')} ${m.manager ? `Manager of ${departmentName(state, i)} (level ${m.managerLevel})` : isResearcher(m) ? `Researcher in ${research.name}` : isHR(m) ? `Works in ${hr.name}: keeps the monkeys happy` : isMarketer(m) ? `Works in ${marketing.name}: earns royalties` : isCodebreaker(m) ? `Works in ${codebreaking.name}: ${codebreakingStatus(state)}` : isRecorder(m) ? `Works in ${records.name}: ${recordsStatus(state)}` : `Types for ${departmentName(state, i)}`}`,
         ...(m.manager ? [`${label('Slots')} changes one every ${exact ? slotDelay(state, m).toFixed(1) : '999.9'}s (x${exact ? managerSpeed(state, m).toFixed(2) : '99.99'} speed: upgrades, office furniture${state.fengShuiBook ? ', chi' : ''})`] : []),
         `${label('Worked')} ${formatDuration(m.worked)} at the company`,
+        ...(isTemp(m) ? [] : [`${label('Pay')} ${Math.round(payShare(m) * 100)}% of what it earns${m.typewriter > 0 ? ` (${m.typewriter} raise${m.typewriter === 1 ? '' : 's'})` : ''}${m.owed > 0 ? `, ${formatPrice(m.owed)} Bananas owed` : ''}`]),
         ...(isTemp(m) ? [`${label('Temp')} leaves in ${formatDuration(m.tempLeft)}; temps can't be upgraded`] : []),
         ...(isTypist(m)
           ? [
-              `${label('Typing')} skill ${m.skill}/${skillCap(m)} on a ${typewriterName(m.typewriter)}, ${speedText(exact ? currentSpeed(state, m) : 555555)} now`,
-              `${label('Energy')} ${m.resting ? 'resting' : `${Math.round(m.energy * 100)}%`}   combo x${comboMultiplier(state, m).toFixed(1)}`,
+              `${label('Typing')} skill ${m.skill}/${skillCap(m)}, ${speedText(exact ? currentSpeed(state, m) : 555555)} now`,
+              `${label('Shift')} ${shiftName(m)}: ${monkeyPhase(state, m).name.toLowerCase()}${m.refreshed > 0 && refreshBoost(state, m) > 0 ? `, refreshed (+${Math.round(refreshBoost(state, m) * 100)}% typing)` : ''}`,
+              `${label('Energy')} ${Math.round(m.energy * 100)}%   combo x${comboMultiplier(state, m).toFixed(1)}`,
             ]
           : []),
         `${label('Happiness')} ${happiness < 0 ? '' : '+'}${Math.round(happiness * 100)}%${m.petHappiness > 0 ? dim(`  (petted lately: +${(m.petHappiness * 100).toFixed(1)}%)`) : ''}`,

@@ -1,5 +1,5 @@
 import { hr, monkeyStats, opening, theme } from '../game/config';
-import { applicantJob, getPlay, hirePrice, tempEarnings, tempMonkey, tempPrice, typewriterName, jobFeeling, postCost, posts, traitOf, type Post } from '../game/logic';
+import { applicantJob, getPlay, hirePrice, tempEarnings, tempMonkey, tempPrice, skillCap, jobFeeling, postCost, posts, traitOf, type Post } from '../game/logic';
 import { createMonkey, type GameState } from '../game/state';
 import { formatDuration, formatPrice } from '../format';
 import { lettersTyped, priceNamed, promptChoices, typeOut, viewName, wrapWords } from './screen';
@@ -101,7 +101,7 @@ export function renderTemps(state: GameState, message = '', columns = 0, cursor 
       padVisible(percent(c.speedStat), 6),
       padVisible(percent(c.stamina), 8),
       padVisible(trait, 15),
-      padVisible(m ? typewriterName(m.typewriter) : '', 12),
+      padVisible(m ? `${m.skill}/${skillCap(m)}` : '', 12),
       padVisible(formatPrice(tempEarnings(state, i)), 12),
       bold(state.currency >= price ? yellow(formatPrice(price)) : formatPrice(price)),
     ].join(' ');
@@ -109,10 +109,10 @@ export function renderTemps(state: GameState, message = '', columns = 0, cursor 
   return [
     titleBar(state, 'Hiring a temp', columns),
     '',
-    dim(` ${hr.name} found these temps: strong typists for ${formatDuration(hr.tempHours * 3600)}, who bring their own typewriter.`),
+    dim(` ${hr.name} found these temps: strong typists for ${formatDuration(hr.tempHours * 3600)}, already highly skilled.`),
     dim(` Each costs ${Math.round(hr.tempShare * 100)}% of the ${theme.currency} it should make at today's rate; temps can't be upgraded.`),
     '',
-    dim(['    ', 'SPEED ', 'STAMINA ', 'TRAIT          ', 'TYPEWRITER  ', 'SHOULD MAKE ', 'PRICE'].join(' ')),
+    dim(['    ', 'SPEED ', 'STAMINA ', 'TRAIT          ', 'SKILL       ', 'SHOULD MAKE ', 'PRICE'].join(' ')),
     ...(rows.length > 0 ? rows : [dim('     Nobody right now.')]),
     '',
     dim(` New temps in ${formatDuration(state.candidatesIn)}.`),
@@ -386,8 +386,38 @@ export function renderManuscript(state: GameState, elapsed = Infinity, columns =
  * newspaper, or with the first play; closed before what it came with. A note
  * keeps its own format: shown at once, not typed.
  */
+/** A letter as a popup (the landlord's): its paragraphs wrapped to 60 columns, a blank line between them. */
+export function renderLetter(paragraphs: string[]): string[] {
+  const rows = ['', ...paragraphs.flatMap((p, i) => [...(i > 0 ? [''] : []), ...wrapWords(p, 60).map((r) => `   ${r}   `)]), '', dim(' [enter] close')];
+  const width = Math.max(...rows.map((r) => plainText(r).length)) + 2;
+  const line = (text: string) => `|${text}${' '.repeat(Math.max(0, width - plainText(text).length))}|`;
+  return [`+${'-'.repeat(width)}+`, ...rows.map(line), `+${'-'.repeat(width)}+`];
+}
+
 export function renderNote(text: string): string[] {
   const rows = ['', `   ${bold(text)}   `, '', dim(' [enter] close')];
+  const width = Math.max(...rows.map((r) => plainText(r).length)) + 2;
+  const line = (text: string) => `|${text}${' '.repeat(Math.max(0, width - plainText(text).length))}|`;
+  return [`+${'-'.repeat(width)}+`, ...rows.map(line), `+${'-'.repeat(width)}+`];
+}
+
+/** The night report (see passNight): what the night shift did and what happened while the office slept. */
+export function nightReportLines(state: GameState): string[] {
+  const n = state.night;
+  if (!n) return [];
+  const fmt = (x: number) => formatPrice(Math.round(x));
+  const rows = [n.nights > 1 ? `${n.nights} nights passed.` : 'The night passed.'];
+  if (n.typists > 0 || n.letters > 0) {
+    rows.push(`The night shift typed ${fmt(n.letters)} letters and ${fmt(n.words)} words, earning ${fmt(n.bananas)} ${theme.currency}.`);
+    if (n.lines > 0) rows.push(`${n.lines === 1 ? 'A new line was' : `${n.lines} new lines were`} written.`);
+    if (n.best) rows.push(`Hardest worker: ${n.best}.`);
+  } else rows.push('The office was dark and quiet. Nobody works the night shift yet.');
+  rows.push(...n.events, ...n.news.map((t) => `Overnight: ${t}`));
+  return rows;
+}
+
+export function renderNightReport(state: GameState): string[] {
+  const rows = ['', `   ${bold('GOOD MORNING')}`, '', ...nightReportLines(state).flatMap((p, i) => [...(i > 0 ? [''] : []), ...wrapWords(p, 60).map((r) => `   ${r}   `)]), '', dim(' [enter] start the day')];
   const width = Math.max(...rows.map((r) => plainText(r).length)) + 2;
   const line = (text: string) => `|${text}${' '.repeat(Math.max(0, width - plainText(text).length))}|`;
   return [`+${'-'.repeat(width)}+`, ...rows.map(line), `+${'-'.repeat(width)}+`];

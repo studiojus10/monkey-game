@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { achievements, safe, research, hr, marketing, codebreaking, records, library, departmentRules, desk, furnitureKinds, type RoomKind, hatColors, hats, maxMonkeyNameLength, maxPinnedLines, opening as openingRules, startingLetters, theme } from '../game/config';
+import { wordSlots, rent as rentRules, achievements, safe, research, hr, marketing, codebreaking, records, library, departmentRules, desk, furnitureKinds, type RoomKind, hatColors, hats, maxMonkeyNameLength, maxPinnedLines, opening as openingRules, startingLetters, theme } from '../game/config';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isForeign, textToWords, type Genre, type PlayData } from '../game/plays';
@@ -14,7 +14,6 @@ import {
   readFengShuiBook,
   readManagerBook,
   officelessDepartments,
-  setHour,
   startResearch,
   projectOf,
   canBuildLab,
@@ -58,7 +57,7 @@ import {
   buyFasterTyping,
   buyTypewriter,
   skillCap,
-  typewriterName,
+  payShare,
   buyLetter,
   availablePlays,
   currentWork,
@@ -86,7 +85,6 @@ import {
   departmentTypists,
   departmentGenres,
   departmentSlots,
-  slotGenre,
   upgradeManager,
   openDepartment,
   buyComboStart,
@@ -99,9 +97,7 @@ import {
   slotsWanted,
   chooseStarterPlay,
   chooseFirstLetter,
-  moveSlot,
   letterCost,
-  letterWordsCost,
   lettersHeld,
   bankLetter,
   poke,
@@ -113,17 +109,21 @@ import {
   setPlays,
   setWordList,
   setLineWidth,
-  publishFolio,
-  canPublishFolio,
   flipCoin,
   moveHat,
   hatKey,
   storedFitting,
-  swapTypewriters,
-  folioMultiplier,
+  switchShift,
+  signAll,
+  lightsOff,
+  managerOf,
+  canSwapManager,
+  swapManager,
+  payRent,
+  signCheck,
+  unpaid,
   tick,
   togglePin,
-  toggleSlot,
   moveRoomBy,
   newRoomCells,
   roomFitsAt,
@@ -145,7 +145,7 @@ import {
 import { deserialize, SAVE_VERSION, save, saveVersions } from '../game/save';
 import { GAME_VERSION } from '../version';
 import { createInitialState, type Door, type GameState, type Room, type Side } from '../game/state';
-import { formatMultiplier, formatNumber, setScientific, formatPrice } from '../format';
+import { formatNumber, setScientific, formatPrice } from '../format';
 import { fileStorage } from './fileStorage';
 import { copyProfile, deleteProfile, maxProfileName, profileInfo, profilePath, profileSlots, readProfiles, renameProfile, writeProfiles, type ProfileInfo } from './profiles';
 import {
@@ -163,7 +163,6 @@ import {
   renderHomeKeys,
   homeView,
   homeViews,
-  folioPrompt,
   lineRoom,
   renderScript,
   renderContents,
@@ -213,9 +212,10 @@ import { createKeyStream } from './keys';
 import { labelPress, mouseOff, mouseOn, mousePress, parseMouse, targetAt, type MouseEvent } from './mouse';
 import { devTools } from '../game/dev';
 import { setLexicon } from '../game/grammar';
-import { cheapestHire, columnBox, hirePosts, keyBox, promptBox, menuBox, overlay, postName, renderCandidates, renderTemps, confirmBox, renderApplicants, renderNewspaper, renderNote, newspaperTyped, renderManuscript, manuscriptTyped, renderPostPopup } from './hiring';
+import { cheapestHire, columnBox, hirePosts, keyBox, promptBox, menuBox, overlay, postName, renderCandidates, renderTemps, confirmBox, renderApplicants, renderNewspaper, renderNote, renderLetter, renderNightReport, newspaperTyped, renderManuscript, manuscriptTyped, renderPostPopup } from './hiring';
 import { hatChoices, inventoryRows, itemName, renderHatPicker, renderInventory, renderMonkeyPicker, type Holder, type Item } from './inventory';
-import { renderRoster, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from './roster';
+import { renderLightsOff } from './office';
+import { renderRoster, shiftName, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from './roster';
 import { achievementPageRows, dictionaryColumns, dictionaryPageRows, dictionaryRowFor, dictionaryWords, renderAchievements, renderDictionary, renderStats } from './stats';
 import { legendSize, renderFurniturePicker, sideName, furnitureName, inspectSquare, libraryBooks, renderFengShuiBook, renderManagerBook, renderOffice, renderOfficeHelp, roomName, type Cell } from './office';
 import { cycleDoor, cycleWindow, doorBetween, loungeOf, officeBounds, placeDoor, roomAt, servedBy, takeDoor, toggleHall, touchingRooms } from '../game/layout';
@@ -272,7 +272,6 @@ function loadGame(): string {
   fitLines();
   achievementsSeen = state.achievements.length;
   freeLettersSeen = state.freeLetters; // letters saved for later wait in the shop, no popup
-  setHour(new Date().getHours());
   const tempsBefore = tempsNow();
   const offline = applyOfflineProgress(state, Date.now());
   return [
@@ -288,7 +287,6 @@ function loadGame(): string {
 
 let message = loadGame();
 let confirmingReset = false;
-let confirmingFolio = false;
 /** The yes-or-no question open as a popup (see ask), answered by the next key. */
 let confirmQuestion: { question: string; yes: string } | null = null;
 let confirmCursor = -1;
@@ -331,6 +329,7 @@ let rosterCursor = 0; // the chosen monkey's place in rosterOrder
 let showingAchievements = false;
 let achievementRow = 0;
 let showingOffice = false;
+let guidingPlant = false; // the landlord's plant: its hint stays on the map until it's put out
 let officeLegend: number | null = null; // the office map's legend: null while hidden, else the item its cursor is on
 let officeCursor: Cell | null = null; // the selected cell on the office map
 let officeGrowing = ''; // id of the room whose new square is being chosen
@@ -516,7 +515,21 @@ function pickPost(p: Post): void {
 
 /** Acts on a store item chosen with 1-9 (see storeItems). */
 function buyItem(id: string): void {
-  if (id === 'train' || id === 'typewriter') {
+  if (id === 'rent') {
+    const amount = state.rent.owed;
+    message = amount <= 0 ? 'The rent is paid.' : payRent(state) ? `You paid ${formatPrice(amount)} ${theme.currency} of rent.` : `Not enough ${theme.currency}.`;
+  } else if (id === 'signall') {
+    const due = unpaid(state).length;
+    const n = signAll(state);
+    message = due === 0 ? 'Every check is signed.' : n === due ? `You signed ${n} check${n === 1 ? '' : 's'}.` : `You signed ${n} of ${due} checks. Not enough ${theme.currency} for the rest.`;
+  } else if (id.startsWith('sign:')) {
+    const i = Number(id.slice(5));
+    const m = state.monkeys[i];
+    const amount = m?.owed ?? 0;
+    if (!m) message = '';
+    else if (amount <= 0) message = `${monkeyName(state, i)} is paid up.`;
+    else message = signCheck(state, i) ? `You signed ${monkeyName(state, i)}'s check for ${formatPrice(amount)} ${theme.currency}.` : `Not enough ${theme.currency}.`;
+  } else if (id === 'train' || id === 'typewriter') {
     const what = id === 'train' ? 'skill' : 'typewriter';
     const team = trainees(state);
     if (team.length === 0) message = 'Temps can\'t be upgraded.';
@@ -535,8 +548,6 @@ function buyItem(id: string): void {
       message = '';
     } else if (state.currency < letterCost(lettersHeld(state))) {
       message = `Not enough ${theme.currency}.`;
-    } else if (state.words < letterWordsCost(lettersHeld(state))) {
-      message = 'Not enough Words. You earn a Word for each different word your monkeys spell.';
     }
   } else if (id === 'hire') {
     startHire();
@@ -785,7 +796,7 @@ function goHome(): void {
 function currentPage(drawn = false): Page | null {
   const over = upgrading || bossMenu >= 0 || picker || choosingPost || keyMenu || pageMenu || pickerOpen() || namingMonkey >= 0 || confirmingFire;
   if ((over && !drawn) || flipping || readingTelegrams || readingShelf || showingLibrary || pickingLetter || giving || hiring || hiringTemps) return null;
-  if (confirmingReset || confirmingFolio || showingHelp || showingDev || showingKeys || showingSlots) return null;
+  if (confirmingReset || showingHelp || showingDev || showingKeys || showingSlots) return null;
   if (showingOffice) return readingBook || readingManagerBook || officeHelp ? null : 'office';
   if (showingInventory || showingRoster) return 'monkeys';
   if (showingScript) return 'texts';
@@ -873,9 +884,9 @@ function buyTyping(i: number, what: 'skill' | 'typewriter'): string {
   const m = state.monkeys[i];
   const name = monkeyName(state, i);
   if (what === 'typewriter') {
-    return buyTypewriter(state, i) ? `${name} has a ${typewriterName(m.typewriter)} now.` : `Not enough ${theme.currency}.`;
+    return buyTypewriter(state, i) ? `${name} got a raise: skill cap ${skillCap(m)}, paid ${Math.round(payShare(m) * 100)}% of what it earns.` : `Not enough ${theme.currency}.`;
   }
-  if (m.skill >= skillCap(m)) return `${name}'s ${typewriterName(m.typewriter)} can't keep up. Buy a better typewriter in Typewriters.`;
+  if (m.skill >= skillCap(m)) return `${name} won't learn more without a raise (Payroll in the shop).`;
   return buyFasterTyping(state, i) ? '' : `Not enough ${theme.currency}.`;
 }
 
@@ -949,13 +960,14 @@ function heightNow(): number {
 }
 
 function draw() {
+  if (shop === 'payroll') state.payroll.seen = true; // the report is read once its store is open
   const columns = fitLines();
   // Menu items showing now keep their places; ones that show up later go under them.
   noteRevealed(state, revealKeys(state));
   // A free letter pops up the letter picker, once nothing else is waiting on an answer.
   // Only a new one: letters saved for later wait in the shop.
   if (state.freeLetters < freeLettersSeen) freeLettersSeen = state.freeLetters;
-  if (!pickingLetter && state.freeLetters > freeLettersSeen && unownedLetters(state).length > 0 && !pickerOpen() && !giving && namingMonkey < 0 && !confirmingFolio) {
+  if (!pickingLetter && state.freeLetters > freeLettersSeen && unownedLetters(state).length > 0 && !pickerOpen() && !giving && namingMonkey < 0) {
     freeLettersSeen = state.freeLetters;
     pickingLetter = 'free';
     letterCursor = 0;
@@ -1035,6 +1047,8 @@ function draw() {
     ? renderProfiles(state, profileList, profiles.active, menuCursor, message, columns)
     : showingOptions
     ? renderOptions(state, columns, menuCursor, profiles.names[profiles.active])
+    : showingOffice && lightsOff(state)
+    ? renderLightsOff(state, columns)
     : showingOffice && readingBook
     ? renderFengShuiBook(state)
     : showingOffice && readingManagerBook
@@ -1070,9 +1084,9 @@ function draw() {
   const withNav = page ? ((lines) => [lines[0], ...nav, ...lines.slice(1)].join('\n'))(under.split('\n')) : under;
   // The department popup over whatever screen it was opened from, with any message under it.
   const upgrade = upgrading && upgradeColumns(state, upgrading.kind);
-  const upgradeTitle = upgrading?.kind === 'promote' ? 'Promote which monkey to manager?' : upgrading?.kind === 'manager' ? 'Upgrade which manager?' : upgrading?.kind === 'typewriter' ? 'Better typewriter for which monkey?' : 'Faster typing for which monkey?';
+  const upgradeTitle = upgrading?.kind === 'promote' ? 'Promote which monkey to manager?' : upgrading?.kind === 'manager' ? 'Upgrade which manager?' : upgrading?.kind === 'typewriter' ? 'Give a raise to which monkey?' : 'Faster typing for which monkey?';
   // The newspaper covers everything until a monkey is hired from it.
-  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : bossMenu >= 0 ? menuBox('Promote or hire a manager', bossChoices(), bossMenu) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
+  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : bossMenu >= 0 ? menuBox('Promote or hire a manager', bossChoices(), bossMenu) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
   // The popup's message wraps inside the popup's indent (see overlay).
   const box = popup && [...popup, ...(message && !pickerOpen() ? ['', ...wrapAnsi(` ${bold(message)}`, Math.max(20, columns - 4))] : [])];
   const full = wrapped(withNav);
@@ -1152,7 +1166,7 @@ function toFirstChoice(): boolean {
   else if (picker) pickerCursor = 0;
   else if (linePicker()) pickCursor = 0;
   else if (pickingLetter) letterCursor = 0;
-  else if (flipping || readingTelegrams || readingShelf || namingMonkey >= 0 || confirmingReset || confirmingFolio || confirmingFire) return false;
+  else if (flipping || readingTelegrams || readingShelf || namingMonkey >= 0 || confirmingReset || confirmingFire) return false;
   else if (showingLibrary) libraryCursor = 0;
   else if (giving || hiring || hiringTemps || showingOptions || showingDev || showingKeys) menuCursor = 0;
   else if (showingInventory) invRow = invCol = 0;
@@ -1315,6 +1329,26 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     newsStart = SKIPPED;
     return draw();
   }
+  // The landlord's letter (Justin, 2026-12-02): a popup until closed.
+  if (state.rent.letter) {
+    if (key.name === 'q') return quit();
+    if (key.name === 'return' || key.name === 'enter' || key.name === 'escape') {
+      state.rent.letter = false;
+      // The housewarming plant: off to the office, shown how to put it out (Justin, 2026-12-02).
+      if (state.stored.furniture[rentRules.gift]) {
+        openOffice();
+        message = rentRules.giftHint;
+        guidingPlant = true;
+      }
+    }
+    return draw();
+  }
+  // The night report (Justin, 2026-12-02): nights pass at once, and morning brings the news.
+  if (state.night) {
+    if (key.name === 'q') return quit();
+    if (key.name === 'return' || key.name === 'enter' || key.name === 'escape' || key.name === 'space') state.night = null;
+    return draw();
+  }
   // The note with the first play: closed first, then the manuscript shows.
   if (state.manuscript && state.manuscriptNote && state.newspaper.length === 0) {
     if (key.name === 'q') return quit();
@@ -1406,18 +1440,6 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       str = choices[Math.min(pickCursor, choices.length - 1)].key;
       key = { name: str.toLowerCase() };
     }
-  }
-
-  if (confirmingFolio) {
-    confirmingFolio = false;
-    const next = key.name === 'y' ? publishFolio(state) : null;
-    if (next) {
-      const gained = next.folioPages - state.folioPages;
-      state = next;
-      save(state, storage);
-      message = `You published Folio #${state.folios}: +${formatNumber(gained)} pages. Bananas ${formatMultiplier(folioMultiplier(state))} for good. The monkeys start again.`;
-    } else message = 'Not published. The monkeys keep typing.';
-    return draw();
   }
 
   // The save profiles screen (Options [6]): naming a profile and confirming a delete take every key.
@@ -1532,10 +1554,18 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       if (i !== undefined) {
         if (u.kind === 'promote') {
           const why = promoteBlocker(state, i);
-          if (promoteMonkey(state, i)) {
+          const boss = managerOf(state, monkeyGenre(state, state.monkeys[i]));
+          const bossName = boss ? monkeyName(state, state.monkeys.indexOf(boss)) : '';
+          if (canSwapManager(state, i) && swapManager(state, i)) {
+            message = `${monkeyName(state, i)} is the ${departmentName(state, monkeyGenre(state, state.monkeys[i]))} manager now; ${bossName} is back at a typewriter, without its upgrades.`;
+            upgrading = null;
+          } else if (promoteMonkey(state, i)) {
             message = `${monkeyName(state, i)} is the ${departmentName(state, monkeyGenre(state, state.monkeys[i]))} manager now.`;
             upgrading = null;
           } else message = `${monkeyName(state, i)} can't be promoted: ${why}.${/office|door|desk/.test(why) ? ' See the office map ([o]).' : ''}`;
+        } else if (u.kind === 'manager' && u.row % 2 === 1) {
+          const g = monkeyGenre(state, state.monkeys[i]);
+          message = buySlot(state, g) ? `${monkeyName(state, i)} has ${departmentSlots(state, g).length} word slot${departmentSlots(state, g).length === 1 ? '' : 's'} now.` : departmentSlots(state, g).length >= wordSlots.maxSlots ? 'It has every slot.' : 'Not enough Lines. Lines come from writing lines of the texts.';
         } else if (u.kind === 'manager') message = upgradeManager(state, i) ? `${monkeyName(state, i)}'s department works harder.` : 'Not enough Sentences.';
         else message = buyTyping(i, u.kind) || (u.kind === 'skill' ? `${monkeyName(state, i)} types faster.` : '');
       }
@@ -1627,7 +1657,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     if (key.name === 'escape' || key.name === 'q' || key.name === 'return' || key.name === 'enter') readingTelegrams = false;
     return draw();
   }
-  if (str === '?' && namingMonkey < 0 && slotWordDraft === null && !confirmingFolio && !confirmingReset && !confirmingFire) {
+  if (str === '?' && namingMonkey < 0 && slotWordDraft === null && !confirmingReset && !confirmingFire) {
     openFlip();
     return draw();
   }
@@ -1961,9 +1991,6 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       const n = Math.max(1, departmentGenres(state).length);
       slotDept = (slotDept + ('<,'.includes(str) ? n - 1 : 1)) % n;
       selectedSlot = departmentSlots(state, departmentGenres(state)[slotDept])[0] ?? -1;
-    } else if (str === 'b') {
-      if (buySlot(state, departmentGenres(state)[slotDept])) selectedSlot = state.slots.length - 1;
-      else message = 'Not enough Lines (or this department has every slot). Lines come from writing lines of the play.';
     } else if (str && /^[1-9]$/.test(str)) {
       const i = departmentSlots(state, departmentGenres(state)[slotDept])[Number(str) - 1];
       if (i !== undefined) selectedSlot = i;
@@ -1971,15 +1998,8 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       const mine = departmentSlots(state, departmentGenres(state)[slotDept]);
       const at = mine.indexOf(selectedSlot) + (key.name === 'up' ? -1 : 1);
       if (mine.length > 0) selectedSlot = mine[Math.max(0, Math.min(mine.length - 1, at))];
-    } else if (
-      state.slots[selectedSlot] &&
-      slotGenre(state, state.slots[selectedSlot]) === departmentGenres(state)[slotDept]
-    ) {
-      if (str === 'w') slotWordDraft = '';
-      else if (key.name === 'space' || key.name === 'return' || key.name === 'enter') toggleSlot(state, selectedSlot);
-      else if (key.name === 'left') moveSlot(state, selectedSlot, -1);
-      else if (key.name === 'right') moveSlot(state, selectedSlot, 1);
     }
+    // Managers set their slots (Justin, 2026-12-02): this page only shows them.
     return draw();
   }
 
@@ -1993,6 +2013,12 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     else if (str === '3') setScientific((state.settings.scientific = !state.settings.scientific));
     else if (str === '4') state.settings.screenAtTop = !state.settings.screenAtTop;
     else if (str === '5') state.settings.mouse = !state.settings.mouse;
+    return draw();
+  }
+
+  // The lights are off (unpaid rent): the office map is dark and does nothing but go back.
+  if (showingOffice && lightsOff(state)) {
+    if (key.name === 'escape' || key.name === 'q' || key.name === 'backspace' || str === 'o') showingOffice = false;
     return draw();
   }
 
@@ -2033,6 +2059,8 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
 
   if (showingOffice && officeCursor) {
     message = '';
+    if (guidingPlant && state.stored.furniture[rentRules.gift]) message = rentRules.giftHint;
+    else guidingPlant = false;
     const c = officeCursor;
     const here = roomAt(state, c.x, c.y);
     if (offeredBook >= 0) {
@@ -2308,8 +2336,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
             heldFurniture = i;
             message = `Where should the ${furnitureName(state, i)} go? [esc] leaves it here.`;
           }
-        } else if (item.kind === 'typewriter' && isTemp(state.monkeys[here.who as number])) message = 'Temps keep their own typewriter.';
-        else invHeld = { who: here.who, item };
+        } else invHeld = { who: here.who, item };
       } else if (invHeld.who === here.who) invHeld = null; // put back where it was
       else if (invHeld.item.kind === 'hat') {
         const what = itemName(state, invHeld.who, invHeld.item).toLowerCase();
@@ -2319,11 +2346,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
           invHeld = null;
           invCol = Math.max(0, Math.min(invCol, inventoryRows(state)[invRow].items.length - 1));
         } else message = `That hat can't go there.`;
-      } else if (typeof here.who !== 'number') message = 'Typewriters stay with monkeys: put it on another monkey to swap.';
-      else if (swapTypewriters(state, invHeld.who as number, here.who)) {
-        message = `${name(invHeld.who)} and ${name(here.who)} swapped typewriters.`;
-        invHeld = null;
-      } else message = 'Temps keep their own typewriter.';
+      }
     }
     return draw();
   }
@@ -2362,8 +2385,10 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     else if (key.name === 'down') rosterCursor = Math.min(order.length - 1, rosterCursor + 1);
     else if (str === 'n' && order[rosterCursor] !== undefined) startNaming(order[rosterCursor]);
     else if (str === 'd' && i !== undefined) startMove(i);
-    else if ((key.name === 'return' || key.name === 'enter') && i !== undefined) {
-      keyMenu = { title: monkeyName(state, i), keys: rosterActionsFor(state.monkeys[i]) };
+    else if (str === 's' && i !== undefined && rosterActionsFor(state.monkeys[i], state).some(([k]) => k === 's')) {
+      if (switchShift(state, i)) message = `${monkeyName(state, i)} is on the ${shiftName(state.monkeys[i]).toLowerCase()} now.`;
+    } else if ((key.name === 'return' || key.name === 'enter') && i !== undefined) {
+      keyMenu = { title: monkeyName(state, i), keys: rosterActionsFor(state.monkeys[i], state) };
       keyMenuCursor = 0;
     }
     return draw();
@@ -2511,9 +2536,6 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
   } else if (str === 'w') {
     showingDictionary = true;
     dictionaryRow = 0;
-  } else if (str === 'f' && canPublishFolio(state)) {
-    confirmingFolio = true;
-    ask(folioPrompt(state), 'Publish the Folio');
   } else if (key.name === 's') {
     save(state, storage);
     message = `Saved to ${savePath}.`;
@@ -2548,7 +2570,6 @@ showCursors(false);
 let last = Date.now();
 setInterval(() => {
   const now = Date.now();
-  setHour(new Date().getHours());
   const temps = tempsNow();
   const telegrams = state.telegrams.length;
   const read = state.telegrams.filter((t) => t.read).length;

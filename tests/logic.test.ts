@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { maxSimulatedLettersPerSecond, petting, achievements, folio, combo, departmentRules, managers, managerOffice, sonnetRewards, letterShop, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing } from '../src/game/config';
+import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, letterShop, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll, rent } from '../src/game/config';
 import {
   applyOfflineProgress,
   moveRoomBy,
@@ -16,10 +16,7 @@ import {
   allowedIn,
   worksIn,
   achievementValue,
-  canPublishFolio,
-  folioPagesNow,
   folioMultiplier,
-  publishFolio,
   checkAchievements,
   setLineWidth,
   pieceSize,
@@ -28,14 +25,33 @@ import {
   canReachDesk,
   wearHat,
   moveHat,
-  swapTypewriters,
   dyeHat,
   wearing,
   drainCut,
   energyRates,
   happiness,
   restBoost,
-  breakLeft,
+  clockText,
+  payRent,
+  furnitureOwned,
+  lightsOff,
+  rentShare,
+  giveTraits,
+  endWeek,
+  mood,
+  monkeyPhase,
+  paycheckLate,
+  performerFactor,
+  signAll,
+  signCheck,
+  unpaid,
+  refreshBoost,
+  energyFactor,
+  nightShiftOpen,
+  shiftPhase,
+  switchShift,
+  isNight,
+  passNight,
   currentSpeed,
   spendEnergy,
   buyFurniture,
@@ -70,7 +86,7 @@ import {
   buyTypewriter,
   skillCap,
   typewriterCost,
-  typewriterName,
+  payShare,
   buyLetter,
   bankLetter,
   checkLetterGifts,
@@ -81,6 +97,9 @@ import {
   monkeyName,
   renameMonkey,
   buySlot,
+  swapManager,
+  demoteManager,
+  demotePosts,
   keyCost,
   wordKeySpellsNeeded,
   keyboard,
@@ -99,7 +118,6 @@ import {
   comboMultiplier,
   monkeyCost,
   letterCost,
-  letterWordsCost,
   setPlays,
   setWordList,
   chooseFirstLetter,
@@ -107,7 +125,7 @@ import {
   poke,
   tick,
   typeLetter,
-  playerPress,
+  achievementOpen,
   typingUpgradeCost,
   buySection,
   chooseStarterPlay,
@@ -158,13 +176,24 @@ import { plainText } from '../src/cli/style';
 
 sellEverything();
 
-// Most tests check typing exactly, so monkeys don't tire unless a test says so.
+// Most tests check typing exactly, so monkeys don't tire or keep a workday unless a test says so.
 const drainSeconds = energy.drainSeconds;
+const { shiftMinutes, breaks } = workday;
+const allDay = () => {
+  workday.shiftMinutes = 1440;
+  workday.breaks = [];
+};
+const usualDay = () => {
+  workday.shiftMinutes = shiftMinutes;
+  workday.breaks = breaks;
+};
 beforeEach(() => {
   energy.drainSeconds = Infinity;
+  allDay();
 });
 afterEach(() => {
   energy.drainSeconds = drainSeconds;
+  usualDay();
 });
 
 /** Gives a department a big room, so floor space doesn't get in a test's way. */
@@ -175,7 +204,7 @@ function roomFor(s: GameState, genre: string): void {
 const rng = () => 0;
 
 /** No trait, average hidden stats and no feelings about any job: for tests that check exact amounts. */
-const plainMonkey = { trait: 'none', speedStat: 1, stamina: 1, jobs: { typing: 'fine', managing: 'fine', hr: 'fine', research: 'fine' } };
+const plainMonkey = { trait: 'none', performer: 'none', speedStat: 1, stamina: 1, jobs: { typing: 'fine', managing: 'fine', hr: 'fine', research: 'fine' } };
 
 describe('first letter', () => {
   it('can be A or I, and only once', () => {
@@ -350,11 +379,6 @@ describe('typing', () => {
     expect(buyLetter(s, 'z', true)).toBe(true); // but the free one
     expect(s.freeLetters).toBe(0);
     expect(buyLetter(s, 'q', true)).toBe(false);
-    s.freeLetters = 1;
-    s.completed = { test: [0] };
-    const next = publishFolio(Object.assign(s, { playsDone: ['test'] }))!;
-    expect(next.letterGifts).toEqual(['first-hire']); // Folios keep them: each is given once, ever
-    expect(next.freeLetters).toBe(1);
   });
 });
 
@@ -415,7 +439,7 @@ describe('faster typing', () => {
     const before = s.currency;
     expect(buyTypewriter(s, 1)).toBe(true);
     expect(s.currency).toBe(before - price);
-    expect(typewriterName(s.monkeys[1].typewriter)).toBe(typing.typewriters[1]);
+    expect(payShare(s.monkeys[1])).toBeCloseTo(payroll.baseShare + payroll.perRaise); // a raise: paid more
     expect(typewriterCost(s.monkeys[1])).toBe(price * typing.typewriterCostGrowth);
     expect(buyFasterTyping(s, 1)).toBe(true);
     expect(s.monkeys[1].skill).toBe(typing.levelsPerTypewriter + 1);
@@ -424,10 +448,9 @@ describe('faster typing', () => {
 });
 
 describe('buying letters', () => {
-  it('costs more points and Words for each letter you own', () => {
+  it('costs more points for each letter you own, and no Words', () => {
     expect(letterCost(1)).toBe(letterShop.baseCost);
     expect(letterCost(2)).toBe(letterShop.baseCost * letterShop.costGrowth);
-    expect([1, 2, 3, 4, 13].map(letterWordsCost)).toEqual([0, 1, 2, 4, 42]);
   });
 
   it('adds a new letter for points, once', () => {
@@ -435,15 +458,14 @@ describe('buying letters', () => {
     expect(buyLetter(s, 't')).toBe(false); // no first letter yet
     chooseFirstLetter(s, 'i');
     s.currency = letterCost(1) * 100;
-    s.letters.push('A', 'N'); // own 3: the next costs 2 Words
-    expect(buyLetter(s, 't')).toBe(false); // no Words yet
-    s.words = 3;
+    s.letters.push('A', 'N');
+    s.words = 0; // Words aren't needed (Justin, 2026-12-02)
     expect(buyLetter(s, 'I')).toBe(false);
     expect(buyLetter(s, '!')).toBe(false);
     expect(buyLetter(s, 't')).toBe(true);
     expect(s.letters).toEqual(['I', 'A', 'N', 'T']);
     expect(s.currency).toBe(letterCost(1) * 100 - letterCost(3));
-    expect(s.words).toBe(1);
+    expect(s.words).toBe(0);
     expect(buyLetter(s, 'T')).toBe(false);
   });
 
@@ -804,10 +826,11 @@ describe('word slots', () => {
     setWordList(['AY', 'MY', 'LORD', 'NO', 'IS', 'THE']);
     const s = startedGame(0);
     s.letters = [...letters];
+    s.monkeys.push({ ...createMonkey(), manager: true }); // slots are a manager's
     return s;
   };
 
-  it('cost Lines, unlock with enough letters, and start at the first free position', () => {
+  it("cost Lines, are a manager's, and start at the first free position", () => {
     const s = setup();
     try {
       expect(buySlot(s)).toBe(false); // no Lines
@@ -816,10 +839,38 @@ describe('word slots', () => {
       expect(buySlot(s)).toBe(true);
       expect(s.slots.map((x) => x.position)).toEqual([1, 2]);
       expect(s.lines).toBe(0);
-      const few = startedGame(0);
-      few.letters = ['A'];
-      few.lines = 100;
-      expect(buySlot(few)).toBe(false);
+      const none = startedGame(0);
+      none.letters = [...letters];
+      none.lines = 100;
+      expect(buySlot(none)).toBe(false); // no manager, no slots
+    } finally {
+      setWordList([]);
+    }
+  });
+
+  it("go with a manager who is demoted, swapped or let go; a new manager starts with no upgrades", () => {
+    const s = setup();
+    try {
+      for (let k = 0; k < 2; k++) s.monkeys.push({ ...createMonkey() });
+      const boss = s.monkeys[1];
+      boss.managerLevel = 3;
+      s.lines = 100;
+      expect(buySlot(s) && buySlot(s)).toBe(true);
+      // Promoting another typist swaps them: the old manager types again, without upgrades or slots.
+      expect(swapManager(s, 2)).toBe(true);
+      expect(s.monkeys[2].manager).toBe(true);
+      expect(s.monkeys[2].managerLevel).toBe(0);
+      expect(boss.manager).toBe(false);
+      expect(boss.managerLevel).toBe(0);
+      expect(s.slots).toEqual([]);
+      expect(swapManager(s, 1)).toBe(true); // and back again, from scratch
+      expect(boss.manager && boss.managerLevel === 0).toBe(true);
+      expect(buySlot(s)).toBe(true);
+      const post = demotePosts(s, 1)[0];
+      if (post) {
+        expect(demoteManager(s, 1, post.id)).toBe(true);
+        expect(s.slots).toEqual([]);
+      }
     } finally {
       setWordList([]);
     }
@@ -1347,6 +1398,7 @@ describe('department limits and slots', () => {
       s.owned = ['c', 't'];
       s.letters = 'AYMLORDNXEISTH'.split('');
       s.lines = 100;
+      s.monkeys.push({ ...createMonkey(), manager: true }, { ...createMonkey(), manager: true, department: 'tragedy' });
       expect(buySlot(s, 'comedy')).toBe(true);
       expect(buySlot(s, 'tragedy')).toBe(true);
       expect(s.slots.map((x) => x.position)).toEqual([1, 1]); // each starts at its own 1st position
@@ -1356,9 +1408,9 @@ describe('department limits and slots', () => {
       expect(setSlotWord(s, 1, 'NO')).toBe(true);
       s.monkeys.push({ ...createMonkey(), department: 'tragedy' });
       typeLetter(s, 0, () => 0);
-      typeLetter(s, 1, () => 0);
+      typeLetter(s, 3, () => 0);
       expect(s.monkeys[0].line[0].text).toBe('AY');
-      expect(s.monkeys[1].line[0].text).toBe('NO');
+      expect(s.monkeys[3].line[0].text).toBe('NO');
     } finally {
       setPlays([]);
     }
@@ -1519,15 +1571,17 @@ describe('manager line choice', () => {
       s.monkeys[0].name = 'Bing Bong';
       expect(slotsWanted(s, 'comedy')).toBe(0); // no line yet
       manage(s, 0, () => 0);
-      expect(slotsWanted(s, 'comedy')).toBe(3);
-      expect(s.lately.news.map((n) => n.text)).toEqual(['Bing Bong, the manager, asks for 3 more word slots to steer a longer line (Word slots, in the shop).']);
+      expect(slotsWanted(s, 'comedy')).toBe(0); // a manager without slots doesn't ask
+      s.lines = 100;
+      expect(buySlot(s, 'comedy')).toBe(true);
+      s.monkeys[0].target = null;
+      manage(s, 0, () => 0);
+      expect(slotsWanted(s, 'comedy')).toBe(2);
+      expect(s.lately.news.map((n) => n.text)).toEqual(['Bing Bong, the manager, asks for 2 more word slots to steer a longer line (Upgrade a manager, in the shop).']);
       s.completed.p = [0];
       manage(s, 0, () => 0); // the next line is too long as well: no second request
       expect(s.monkeys[0].target).toEqual({ play: 'p', index: 1 });
       expect(s.lately.news).toHaveLength(1);
-      s.lines = 100;
-      expect(buySlot(s, 'comedy')).toBe(true);
-      expect(slotsWanted(s, 'comedy')).toBe(2);
       expect(storeItems(s, 'typewriters').find((i) => i.id === 'slots')?.effect).toBe('managers ask for 2 more');
       expect(plainText(renderSlotsMenu(s, 'comedy', -1, null))).toContain('The manager asks for 2 more slots');
       expect(buySlot(s, 'comedy') && buySlot(s, 'comedy')).toBe(true);
@@ -1825,39 +1879,301 @@ describe('furniture', () => {
   });
 });
 
-describe('energy', () => {
-  it('tires a typing monkey, slowing it, until it takes a break and comes back rested', () => {
+describe('the workday', () => {
+  const at = (h: number, day = 0) => day * 1440 + h * 60;
+  beforeEach(usualDay);
+
+  it('works its shift, with two short breaks and lunch, and goes home at night', () => {
+    expect(shiftPhase('day', at(9))).toMatchObject({ kind: 'work', minutesLeft: 90 });
+    expect(shiftPhase('day', at(10.5))).toMatchObject({ kind: 'break', name: 'Break', minutesLeft: 15 });
+    expect(shiftPhase('day', at(12.5))).toMatchObject({ kind: 'break', name: 'Lunch', minutesLeft: 30 });
+    expect(shiftPhase('day', at(15.1))).toMatchObject({ kind: 'break', name: 'Break' });
+    expect(shiftPhase('day', at(16))).toMatchObject({ kind: 'work', minutesLeft: 60 });
+    expect(shiftPhase('day', at(17))).toMatchObject({ kind: 'home', minutesLeft: 16 * 60 });
+    expect(shiftPhase('night', at(23))).toMatchObject({ kind: 'work' });
+    expect(shiftPhase('night', at(2, 1))).toMatchObject({ kind: 'work' });
+    expect(shiftPhase('night', at(3, 1))).toMatchObject({ kind: 'break' });
+    expect(shiftPhase('night', at(12))).toMatchObject({ kind: 'home' });
+    expect(clockText(at(13.25, 8))).toEqual({ day: 'Tuesday', time: '13:15', week: 2 });
+  });
+
+  it('tires a typing monkey, slowing it; breaks rest it and leave it refreshed; home rests it fully', () => {
     energy.drainSeconds = drainSeconds;
     const s = startedGame(0);
     s.letters = ['I'];
     const m = s.monkeys[0];
+    expect(s.clock).toBe(at(9));
     expect(currentSpeed(s, m)).toBeCloseTo(typing.baseLettersPerSecond);
-    const worth = spendEnergy(m, energy.drainSeconds / 2);
-    expect(m.energy).toBeCloseTo(0.5);
-    expect(worth).toBeLessThan(energy.drainSeconds / 2);
-    expect(currentSpeed(s, m)).toBeCloseTo(typing.baseLettersPerSecond * (1 - energy.maxSlowdown / 2));
-    spendEnergy(m, energy.drainSeconds / 2);
-    expect(m.resting).toBe(true);
+    const worth = spendEnergy(m, 60, energy, at(9));
+    expect(m.energy).toBeCloseTo(1 - 60 / energy.drainSeconds);
+    expect(worth).toBeLessThan(60);
+    s.clock = at(10);
+    expect(currentSpeed(s, m)).toBeCloseTo(typing.baseLettersPerSecond * energyFactor(m.energy));
+    s.clock = at(10.5);
+    expect(currentSpeed(s, m)).toBe(0); // on a break
+    m.energy = 0.2;
+    expect(spendEnergy(m, 15 / workday.minutesPerSecond, energy, at(10.5), 0.5)).toBe(0);
+    expect(m.energy).toBeCloseTo(Math.min(1, 0.2 + 15 / workday.minutesPerSecond / energy.breakSeconds));
+    expect(m.refreshed).toBe(workday.refreshMinutes / workday.minutesPerSecond);
+    // Refreshed after the break: x1.5 for the next hour.
+    const e = m.energy;
+    expect(spendEnergy(m, 1, energy, at(10.75), 0.5)).toBeCloseTo(1.5 * (1 - energy.maxSlowdown * (1 - (e - 0.5 / energy.drainSeconds))));
+    spendEnergy(m, (8 * 60) / workday.minutesPerSecond, energy, at(10.75) + 1);
+    expect(m.energy).toBe(1); // home for the night
+    s.clock = at(20);
     expect(currentSpeed(s, m)).toBe(0);
-    expect(breakLeft(m)).toBeCloseTo(energy.breakSeconds);
-    expect(spendEnergy(m, energy.breakSeconds / 2)).toBe(0); // no typing on a break
-    spendEnergy(m, energy.breakSeconds / 2);
-    expect(m.resting).toBe(false);
-    expect(m.energy).toBe(1);
   });
 
-  it('works out long stretches exactly, breaks included', () => {
+  it('works out long stretches exactly, days included', () => {
     energy.drainSeconds = drainSeconds;
-    const cycle = energy.drainSeconds + energy.breakSeconds;
-    const one = spendEnergy(createMonkey(), cycle);
-    expect(one).toBeCloseTo(energy.drainSeconds * (1 - energy.maxSlowdown / 2));
-    const m = createMonkey();
-    expect(spendEnergy(m, cycle * 10)).toBeCloseTo(one * 10);
-    expect(m.energy).toBeCloseTo(1);
+    const day = 1440 / workday.minutesPerSecond;
+    const one = spendEnergy(createMonkey(), day, energy, at(9), 0.2);
+    expect(one).toBeGreaterThan(0);
+    expect(spendEnergy(createMonkey(), day * 3, energy, at(9), 0.2)).toBeCloseTo(one * 3);
     let steps = 0;
     const n = createMonkey();
-    for (let t = 0; t < cycle * 2; t += 0.25) steps += spendEnergy(n, 0.25);
-    expect(steps).toBeCloseTo(one * 2, 3);
+    for (let t = 0; t < day; t += 0.25) steps += spendEnergy(n, 0.25, energy, at(9) + t * workday.minutesPerSecond, 0.2);
+    expect(steps).toBeCloseTo(one, 3);
+  });
+
+  it('opens the night shift with the first manager, and lets night owls work it', () => {
+    const s = startedGame(0);
+    s.letters = ['I'];
+    expect(switchShift(s, 0)).toBe(false);
+    s.monkeys.push({ ...createMonkey(), manager: true });
+    expect(nightShiftOpen(s)).toBe(true);
+    expect(switchShift(s, 0)).toBe(true);
+    expect(s.monkeys[0].shift).toBe('night');
+    expect(switchShift(s, 1)).toBe(false); // managers work around the clock
+    expect(currentSpeed(s, s.monkeys[0])).toBe(0); // 9am: home
+    s.clock = at(22);
+    expect(currentSpeed(s, s.monkeys[0])).toBeGreaterThan(0);
+  });
+
+  it('keeps the clock moving while ticking and offline', () => {
+    const s = startedGame(0);
+    s.letters = ['I'];
+    tick(s, 30, () => 0.5);
+    expect(s.clock).toBe(at(9) + 30 * workday.minutesPerSecond);
+  });
+
+  it('pays the night shift as a daily bonus (nightReward), with no manager', () => {
+    usualDay();
+    const night = (reward: number, level: number) => {
+      const s = startedGame(0);
+      s.letters = ['I', 'A', 'N', 'T'];
+      Object.assign(s.monkeys[0], plainMonkey, { shift: 'night' });
+      s.monkeys.push({ ...createMonkey(), ...plainMonkey, manager: true, managerLevel: level });
+      s.clock = at(17);
+      workday.nightReward = reward;
+      let seed = 1;
+      passNight(s, () => ((seed = (seed * 16807) % 2147483647) / 2147483647));
+      return s.night!.bananas;
+    };
+    const reward = workday.nightReward;
+    try {
+      const full = night(1, 0);
+      expect(full).toBeGreaterThan(0);
+      expect(night(0.25, 0)).toBeCloseTo(full * 0.25);
+      expect(night(1, 10)).toBeCloseTo(full); // the manager's upgrades don't work at night
+    } finally {
+      workday.nightReward = reward;
+    }
+  });
+
+  it('passes the night at once: the night shift types through it, and morning brings a report', () => {
+    usualDay();
+    const s = startedGame(0);
+    s.letters = ['I'];
+    Object.assign(s.monkeys[0], plainMonkey);
+    s.monkeys.push({ ...createMonkey(), ...plainMonkey });
+    s.monkeys[1].shift = 'night';
+    expect(isNight(at(16.9))).toBe(false);
+    expect(isNight(at(17))).toBe(true);
+    expect(isNight(at(8.9))).toBe(true);
+    s.clock = at(17) - 1;
+    const day = s.monkeys[0].week.letters;
+    tick(s, 2 / workday.minutesPerSecond, () => 0.99);
+    expect(s.clock).toBeCloseTo(at(9, 1) + 1, 5); // the next morning, then on
+    expect(s.monkeys[1].week.letters).toBeGreaterThan(0); // the night shift worked
+    expect(s.monkeys[0].week.letters - day).toBeLessThan(5); // the day shift went home
+    expect(s.night).toMatchObject({ nights: 1, typists: 1, best: monkeyName(s, 1) });
+    expect(s.night!.letters).toBeGreaterThan(0);
+    expect(s.night!.events.length).toBe(0); // no odd happening at 0.99
+    // Nights pile up in one report until it's read.
+    s.clock = at(17, 1);
+    tick(s, 1, () => 0.01);
+    expect(s.night).toMatchObject({ nights: 2 });
+    expect(s.night!.events.length).toBe(1);
+  });
+});
+
+describe('payroll', () => {
+  const week = 7 * 1440;
+
+  it('owes each monkey a share of what it earned each week, one check however many weeks, signed for Bananas', () => {
+    const s = startedGame(0);
+    s.letters = ['I'];
+    s.monkeys.push({ ...createMonkey(), manager: true });
+    const [typist, boss] = s.monkeys;
+    typist.week.earned = 1000;
+    endWeek(s, week, () => 0.99);
+    expect(typist.owed).toBeCloseTo(1000 * payroll.baseShare);
+    expect(boss.owed).toBeCloseTo(1000 * payroll.baseShare); // the typists' average
+    expect(typist.lastWeek.earned).toBe(1000);
+    expect(typist.week.earned).toBe(0);
+    expect(s.payroll).toMatchObject({ week: 1, seen: false });
+    typist.week.earned = 1000;
+    typist.typewriter = 1; // a raise
+    endWeek(s, 2 * week, () => 0.99);
+    expect(typist.owed).toBeCloseTo(1000 * payroll.baseShare + 1000 * (payroll.baseShare + payroll.perRaise));
+    expect(unpaid(s)).toEqual([0, 1]);
+    s.currency = typist.owed - 1;
+    expect(signCheck(s, 0)).toBe(false);
+    s.currency = typist.owed + boss.owed;
+    expect(signAll(s)).toBe(2);
+    expect(s.currency).toBeCloseTo(0);
+    expect(unpaid(s)).toEqual([]);
+  });
+
+  it('slows a monkey whose check waits past the grace time', () => {
+    const s = startedGame(0);
+    s.letters = ['I'];
+    const m = s.monkeys[0];
+    const speed = monkeySpeed(s, m);
+    m.week.earned = 100;
+    endWeek(s, week, () => 0.99);
+    s.clock = week + payroll.graceMinutes - 1;
+    expect(paycheckLate(s, m)).toBe(false);
+    s.clock = week + payroll.graceMinutes + 1;
+    expect(paycheckLate(s, m)).toBe(true);
+    expect(monkeySpeed(s, m)).toBeCloseTo(speed * (1 + payroll.lateMood));
+  });
+
+  it('never counts time offline against a check: it waits as one check, its grace starting on return', () => {
+    usualDay(); // nights pass at once, so the time away covers weeks
+    const s = startedGame(0);
+    chooseFirstLetter(s, 'i');
+    Object.assign(s.monkeys[0], plainMonkey);
+    const earned = applyOfflineProgress(s, maxOfflineSeconds * 1000, rng);
+    expect(earned).toBeGreaterThan(0);
+    const m = s.monkeys[0];
+    expect(s.clock).toBeGreaterThan(2 * week);
+    expect(m.owed).toBeGreaterThan(0);
+    expect(m.owedSince).toBe(s.clock);
+    expect(paycheckLate(s, m)).toBe(false);
+  });
+
+  it('pays at the end of each pay period (two weeks) while ticking, and writes the report', () => {
+    const s = startedGame(0);
+    chooseFirstLetter(s, 'i');
+    Object.assign(s.monkeys[0], plainMonkey);
+    s.clock = week - 10 * workday.minutesPerSecond;
+    tick(s, 20, () => 0.99);
+    expect(s.payroll.week).toBe(0); // one week isn't a pay period
+    s.clock = payroll.periodWeeks * week - 10 * workday.minutesPerSecond;
+    tick(s, 20, () => 0.99);
+    expect(s.payroll.week).toBe(payroll.periodWeeks);
+    expect(s.monkeys[0].lastWeek.letters).toBeGreaterThan(0);
+    expect(s.monkeys[0].owed).toBeGreaterThan(0);
+  });
+
+  it('draws the week\'s events: sickness keeps a monkey home, drama slows two, a party speeds a department', () => {
+    const s = startedGame(0);
+    s.letters = ['I'];
+    s.monkeys.push(createMonkey(), createMonkey());
+    endWeek(s, week, () => 0); // every chance comes up: everyone is sick
+    expect(s.monkeys.every((m) => m.event === 'sick')).toBe(true);
+    expect(s.payroll.events[0]).toMatchObject({ kind: 'sick', until: week + payroll.sickDays[0] * 1440 });
+    s.clock = week + 9 * 60;
+    expect(monkeyPhase(s, s.monkeys[0])).toMatchObject({ kind: 'home', name: 'Sick' });
+    for (const m of s.monkeys) m.event = '';
+    s.departments = ['comedy'];
+    let n = 0;
+    endWeek(s, 2 * week, () => (n++ < 3 ? 0.99 : 0)); // no sickness, then drama
+    expect(s.monkeys.filter((m) => m.event === 'drama')).toHaveLength(2);
+    s.clock = 2 * week + 9 * 60;
+    const drama = s.monkeys.find((m) => m.event === 'drama')!;
+    expect(mood(s, drama)).toBeCloseTo(payroll.dramaMood);
+  });
+
+  it('sends the landlord\'s letter a week after the first paycheck, then charges rent every month by the office\'s size', () => {
+    const s = startedGame(0);
+    chooseFirstLetter(s, 'i');
+    Object.assign(s.monkeys[0], plainMonkey);
+    const month = rent.monthWeeks * week;
+    s.monkeys[0].owed = 10;
+    s.currency = 10;
+    expect(signCheck(s, 0)).toBe(true);
+    expect(s.rent.firstPaidAt).toBe(s.clock);
+    tick(s, 60, () => 0.99);
+    expect(s.rent.due).toBe(false); // not yet
+    s.clock = s.rent.firstPaidAt + rent.letterAfterMinutes - 1;
+    tick(s, 1 / workday.minutesPerSecond, () => 0.99);
+    expect(s.rent).toMatchObject({ due: true, letter: true, owed: 0 });
+    expect(furnitureOwned(s, rent.gift)).toBe(1); // the housewarming plant
+    // The month ends: rent is a share of what it earned.
+    const share = rentShare(s);
+    expect(share).toBeCloseTo(rent.baseShare + rent.perSquare * s.office.reduce((n, r) => n + r.cells.length, 0));
+    s.clock = month - 1;
+    s.rent.earned = 1000;
+    tick(s, 2 / workday.minutesPerSecond, () => 0.99);
+    expect(s.rent.owed).toBeGreaterThanOrEqual(1000 * share);
+    expect(s.rent.earned).toBeLessThan(10); // a new month
+    s.currency = 0;
+    expect(payRent(s)).toBe(false);
+    s.currency = s.rent.owed;
+    expect(payRent(s)).toBe(true);
+    expect(s.rent.owed).toBe(0);
+    // A bigger office pays a bigger share, up to the most.
+    s.office[0].cells.push(...Array.from({ length: 10 }, (_, i): [number, number] => [10 + i, 0]));
+    expect(rentShare(s)).toBeCloseTo(share + 10 * rent.perSquare);
+  });
+
+  it('warns twice about late rent, turns the lights off after a month, and never counts time away', () => {
+    const s = startedGame(0);
+    chooseFirstLetter(s, 'i');
+    const month = rent.monthWeeks * week;
+    s.rent.due = true;
+    s.clock = month - 1;
+    s.rent.earned = 1000;
+    tick(s, 2 / workday.minutesPerSecond, () => 0.99);
+    const since = s.rent.owedSince;
+    expect(since).toBe(month);
+    const news = () => s.lately.news.map((l) => l.text).join('|');
+    s.clock = since + 0.5 * month - 1;
+    tick(s, 1 / workday.minutesPerSecond, () => 0.99);
+    expect(news()).toContain(rent.warningText[0]);
+    expect(news()).not.toContain(rent.warningText[1]);
+    s.clock = since + 0.75 * month;
+    tick(s, 1 / workday.minutesPerSecond, () => 0.99);
+    expect(news()).toContain(rent.warningText[1]);
+    expect(lightsOff(s)).toBe(false);
+    // Time away doesn't count: the late month waits.
+    s.lastSaved = Date.now() - 3600 * 1000;
+    applyOfflineProgress(s, Date.now(), () => 0.99);
+    expect(s.clock - s.rent.owedSince).toBeCloseTo(0.75 * month + 1, 0);
+    expect(lightsOff(s)).toBe(false);
+    s.clock = s.rent.owedSince + month - 1;
+    tick(s, 1 / workday.minutesPerSecond, () => 0.99);
+    expect(lightsOff(s)).toBe(true);
+    expect(news()).toContain(rent.lightsOffText);
+    s.currency = s.rent.owed;
+    expect(payRent(s)).toBe(true);
+    expect(lightsOff(s)).toBe(false);
+    expect(s.rent.warned).toBe(0);
+  });
+
+  it('makes about 1 in 10 monkeys an overachiever and 1 in 10 an underperformer', () => {
+    const performer = (roll: number) => {
+      const s = startedGame(0);
+      s.monkeys = [createMonkey()];
+      giveTraits(s, () => roll);
+      return s.monkeys[0];
+    };
+    expect([0.05, 0.15, 0.5].map((r) => performer(r).performer)).toEqual(['over', 'under', 'none']);
+    const over = performer(0.05);
+    expect(performerFactor(over)).toBe(payroll.performers.over);
   });
 });
 
@@ -1881,7 +2197,8 @@ describe('furniture effects', () => {
     expect(happiness(s, undefined)).toBeCloseTo(0.01 + 0.01 + 0.03 + 0.02);
     expect(pointsMultiplier(s, s.monkeys[0])).toBeCloseTo(1.07);
     const rates = energyRates(s, s.monkeys[0]);
-    expect(rates.breakSeconds).toBeCloseTo(energy.breakSeconds / 1.48 / 1.07); // happiness helps too
+    expect(rates.breakSeconds).toBeCloseTo(energy.breakSeconds / 1.07); // happiness speeds rest; comforts refresh instead
+    expect(refreshBoost(s, s.monkeys[0])).toBeCloseTo(0.48 * workday.refreshPerRest);
     expect(rates.drainSeconds).toBeCloseTo((energy.drainSeconds * 1.07) / 0.91);
   });
 
@@ -1990,11 +2307,6 @@ describe('hats', () => {
     expect(moveHat(s, 'storage', 'tophat:red', 0)).toBe(true); // its cowboy hat goes into the inventory
     expect(s.stored.hats).toEqual({ cowboy: 1 });
     expect(s.monkeys[0].hatColor).toBe('red');
-    s.monkeys[0].typewriter = 3;
-    expect(swapTypewriters(s, 0, 1)).toBe(true);
-    expect([s.monkeys[0].typewriter, s.monkeys[1].typewriter]).toEqual([0, 3]);
-    s.monkeys[1].tempLeft = 100;
-    expect(swapTypewriters(s, 0, 1)).toBe(false); // temps keep theirs
   });
 
   it('buys a hat with Sentences, each of a kind dearer than the last', () => {
@@ -2331,63 +2643,14 @@ describe('achievements', () => {
   });
 });
 
-describe('publishing a Folio', () => {
-  const play = {
-    id: 'folio-test',
-    title: 'Folio Test',
-    lines: [
-      [1, 1, 'A', 'I.'],
-      [1, 1, 'B', 'I.'],
-      [1, 2, 'A', 'I.'],
-    ] as [number, number, string, string][],
-  };
-  afterEach(() => setPlays([]));
-
-  it('opens once a play is finished, and banks a page per line written plus each finished play again', () => {
-    setPlays([play]);
+describe('Folios', () => {
+  it('no longer reset the game: finishing a play offers nothing, and old Folios keep their bonus', () => {
     const s = startedGame(0);
-    expect(canPublishFolio(s)).toBe(false);
-    expect(publishFolio(s)).toBeNull();
-    s.completed = { 'folio-test': [0, 1, 2], other: [5] };
-    s.playsDone = ['folio-test'];
-    expect(canPublishFolio(s)).toBe(true);
-    expect(folioPagesNow(s)).toBe(4 + 3 * folio.finishedPlayPages);
-  });
-
-  it('starts over, keeping achievements, statistics, options and the Folio, which raises points for good', () => {
-    setPlays([play]);
-    const s = startedGame(0);
-    chooseFirstLetter(s, 'i');
-    s.currency = s.sentences = 1e9;
-    s.monkeys.push(createMonkey());
-    s.completed = { 'folio-test': [0, 1, 2] };
-    s.playsDone = ['folio-test'];
-    s.stats.pets = 5;
-    s.achievements = ['first-pet'];
-    s.settings.autoPlaceFurniture = false;
-    const next = publishFolio(s)!;
-    expect(next.currency).toBe(0);
-    // Back to the start: the player alone at the typewriter with A.
-    expect(next.monkeys).toHaveLength(0);
-    expect(next.player).not.toBeNull();
-    expect(next.letters).toEqual(['A']);
-    expect(next.playsDone).toEqual([]);
-    expect(next.folios).toBe(1);
-    expect(next.folioPages).toBe(6);
-    expect(next.stats.pets).toBe(5);
-    expect(next.settings.autoPlaceFurniture).toBe(false);
-    expect(next.achievements).toEqual(['first-pet', 'first-folio']);
-    expect(folioMultiplier(next)).toBeCloseTo(1 + 6 * folio.bonusPerPage);
-    // A second Folio multiplies the first.
-    next.completed = { 'folio-test': [0, 1, 2] };
-    next.playsDone = ['folio-test'];
-    const third = publishFolio(next)!;
-    expect(third.folios).toBe(2);
-    expect(third.folioPages).toBe(12);
-    playerPress(third, rng);
-    // Folios multiply each other.
-    expect(folioMultiplier(third)).toBeCloseTo((1 + 6 * folio.bonusPerPage) ** 2);
-    expect(third.currency).toBeCloseTo((1 + 6 * folio.bonusPerPage) ** 2); // the word A pays 1 point, times the Folios
+    s.playsDone = ['test'];
+    expect(achievementOpen(s, achievements.find((a) => a.stat === 'folios')!)).toBe(false);
+    s.folios = 1;
+    s.folioBoost = 1.5;
+    expect(folioMultiplier(s)).toBe(1.5);
   });
 });
 

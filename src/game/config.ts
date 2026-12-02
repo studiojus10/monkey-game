@@ -81,7 +81,7 @@ export const opening = {
 /**
  * When the shop's later items show up (they stay once shown): the hire item
  * once your bananas reach hireShare of its price; the rest as they matter
- * (a better typewriter at the skill cap, Sentences items with the first
+ * (a raise at the skill cap, Sentences items with the first
  * Sentence, keys and slots once unlocked).
  */
 export const shopReveals = { hireShare: 0.25 };
@@ -122,10 +122,7 @@ export const greekLetterValues: Record<string, number> = {
 export const letterShop = {
   baseCost: 25,
   costGrowth: 3.4, // with monkeyShop: the first play takes about a week (2026-10-20 sims)
-  // Each letter also costs Words: floor(wordsCostFactor x owned^wordsCostPower), so 0, 1, 2, 4, 6, 9, ...
-  // Kept gentle early: a poor second or third letter (Q, J) adds few new words, and must not lock you out.
-  wordsCostFactor: 0.25,
-  wordsCostPower: 2,
+  // Letters cost no Words (Justin, 2026-12-02): after a Folio the Words cost locked players out.
 };
 
 /**
@@ -223,8 +220,10 @@ export const typewriterKeys = {
 
 /**
  * Each monkey has its own typing skill, trained one level at a time with
- * points. Its typewriter caps the skill at levelsPerTypewriter levels per
- * typewriter; a better typewriter (also points) allows another set of levels.
+ * points. Its pay grade caps the skill at levelsPerTypewriter levels per
+ * grade; a raise (also points, Justin 2026-12-02: raises replace better
+ * typewriters) allows another set of levels and raises its weekly pay (see
+ * payroll). The code still calls the grade `typewriter`.
  */
 export const typing = {
   baseLettersPerSecond: 0.5,
@@ -234,7 +233,6 @@ export const typing = {
   levelsPerTypewriter: 10,
   typewriterBaseCost: 1000, // points for the 2nd typewriter
   typewriterCostGrowth: 25, // x per typewriter after that
-  typewriters: ['Rusty typewriter', 'Portable typewriter', 'Office typewriter', 'Electric typewriter', 'Golden typewriter', 'Diamond typewriter'],
 };
 
 /**
@@ -350,7 +348,7 @@ export interface FurnitureKind {
   cost: number;
   costGrowth: number;
   drain: number; // decor: a department's monkeys tire this much slower (0.03 = 3%), with it in their room or their lounge
-  rest: number; // comfort: a department's breaks go this much faster (0.15 = 15%), with it in their room or their lounge
+  rest: number; // comfort: a department's monkeys come back from breaks refreshed, typing x (1 + rest x workday.refreshPerRest) for a while, with it in their room or their lounge
   happiness: number; // a department's points x (1 + happiness), added up, with it in their room or their lounge; its monkeys also tire slower and rest faster
   size?: [number, number]; // squares across and down (1 x 1 when missing); turning a piece swaps them
   element: Element; // its feng shui element
@@ -424,7 +422,7 @@ export const furnitureKinds: FurnitureKind[] = [
   { id: 'mirror', name: 'Mirror', glyph: 'M', color: 'gray', cost: 4_000, costGrowth: 2, drain: 0.06, rest: 0, happiness: 0.02, element: 'metal', unlock: { acts: 2 }, rooms: ['department', 'break', 'office'], description: 'A silver-framed mirror. The monkeys make faces at it. Polished Metal sends chi back into the room.' },
   { id: 'gong', name: 'Brass gong', glyph: 'O', color: 'yellow', cost: 4_000, costGrowth: 2, drain: 0.06, rest: 0, happiness: 0.02, element: 'metal', unlock: { acts: 3 }, rooms: ['department', 'office'], description: 'Strictly for emergencies. And lunch. A deep note of Metal.' },
   { id: 'fountain', name: 'Indoor fountain', glyph: 'Q', color: 'blue', cost: 4_000, costGrowth: 2, drain: 0.06, rest: 0, happiness: 0.02, element: 'water', unlock: { acts: 3 }, rooms: ['department', 'break', 'office'], description: 'Water trickles over smooth stones. Flowing Water carries good fortune in.' },
-  // Comforts: in a break room, every monkey's breaks go faster. Seats like a wall behind them.
+  // Comforts: in a break room, every monkey comes back from its breaks refreshed (see workday). Seats like a wall behind them.
   { id: 'bench', name: 'Bench', glyph: 'H', color: 'brown', cost: 2_000, costGrowth: 2, drain: 0, rest: 0.08, happiness: 0.01, size: [2, 1], element: 'earth', rooms: ['break'], seat: true, description: 'A sturdy bench, solid as the Earth. It likes a wall at its back.' },
   { id: 'armchair', name: 'Armchair', glyph: 'A', color: 'brown', cost: 2_000, costGrowth: 2, drain: 0, rest: 0.08, happiness: 0.01, element: 'wood', rooms: ['department', 'break', 'office'], seat: true, description: 'Carved wood, worn smooth by many naps. Best with a wall at its back.' },
   { id: 'beanbag', name: 'Beanbag', glyph: 'N', color: 'magenta', cost: 2_000, costGrowth: 2, drain: 0, rest: 0.08, happiness: 0.01, element: 'earth', unlock: { scenes: 1 }, rooms: ['break'], seat: true, description: 'Shapeless, squashy and close to the Earth. Best against a wall.' },
@@ -499,7 +497,7 @@ export const managerBook = {
  * but stay hidden until the manager's book is read. `speed`, `pay` (points)
  * and `rest` (break speed) are [bonus when its condition is good, change when
  * it's bad] (0.1 = +10%); when each holds is in traitMood in logic.ts. Day is
- * dayStart to nightStart, by the player's clock. Placeholders.
+ * dayStart to nightStart, by the game's clock (workday). Placeholders.
  */
 export interface Trait {
   id: string;
@@ -867,12 +865,129 @@ export const traitRules = {
  * will change these rates.
  */
 export const energy = {
-  drainSeconds: 600,
-  breakSeconds: 60,
+  drainSeconds: 240, // 4 game hours of typing empties a monkey (see workday)
+  breakSeconds: 30, // and half a game hour of rest fills it: a short break half, lunch all of it
   maxSlowdown: 0.25,
   maxDrainCut: 0.5, // furniture slows tiring by at most half
-  maxRestBoost: 3, // and speeds up breaks by at most +300%
+  maxRestBoost: 3, // comforts' rest, at most +300%: turned into the refreshed boost (workday.refreshPerRest)
   maxHappiness: 0.5, // and adds at most +50% happiness: points x (1 + happiness), and see `petting`
+};
+
+/**
+ * The workday (Justin, 2026-12-02: "a work and home cycle where they work a
+ * certain hours per day and go home during the night", night shifts for monkeys
+ * suited to them, "a longer lunch break towards the middle of the day, and two
+ * shorter breaks"). The game keeps its own clock, minutesPerSecond game
+ * minutes to a real second. Nights pass instantly (Justin, 2026-12-02: "night
+ * should pretty much always pass instantly ... they receive a description of
+ * the night's events"): from the end of the day shift to the start of the next
+ * one, the night shift's typing is done at once and the player gets a night
+ * report. So the day clock runs slower (Justin picked it): 1 game hour = 3 real
+ * minutes, a working day about 24 real minutes, a week about 2.8 hours. A typist works its shift's hours,
+ * tiring as it types; it rests on each break and goes home after its shift,
+ * coming back rested. Instead of shorter breaks, the comforts in its room and
+ * lounge (restBoost) leave it refreshed after each break: typing x (1 +
+ * restBoost x refreshPerRest) for refreshMinutes. The night shift opens with
+ * the first manager. Managers keep the day shift's hours and breaks (no managers at night); staff keep working around the clock for now.
+ * Breaks are minutes from the start of the shift. Placeholders.
+ */
+export const workday = {
+  minutesPerSecond: 1 / 3,
+  // The night shift (Justin, 2026-12-02): no managers, and since the night passes at once its
+  // typing pays as a daily bonus, not a second day: its Bananas x nightReward. Placeholder.
+  nightReward: 0.25,
+  nightChunkMinutes: 30, // the night's typing is done in steps this long, so the clock (traits, paydays) moves through it
+  startClock: 9 * 60, // a new game starts Monday, 9:00, as the day shift starts
+  shiftMinutes: 8 * 60,
+  shifts: [
+    { id: 'day', name: 'Day shift', start: 9 * 60 }, // 9am to 5pm
+    { id: 'night', name: 'Night shift', start: 21 * 60 }, // 9pm to 5am
+  ],
+  breaks: [
+    { at: 90, minutes: 15, name: 'Break' },
+    { at: 180, minutes: 60, name: 'Lunch' },
+    { at: 360, minutes: 15, name: 'Break' },
+  ],
+  refreshPerRest: 0.1, // a lounge's full +300% rest: +30% typing after a break
+  refreshMinutes: 60,
+  days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+  // The night report's odd happenings: one per night at most, eventChance; {name} is a monkey. Nonsense placeholders.
+  nightEventChance: 1 / 30, // rare, so it feels special (Justin, 2026-12-02: "maybe 1/20 nights, or even 1/50")
+  nightEvents: [
+    '{name} left a snorkelwhip on the third flarbel. Nobody knows why.',
+    'The radiator gurbled twelvely at the moon until dawn.',
+    '{name} was found asleep in the wobsnark cupboard, humming to the mop.',
+    'Something fliggered in the hallway. The doors were all still locked.',
+    'A pigeon delivered half a glimbet to the window, then left in a huff.',
+    '{name} counted every paperclip twice and got a different number of zorbs.',
+  ],
+};
+
+/**
+ * Payroll (Justin, 2026-12-02: "the player has to sign paychecks for the
+ * monkeys at the end of ... the week", in Bananas; a report on every monkey's
+ * week, "occasional random events that affect performance like illness, office
+ * drama", and rare overachievers and underperformers). At the end of each game
+ * week every monkey (not temps) is owed its pay: a typist baseShare of the
+ * Bananas it earned that week, perRaise more for each raise; managers and staff
+ * the typists' average pay. Each monkey's pay waits as one check, however many
+ * weeks it covers, until the player signs it on the Payroll page. A check left
+ * unsigned graceMinutes (game minutes) makes its monkey type lateMood slower;
+ * time offline never counts (Justin: "there should never be any punishment for
+ * time that passes when offline"). Hidden from the start: about 1 in 10
+ * monkeys is an overachiever and 1 in 10 an underperformer (speed x
+ * performers). Each week may bring events: a monkey out sick for a few days,
+ * drama between two monkeys of a department (both slower that week), a party
+ * in a department (all faster). Placeholders.
+ */
+export const payroll = {
+  periodWeeks: 2, // paychecks (and the report) every two weeks (Justin, 2026-12-02)
+  baseShare: 0.05,
+  perRaise: 0.02,
+  graceMinutes: 7 * 1440, // a week (Justin, 2026-12-02)
+  lateMood: -0.2,
+  performers: { over: 1.25, under: 0.8, chance: 0.1 }, // chance of each
+  sickChance: 0.04, // a monkey, each week
+  sickDays: [1, 3],
+  dramaChance: 0.15, // a department with 2+ typists, each week
+  dramaMood: -0.1,
+  partyChance: 0.1, // a department, each week
+  partyMood: 0.1,
+};
+
+/**
+ * Rent (Justin, 2026-12-02): "one week after paying the first monkey's
+ * paycheck", a package from the landlord comes with a knock at the door: rent
+ * was free until now as a favor to the player's benefactor, and from this month
+ * on it is due every month (monthWeeks game weeks). Rent is a share of the
+ * Bananas earned that month, baseShare plus perSquare for every square of the
+ * office, up to maxShare, so a bigger office costs more without punishing
+ * expansion. It waits in the Payroll store, one bill however many months.
+ * Placeholders.
+ */
+export const rent = {
+  monthWeeks: 4, // about 11 real hours
+  letterAfterMinutes: 7 * 1440, // game minutes after the first paycheck is signed
+  baseShare: 0.01,
+  perSquare: 0.001,
+  maxShare: 0.1,
+  // Unpaid rent (Justin, 2026-12-02): a month's grace with two warnings, then the lights go off: the office map is dark
+  // and can't be used until the rent is paid. Warnings at these shares of the month; time offline never counts.
+  warnings: [0.5, 0.75],
+  warningText: ['A note from the landlord: the rent is late. Please pay it soon.', 'A second note from the landlord, in red ink: pay the rent, or the lights go off.'],
+  lightsOffText: 'The landlord turned the lights off. Pay the rent to turn them back on.',
+  knock: 'A knock at the door. A package from the landlord, with a letter inside.',
+  // Justin's: what the letter says (2026-12-02).
+  letter: [
+    'Dear tenant,',
+    'Until now your rent has been free, as a favor to your benefactor.',
+    'That favor ends this month. Rent is due at the end of this month, and at the end of every month after.',
+    'The bigger your office, the bigger the rent.',
+    '- The Landlord',
+    "P.S. Here is a housewarming gift, maybe it will help perk you up when you're feeling down.",
+  ],
+  gift: 'plant', // the furniture kind in the landlord's package (Justin, 2026-12-02)
+  giftHint: 'Your office. The plant is in your inventory: press [p] to put it out in the room under the cursor (arrows move it).',
 };
 
 /**
@@ -900,22 +1015,13 @@ export const petting = {
 };
 
 /**
- * Publishing a Folio (the prestige reset), open once a whole play is
- * finished (Justin, 2026-10-14: the player chooses when). Everything starts
- * over except achievements, statistics, options and the Folio itself, which
- * keeps a page for every play line written, in every department, plus
- * finishedPlayPages more per line of each finished play. Every page banked
- * raises points by bonusPerPage for good. Placeholders.
- */
-/**
- * Folios (Justin, 2026-10-14: "late game numbers get REALLY big; Folios
- * could feed bigger multipliers"): each Folio multiplies bananas by 1 + its
- * pages x bonusPerPage, and Folios multiply each other, so every one
- * published makes the next count for more.
+ * Folios: publishing one was the prestige reset (start over, bananas x
+ * (1 + pages x bonusPerPage) for good, Folios multiplying each other).
+ * Justin took publishing and its reset out on 2026-12-02, to come back later
+ * in another form; saves that published Folios keep their bonus.
  */
 export const folio = {
-  bonusPerPage: 0.001, // +0.1% points a page: a finished Midsummer (2,160 lines, counted twice) is about x5.3
-  finishedPlayPages: 1,
+  bonusPerPage: 0.001, // +0.1% points a page (still read by save.ts for old saves)
 };
 
 /**
@@ -958,7 +1064,7 @@ export const achievements: Achievement[] = [
   { id: 'first-hat', name: 'Hat trick', text: 'Give a monkey a hat', stat: 'hats', at: 1 },
   { id: 'first-dye', name: 'Dressed to the nines', text: 'Dye a hat', stat: 'dyed', at: 1 },
   { id: 'first-faster', name: 'Practice', text: 'Teach a monkey to type faster', stat: 'skill', at: 1 },
-  { id: 'first-typewriter', name: 'Upgrade', text: 'Give a monkey a better typewriter', stat: 'typewriter', at: 1 },
+  { id: 'first-typewriter', name: 'Raise', text: 'Give a monkey a raise', stat: 'typewriter', at: 1 },
   { id: 'first-key', name: 'Shortcut', text: 'Buy a typewriter key', stat: 'keys', at: 1 },
   { id: 'first-slot', name: 'Fill in the blank', text: 'Buy a word slot', stat: 'slots', at: 1 },
   { id: 'first-pet', name: 'Good monkey', text: 'Pet a monkey', stat: 'pets', at: 1 },
@@ -1111,9 +1217,12 @@ export const managers = {
 export const lineWidth = 60;
 
 /**
- * Word slots, a late upgrade bought with Lines once you own unlockLetters
- * letters. Each slot locks one position in a chain (1st word, 2nd word, ...)
- * to a word you choose; it can be switched off to type fully at random.
+ * Word slots, a manager upgrade bought with Lines (Justin, 2026-12-02: slots
+ * unlock with a department's manager, as one of its upgrade options; before,
+ * the player bought and set them once they owned 13 letters). Each slot
+ * locks one position in a chain (1st word, 2nd word, ...) to a word, which
+ * the department's manager sets to its line's words. A demoted manager's
+ * slots go with its upgrades.
  * Each department has its own slots, up to maxSlots (the longest play line
  * has 14 words, so every line can be slotted); a department's n-th slot
  * costs baseCost x costGrowth^(n-1) Lines, rounded up. Prices stay below the
@@ -1121,7 +1230,6 @@ export const lineWidth = 60;
  * doubling prices left the slot ladder waiting on lines too long to write.
  */
 export const wordSlots = {
-  unlockLetters: 13,
   baseCost: 1,
   costGrowth: 1.5, // 1, 2, 3, 4, 6, 8, 12, 18, 26, 39, 58, 87, 130, 195
   maxSlots: 14,

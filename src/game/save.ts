@@ -1,7 +1,7 @@
-import { desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing } from './config';
-import { earlyShopKeys, furnishOffice } from './logic';
+import { desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
+import { earlyShopKeys, furnishOffice, slotCost } from './logic';
 import { addWindow, layOutOffice, tidyDoors } from './layout';
-import { monkeyNameFor, createInitialState, createMonkey, type Door, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats } from './state';
+import { monkeyNameFor, createInitialState, createMonkey, type Door, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats, type WeekStats } from './state';
 
 import { GAME_VERSION } from '../version';
 import { replacedTexts, textMap } from './replacedTexts';
@@ -14,7 +14,7 @@ import { replacedTexts, textMap } from './replacedTexts';
  * Version 2 had one chosen play (`play`) and pins as line numbers in it; it
  * loads as owning that whole play.
  */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 interface SaveFile {
   version: number; // the save format (SAVE_VERSION)
@@ -131,6 +131,29 @@ export const migrations: Record<number, (s: RawState) => void> = {
     const staff: Record<string, string> = { lab: research.id, hr: hr.id, marketing: 'marketing', codebreaking: 'codebreaking', records: 'records' };
     s.freeHires = rooms.flatMap((r) => (r?.kind === 'department' && typeof (r as { department?: unknown }).department === 'string' ? [(r as { department: string }).department] : staff[r?.kind as string] ? [staff[r!.kind as string]] : []));
   },
+  // Format 9 (v0.30.0): word slots belong to managers (Justin, 2026-12-02). A
+  // department with a manager keeps its slots as that manager's; the others'
+  // slots go, and the Lines they cost come back.
+  8: (s) => {
+    const open = (Array.isArray(s.departments) ? s.departments : []).filter((d): d is string => typeof d === 'string');
+    const deptOf = (d: unknown) => (typeof d === 'string' && open.includes(d) ? d : (open[0] ?? ''));
+    const managed = new Set(
+      (Array.isArray(s.monkeys) ? s.monkeys : []).flatMap((m: { manager?: unknown; department?: unknown; tempLeft?: unknown } | null) =>
+        m?.manager === true && !(typeof m.tempLeft === 'number' && m.tempLeft > 0) ? [deptOf(m.department)] : [],
+      ),
+    );
+    const slots = (Array.isArray(s.slots) ? s.slots : []) as { department?: unknown }[];
+    const dropped: Record<string, number> = {};
+    s.slots = slots.filter((x) => {
+      const d = deptOf(x?.department);
+      if (managed.has(d)) return true;
+      dropped[d] = (dropped[d] ?? 0) + 1;
+      return false;
+    });
+    let refund = 0;
+    for (const n of Object.values(dropped)) for (let k = 0; k < n; k++) refund += slotCost(k);
+    s.lines = (typeof s.lines === 'number' ? s.lines : 0) + refund;
+  },
 };
 
 /** A save's versions (format and game), or null if it isn't a save. Saves from before game versions say ''. */
@@ -170,6 +193,10 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
     const str = (v: unknown) => (typeof v === 'string' ? v : '');
     const strings = (v: unknown) =>
       Array.isArray(v) ? v.filter((w): w is string => typeof w === 'string') : [];
+    const weekStats = (v: unknown): WeekStats => {
+      const w = (v ?? {}) as Partial<WeekStats>;
+      return { letters: Math.max(0, num(w.letters, 0)), words: Math.max(0, num(w.words, 0)), lines: Math.max(0, num(w.lines, 0)), earned: Math.max(0, num(w.earned, 0)) };
+    };
     const oldTypingLevel = Math.max(0, Math.floor(num((s as { typingLevel?: unknown }).typingLevel, 0)));
     // Hidden stats run from monkeyStats.min up to a temp's best.
     const inStatRange = (n: number) => n >= monkeyStats.min && n <= Math.max(monkeyStats.max, hr.tempStats.max);
@@ -202,7 +229,15 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       skill: Math.max(0, Math.floor(num(m?.skill, oldTypingLevel))),
       typewriter: Math.max(0, Math.floor(num(m?.typewriter, Math.max(0, Math.ceil(oldTypingLevel / typing.levelsPerTypewriter) - 1)))),
       energy: Math.min(1, Math.max(0, num(m?.energy, 1))),
-      resting: !!m?.resting,
+      shift: workday.shifts.some((x) => x.id === m?.shift) ? str(m?.shift) : 'day',
+      refreshed: Math.max(0, num(m?.refreshed, 0)),
+      performer: ['over', 'under', 'none'].includes(str(m?.performer)) ? str(m?.performer) : '',
+      week: weekStats(m?.week),
+      lastWeek: weekStats(m?.lastWeek),
+      owed: Math.max(0, num(m?.owed, 0)),
+      owedSince: num(m?.owedSince, -1) >= 0 ? num(m?.owedSince, -1) : -1,
+      event: ['sick', 'drama', 'party'].includes(str(m?.event)) ? str(m?.event) : '',
+      eventUntil: Math.max(0, num(m?.eventUntil, 0)),
       // Saves from before hats kept their hats in accessories.
       hat: [str(m?.hat), ...strings((m as { accessories?: unknown })?.accessories)].find((id) => hats.some((h) => h.id === id)) ?? '',
       hatColor: hatColors.some((c) => c.id === m?.hatColor) ? str(m?.hatColor) : '',
@@ -275,6 +310,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
           : null,
       bestLinePoints: Math.max(0, num(st.bestLinePoints, 0)),
       pets: Math.max(0, Math.floor(num(st.pets, 0))),
+      paid: Math.max(0, num(st.paid, 0)),
       chainSentences: Math.max(0, Math.floor(num(st.chainSentences, 0))),
       sentencesWritten: Math.max(0, Math.floor(num(st.sentencesWritten, 0))),
       longestSentence: strings(st.longestSentence).filter((w) => /^\p{Lu}+$/u.test(w)),
@@ -412,6 +448,30 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       },
       stats,
       achievements: strings(s.achievements),
+      clock: Math.max(0, num(s.clock, workday.startClock)),
+      night: s.night && typeof s.night === 'object'
+        ? {
+            nights: Math.max(1, Math.floor(num(s.night.nights, 1))),
+            letters: Math.max(0, num(s.night.letters, 0)),
+            words: Math.max(0, num(s.night.words, 0)),
+            bananas: Math.max(0, num(s.night.bananas, 0)),
+            lines: Math.max(0, num(s.night.lines, 0)),
+            typists: Math.max(0, num(s.night.typists, 0)),
+            best: typeof s.night.best === 'string' ? s.night.best : '',
+            news: Array.isArray(s.night.news) ? s.night.news.filter((t: unknown) => typeof t === 'string') : [],
+            events: Array.isArray(s.night.events) ? s.night.events.filter((t: unknown) => typeof t === 'string') : [],
+          }
+        : null,
+      rent: {
+        firstPaidAt: num(s.rent?.firstPaidAt, -1) >= 0 ? num(s.rent?.firstPaidAt, -1) : -1,
+        due: s.rent?.due === true,
+        letter: s.rent?.letter === true,
+        owed: Math.max(0, num(s.rent?.owed, 0)),
+        owedSince: num(s.rent?.owedSince, -1) >= 0 ? num(s.rent?.owedSince, -1) : -1,
+        warned: Math.max(0, Math.floor(num(s.rent?.warned, 0))),
+        earned: Math.max(0, num(s.rent?.earned, 0)),
+      },
+      payroll: { week: Math.max(0, Math.floor(num(s.payroll?.week, 0))), events: (Array.isArray(s.payroll?.events) ? s.payroll.events : []).filter((e) => ['sick', 'drama', 'party'].includes(e?.kind)).map((e) => ({ kind: e.kind, names: strings(e.names), genre: str(e.genre), until: num(e.until, 0) })), seen: s.payroll?.seen !== false },
       folios: Math.max(0, Math.floor(num(s.folios, 0))),
       folioPages: Math.max(0, Math.floor(num(s.folioPages, 0))),
       // Saves from before Folios multiplied each other: all pages in one.

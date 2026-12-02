@@ -10,7 +10,6 @@ import {
   maxMonkeyLines,
   renderKeysMenu,
   renderLine,
-  folioPrompt,
   lineRoom,
   renderScreen,
   upgradeColumns,
@@ -48,14 +47,14 @@ import { fitPage, fitRows, type PageFit } from '../src/cli/fit';
 import { bookRows } from '../src/cli/library';
 import { affordable, bold, coverBottom, fillHeight, fillUnderList, highlight, inverseSpan, cyan, forLightBackground, green, lightShade, terminalBackground, inverse, plainText, placeScreen, red, rule, scrollMarks, spreadHeight, terminalFrame, titleBar, wrapAnsi, yellow } from '../src/cli/style';
 import { labelPress } from '../src/cli/mouse';
-import { officeKeys, inspectSquare, officeMapWidth, renderOffice, renderOfficeHelp, renderFengShuiBook, renderManagerBook } from '../src/cli/office';
+import { officeKeys, inspectSquare, officeMapWidth, renderLightsOff, renderOffice, renderOfficeHelp, renderFengShuiBook, renderManagerBook } from '../src/cli/office';
 import { renderRoster, rosterActions, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from '../src/cli/roster';
-import { columnBox, promptBox, keyBox, cheapestHire, hirePosts, overlay, renderCandidates, renderPostPopup } from '../src/cli/hiring';
+import { columnBox, promptBox, keyBox, cheapestHire, hirePosts, overlay, renderCandidates, renderPostPopup, renderNightReport, nightReportLines } from '../src/cli/hiring';
 import { inventoryRows, renderInventory, renderMonkeyPicker } from '../src/cli/inventory';
 import { achievementPageRows, dictionaryRowFor, renderAchievements, renderDictionary, renderStats } from '../src/cli/stats';
 import { achievements, lately, monkeyNames } from '../src/game/config';
 import { greekLetters, type PlayData } from '../src/game/plays';
-import { drainCut, fitsAt, restBoost, posts, postCost, poke, typeLetter, buyRoom, hireManager, promoteMonkey, chooseFirstLetter, chooseStarterPlay, renameMonkey, setPlays, togglePin, openDepartment, noteLately, announce } from '../src/game/logic';
+import { endWeek, drainCut, fitsAt, restBoost, posts, postCost, poke, typeLetter, buyRoom, hireManager, promoteMonkey, chooseFirstLetter, chooseStarterPlay, renameMonkey, setPlays, togglePin, openDepartment, noteLately, announce, monkeyName } from '../src/game/logic';
 import { deserialize, load, save, serialize } from '../src/game/save';
 import { createMonkey } from '../src/game/state';
 import { startedGame } from './start';
@@ -182,10 +181,10 @@ describe('terminal screen', () => {
     expect(shop).toContain('\n ====');
     expect(shop).toContain(' hello'); // messages still show
     expect(shop).toContain('[1] Faster typing M-1: 0.50 -> 0.63/s, skill 0/10 * 10 Bananas\n');
-    expect(tools).toContain('[2] Portable typewriter M-1: skill cap 10 -> 20 * 1,000 Bananas\n');
+    expect(squash(renderScreen(s, '', 'payroll'))).toContain('[1] Give a raise M-1: skill cap 10 -> 20, pay 5% -> 7% * 1,000 Bananas\n');
     expect(tools).toContain('[1] Buy a letter key you choose it (25 left) * 25 Bananas\n'); // the 2nd letter costs no Words
     s.letters.push('A');
-    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) 85 Bananas + 1 Words\n');
+    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) * 85 Bananas\n');
     expect(shop).toContain('[2] Hire a monkey random stats and trait, you have 1 1,000,000 Bananas\n');
     expect(shop).toContain('[3] Starting combo x1.0 -> x1.1 1 Sentences\n');
   });
@@ -197,15 +196,15 @@ describe('terminal screen', () => {
       s.monkeys[0].energy = e;
       expect(energy()).toContain(`\x1b[${code}m${`${Math.round(e * 100)}%`.padStart(7)}\x1b[39m`);
     }
-    s.monkeys[0].resting = true;
-    expect(energy()).toContain('\x1b[34mResting\x1b[39m');
+    s.clock = 12 * 60;
+    expect(energy()).toContain(`\x1b[34m${'Lunch'.padStart(7)}\x1b[39m`);
   });
 
   it('keeps every column the same width whatever the numbers', () => {
     const s = started();
     s.monkeys.push(createMonkey(), createMonkey());
     s.monkeys[1].energy = 0.05;
-    s.monkeys[2].resting = true;
+    s.monkeys[2].shift = 'night'; // home
     s.monkeys[2].skill = 200;
     s.monkeys[0].chainWords = ['ZZZZ', 'YYYY', 'XXXX', 'WWWW', 'VVVV', 'UUUU', 'TTTT', 'SSSS', 'RRRR', 'QQQQ']; // x13
     const rows = plain(renderScreen(s)).split('\n').slice(2, 6);
@@ -235,12 +234,12 @@ describe('terminal screen', () => {
     expect(open).toContain('Faster typing');
     expect(open).toContain('[up/down] choose   [enter] buy   [[/]] store   [esc] back   [/] all keys');
     expect(open).not.toContain('SPEED'); // the shop takes the whole screen
-    expect(open).toContain('\n Typewriters   Staff   Hats \n'); // furniture is sold on the office map, research on its own page, scenes on the script page
+    expect(open).toContain('\n Typewriters   Staff   Hats   Payroll \n'); // furniture is sold on the office map, research on its own page, scenes on the script page
     expect(renderScreen(s, '', 'staff', 0, 0)).toMatch(/\x1b\[48;5;236m \[1\] Faster typing/); // the cursor's item
     expect(renderScreen(s, '', 'staff')).not.toContain(highlight(' [1]'));
     expect(renderScreen(s, '', 'staff')).toContain(bold(inverse(' Staff '))); // the open store
     s.currency = 30; // enough for Faster typing and a letter key: a * on those stores
-    expect(plain(renderScreen(s, '', 'hats'))).toContain('\n Typewriters*  Staff*  Hats \n');
+    expect(plain(renderScreen(s, '', 'hats'))).toContain('\n Typewriters*  Staff*  Hats   Payroll \n');
   });
 
   it('celebrates the last line a monkey wrote', () => {
@@ -575,7 +574,7 @@ describe('typewriter keys menu', () => {
     s.letters = 'ABDEGHILNORST'.split('');
     s.keys.push('TH');
     s.stats.words = { THE: 100, LORD: 40, NOR: 12 };
-    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[3] Typewriter keys... letter combos and whole words');
+    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[2] Typewriter keys... letter combos and whole words');
     const text = plain(renderKeysMenu(s));
     expect(text).toContain(' Closest LORD 40/100   NOR 12/100');
     expect(text).toContain(' Owned  TH');
@@ -608,8 +607,8 @@ describe('word slots on screen', () => {
     const text = plain(renderSlotsMenu(s, 'comedy', 0, null));
     expect(text).toContain('> [1] 3rd  word  FRIEND           ON');
     expect(shaded(renderSlotsMenu(s, 'comedy', 0, null))).toContain('> [1] 3rd'); // the selected slot is shaded
-    expect(text).toContain(' [b] buy a slot   * 2 Lines');
-    expect(renderSlotsMenu(s, 'comedy', 0, 'FRI')).toContain('word  FRI_');
+    expect(text).not.toContain('[b]'); // managers set and buy them now
+    expect(text).toContain('no manager, so no slots');
     expect(ordinal(1) + ordinal(2) + ordinal(11) + ordinal(22)).toBe('1st2nd11th22nd');
   });
 });
@@ -690,7 +689,30 @@ describe('script contents', () => {
   });
 });
 
+describe('the night report', () => {
+  it('tells what the night shift did, or that the office was quiet', () => {
+    const s = startedGame();
+    s.night = { nights: 1, letters: 1200, words: 300, bananas: 4500, lines: 2, typists: 2, best: 'Bing Bong', news: ['Payday.'], events: ['The radiator gurbled.'] };
+    const text = plain(renderNightReport(s).join('\n'));
+    expect(text).toContain('GOOD MORNING');
+    expect(text).toContain('The night shift typed 1,200 letters and 300 words');
+    expect(text).toContain('2 new lines were written.');
+    expect(text).toContain('Hardest worker: Bing Bong.');
+    expect(text).toContain('The radiator gurbled.');
+    expect(text).toContain('Overnight: Payday.');
+    s.night = { nights: 3, letters: 0, words: 0, bananas: 0, lines: 0, typists: 0, best: '', news: [], events: [] };
+    expect(nightReportLines(s)).toEqual(['3 nights passed.', 'The office was dark and quiet. Nobody works the night shift yet.']);
+  });
+});
+
 describe('office space on screen', () => {
+  it('shows a dark office while the lights are off', () => {
+    const s = startedGame();
+    const text = plain(renderLightsOff(s, 80));
+    expect(text).toContain('It is too dark to see anything.');
+    expect(text).toContain('Pay the rent');
+  });
+
   it('stops hiring when there is no square for a desk, and points to the office map', () => {
     const s = started();
     s.monkeys.push(createMonkey(), createMonkey(), createMonkey());
@@ -783,8 +805,8 @@ describe('office space on screen', () => {
     s.furniture.push({ kind: 'tv', room: 'r3', x: s.office[2].cells[0][0], y: s.office[2].cells[0][1] });
     const text = squash(renderOffice(s));
     expect(text).toContain('\n # ROOM SIZE LOUNGE EFFECTS WHO\n');
-    expect(text).toContain('\n C Comedies Department 4/24 Break room recovers 40% faster, +3% happy M-1\n');
-    expect(text).toContain('\n T Tragedies Department 9/24 Break room recovers 40% faster, +3% happy\n');
+    expect(text).toContain('\n C Comedies Department 4/24 Break room +4% typing after breaks, +3% happy M-1\n');
+    expect(text).toContain('\n T Tragedies Department 9/24 Break room +4% typing after breaks, +3% happy\n');
     expect(text).toContain('\n B Break room 9/24 - - lounge of Comedies Department, Tragedies Department\n');
     // On a narrow screen who works in each room goes under it.
     const narrow = plain(renderOffice(s, '', null, -1, false, null, 80));
@@ -813,7 +835,7 @@ describe('furniture', () => {
     s.sentences = 200;
     const text = squash(renderShop(s, 'furniture', -1, '', 0, false, undefined, true));
     expect(openStores(s, 'furniture', true)).toEqual(['furniture']); // one store on the office map
-    expect(openStores(s, 'furniture')).toEqual(['typewriters', 'staff', 'hats']); // not in the main shop
+    expect(openStores(s, 'furniture')).toEqual(['typewriters', 'staff', 'hats', 'payroll']); // not in the main shop
     expect(text).not.toContain('Workroom');
     expect(text).toContain('Any piece can stand in any room.');
     expect(text).toContain(' ITEM EFFECT PRICE\n'); // no elements before the feng shui book
@@ -924,13 +946,15 @@ describe('furniture', () => {
 });
 
 describe('energy on screen', () => {
-  it('shows each typist speed and energy, and Resting on a break', () => {
+  it('shows each typist speed and energy, Break on a break, Home off its shift, and the clock', () => {
     const s = started();
     s.monkeys[0].energy = 0.5;
     expect(plain(renderScreen(s))).toMatch(/M-1 +0\.44\/s +50% +x1/);
-    s.monkeys[0].energy = 0.25;
-    s.monkeys[0].resting = true;
-    expect(plain(renderScreen(s))).toMatch(/M-1 +0\.00\/s +Resting +x1/);
+    expect(plain(renderScreen(s))).toContain('Time     Week 1, Monday 9:00   day shift: at work till 10:30');
+    s.clock = 10.5 * 60;
+    expect(plain(renderScreen(s))).toMatch(/M-1 +0\.00\/s +Break +x1/);
+    s.clock = 20 * 60;
+    expect(plain(renderScreen(s))).toMatch(/M-1 +0\.00\/s +Home +x1/);
   });
 });
 
@@ -1048,8 +1072,10 @@ describe('managers and traits on screen', () => {
     expect(promote.monkeys[0]).toHaveLength(5);
     expect(plain(promote.cols[0].cells[0][0])).toContain('free');
     expect(promoteMonkey(s, 0)).toBe(true);
-    expect(upgradeColumns(s, 'promote').cols).toEqual([]); // the department has its manager
-    expect(staff()).not.toContain('Promote or hire a manager');
+    // With a manager, promoting another typist swaps them.
+    const swap = upgradeColumns(s, 'promote');
+    expect(plain(swap.cols[0].cells[0][0])).toContain(`swap with ${monkeyName(s, 0)}`);
+    expect(staff()).toContain('Promote or hire a manager');
   });
 
   it("hides the manager's book in the manager's desk; once read, traits show on the home screen, on desks and in the book", () => {
@@ -1122,20 +1148,20 @@ describe('hats on screen', () => {
     expect(plain(dyePick(s, '').title)).toContain('Undyed (free)');
   });
 
-  it('shows the inventory: each monkey with its typewriter and hat, then your hats and furniture', () => {
+  it('shows the inventory: each monkey with its hat, then your hats and furniture', () => {
     const s = started();
     s.monkeys[0].hat = 'cap';
     s.stored.hats = { crown: 1, 'tophat:red': 1 };
     s.stored.furniture = { plant: 2 };
-    expect(inventoryRows(s).map((r) => r.items.length)).toEqual([2, 2, 1]);
-    const text = plain(renderInventory(s, 0, 1, null));
+    expect(inventoryRows(s).map((r) => r.items.length)).toEqual([1, 2, 1]);
+    const text = plain(renderInventory(s, 0, 0, null));
     expect(text).toContain('M-1');
-    expect(text).toContain('Rusty');
+    expect(text).not.toContain('Rusty'); // typewriters gave way to raises
     expect(text).toContain('^ Thinking cap');
     expect(text).toContain('YOUR INVENTORY');
     expect(text).toMatch(/Hats +# red top hat   W Crown/); // in shop order, dyed ones by colour
     expect(text).toMatch(/Furniture +Potted plant x2/);
-    expect(renderInventory(s, 0, 1, null)).toContain(highlight('^ Thinking cap'));
+    expect(renderInventory(s, 0, 0, null)).toContain(highlight('^ Thinking cap'));
     expect(plain(renderInventory(s, 1, 0, { who: 0, item: { kind: 'hat', key: 'cap' } }))).toContain('Moving: Thinking cap from M-1');
   });
 });
@@ -1176,20 +1202,40 @@ describe('achievements on screen', () => {
   });
 });
 
-describe('publishing a Folio on screen', () => {
-  it('offers it once a play is finished, and shows the bonus after', () => {
+describe('Folios on screen', () => {
+  it('offers no Folio when a play is finished, and shows an old Folio bonus', () => {
     const s = started();
-    expect(plain(renderScreen(s))).not.toContain('publish a Folio');
     s.completed = { test: [0, 1] };
     s.playsDone = ['test'];
-    const text = plain(renderScreen(s));
-    expect(text).toContain('* You can publish a Folio: [f] start over with 4 more pages, bananas x1.00 for good.');
-    expect(text).toContain('[f] publish a Folio');
-    expect(folioPrompt(s)).toContain('bananas x1.00 for good (each Folio multiplies the last).');
+    expect(plain(renderScreen(s))).not.toContain('Folio');
     s.folios = 1;
     s.folioPages = 500;
     s.folioBoost = 1.5;
     expect(plain(renderScreen(s))).toContain('Folio bananas x1.50 (1 Folio published)');
+  });
+});
+
+describe('the Payroll store', () => {
+  it('shows the weekly report, the events, raises and each monkey\'s check, as a shop tab once a week ends', () => {
+    const s = started();
+    s.monkeys.push({ ...createMonkey(), name: 'Bing Bong' });
+    s.monkeys[0].week = { letters: 3000, words: 500, lines: 1, earned: 2000 };
+    s.monkeys[1].week = { letters: 1000, words: 100, lines: 0, earned: 1000 };
+    s.departments = ['comedy'];
+    let n = 0;
+    endWeek(s, 14 * 1440, () => (n++ < 2 ? 0.99 : 0));
+    expect(openStores(s)).toContain('payroll');
+    const text = squash(renderScreen(s, '', 'payroll'));
+    expect(text).toContain('Weeks 1-2 report: 4.00K letters typed.');
+    expect(text).toContain("Drama in the Comedies department: M-1 and Bing Bong aren't speaking this week.");
+    expect(text).toContain('M-1 typed 50% more than its department\'s average.');
+    expect(text).toContain('[2] Sign every check 2 checks; a check left a week makes its monkey slower 150 Bananas');
+    expect(text).toContain('[3] Pay M-1 typed 3.00K (75%), earned 2.00K; paid 5% 100 Bananas');
+    expect(plain(renderScreen(s))).toContain('* Payday: 2 checks to sign (150 Bananas).');
+    // Rent, once the landlord's letter has come.
+    s.rent = { ...s.rent, due: true, owed: 40 };
+    expect(squash(renderScreen(s, '', 'payroll'))).toContain('[3] Pay the rent 1.4% of a month\'s Bananas; more for a bigger office 40 Bananas');
+    expect(plain(renderScreen(s))).toContain('* Rent is due: 40 Bananas (Payroll in the shop).');
   });
 });
 
@@ -1639,7 +1685,9 @@ describe('upgrade popups', () => {
     expect(columnBox('x', typists.cols, { col: 1, row: 0 }, '', 100).join('\n')).toContain(`\x1b[48;5;236m${typists.cols[1].cells[0][0]}`); // the chosen monkey
     const managers = upgradeColumns(s, 'manager');
     expect(managers.cols.map((c) => c.heading)).toEqual(['Tragedies']);
-    expect(plain(managers.cols[0].cells[0].join('\n'))).toMatch(/Boss\nbananas x1.0 -> x1.3/);
+    expect(plain(managers.cols[0].cells[0].join('\n'))).toMatch(/Boss: bonus\nbananas x1.0 -> x1.3/);
+    expect(plain(managers.cols[0].cells[1].join('\n'))).toMatch(/Boss: word slot\nword slots 0 -> 1/);
+    expect(managers.monkeys[0]).toHaveLength(2); // the same manager, two choices
   });
 });
 

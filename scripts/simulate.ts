@@ -28,6 +28,9 @@ import {
   buySection,
   buySlot,
   buyTypewriter,
+  signAll,
+  deliverNewspaper,
+  hireApplicant,
   managerBlocker,
   hireManager,
   canSeatMonkey,
@@ -64,8 +67,6 @@ import {
   tick,
   upgradeManager,
   managerUpgradeCost,
-  folioPagesNow,
-  folioMultiplier,
   typewriterCost,
   typingUpgradeCost,
   assignMonkey,
@@ -110,11 +111,9 @@ setPlays(readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => J
 // Continue from a save the simulator wrote (SIM_LOAD=file), and write one at the end (SIM_SAVE=file),
 // to try late-game numbers without replaying the early game. Times count from the save.
 const s: GameState = process.env.SIM_LOAD ? deserialize(readFileSync(process.env.SIM_LOAD, 'utf8'), 0) : createInitialState(0);
-if (!process.env.SIM_LOAD) {
-  openDepartment(s, departmentChoices(s)[0]);
-  chooseStarterPlay(s, starterPlays(s)[0].id);
-  chooseFirstLetter(s, 'A');
-}
+// A new game opens as the player sees it: alone at the typewriter with A, until the newspaper's monkeys
+// (hired at once, below); the first play comes through the mail slot on its own.
+if (!process.env.SIM_LOAD) s.introSeen = true;
 
 const letterOrder = 'ETOINSHRDLUCMWFGYPBVKJXQZ'.split('');
 const seen = new Map<string, number>();
@@ -150,8 +149,8 @@ function shop(): void {
       if (m.skill < skillCap(m) && s.currency >= typingUpgradeCost(m.skill) && buyFasterTyping(s, i)) bought = true;
       else if (m.skill >= skillCap(m) && s.currency >= typewriterCost(m) * 2 && buyTypewriter(s, i)) bought = true;
     }
-    // Departments and their rooms.
-    if (departmentPicks(s) > 0) {
+    // Departments and their rooms; the first opens with the manuscript.
+    if (s.departments.length > 0 && departmentPicks(s) > 0) {
       const g = departmentChoices(s)[0];
       if (g && openDepartment(s, g)) bought = true;
     }
@@ -227,6 +226,9 @@ while (t < end) {
   const step = t < 600 ? 1 : 5;
   tick(s, step, rng, simCap);
   t += step;
+  if (deliverNewspaper(s, rng) || s.newspaper.length > 0) hireApplicant(s, 0); // the first applicant
+
+  signAll(s); // the player signs every paycheck when it comes due
   shop();
   for (const n of [2, 3, 5, 8, 10, 13, 18, 22, 26]) if (s.letters.length >= n) mark(`${n} letters`, t);
   for (const n of [2, 3, 5, 10, 20, 30, 40]) if (s.monkeys.length >= n) mark(`${n} monkeys`, t);
@@ -248,8 +250,7 @@ while (t < end) {
         `points ${s.currency.toExponential(2)} (earned ${s.totalEarned.toExponential(2)}), Lines ${s.lines}, Sentences ${s.sentences} (${s.stats.chainSentences} from chains), Words ${s.words}, ` +
         `skill ${s.monkeys.map((m) => m.skill).join('/')}, rooms ${s.office.length}, ` +
         `scenes owned ${s.owned.length}, lines in reach ${availablePlays().reduce((n, p) => n + reachableLines(s, p.id).length, 0)}, ` +
-        `departments ${departmentGenres(s).length}, managers ${s.monkeys.filter((m) => m.manager).map((m) => m.managerLevel).join('/') || '-'}, ` +
-        `Folio pages ${folioPagesNow(s)} (would make points x${folioMultiplier({ ...s, folioPages: s.folioPages + folioPagesNow(s) }).toFixed(2)})`,
+        `departments ${departmentGenres(s).length}, managers ${s.monkeys.filter((m) => m.manager).map((m) => m.managerLevel).join('/') || '-'}`,
     );
     if (process.env.SIM_SAVE) writeFileSync(`${process.env.SIM_SAVE.replace(/\.json$/, '')}-${Math.round(t / 3600)}h.json`, serialize(s));
     nextReport += 3600 * (hours > 24 ? 6 : 1);
