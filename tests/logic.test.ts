@@ -33,6 +33,7 @@ import {
   restBoost,
   clockText,
   payRent,
+  lightsOff,
   rentShare,
   giveTraits,
   endWeek,
@@ -2037,6 +2038,40 @@ describe('payroll', () => {
     // A bigger office pays a bigger share, up to the most.
     s.office[0].cells.push(...Array.from({ length: 10 }, (_, i): [number, number] => [10 + i, 0]));
     expect(rentShare(s)).toBeCloseTo(share + 10 * rent.perSquare);
+  });
+
+  it('warns twice about late rent, turns the lights off after a month, and never counts time away', () => {
+    const s = startedGame(0);
+    chooseFirstLetter(s, 'i');
+    const month = rent.monthWeeks * week;
+    s.rent.due = true;
+    s.clock = month - 1;
+    s.rent.earned = 1000;
+    tick(s, 2, () => 0.99);
+    const since = s.rent.owedSince;
+    expect(since).toBe(month);
+    const news = () => s.lately.news.map((l) => l.text).join('|');
+    s.clock = since + 0.5 * month - 1;
+    tick(s, 1, () => 0.99);
+    expect(news()).toContain(rent.warningText[0]);
+    expect(news()).not.toContain(rent.warningText[1]);
+    s.clock = since + 0.75 * month;
+    tick(s, 1, () => 0.99);
+    expect(news()).toContain(rent.warningText[1]);
+    expect(lightsOff(s)).toBe(false);
+    // Time away doesn't count: the late month waits.
+    s.lastSaved = Date.now() - 3600 * 1000;
+    applyOfflineProgress(s, Date.now(), () => 0.99);
+    expect(s.clock - s.rent.owedSince).toBeCloseTo(0.75 * month + 1, 0);
+    expect(lightsOff(s)).toBe(false);
+    s.clock = s.rent.owedSince + month - 1;
+    tick(s, 1, () => 0.99);
+    expect(lightsOff(s)).toBe(true);
+    expect(news()).toContain(rent.lightsOffText);
+    s.currency = s.rent.owed;
+    expect(payRent(s)).toBe(true);
+    expect(lightsOff(s)).toBe(false);
+    expect(s.rent.warned).toBe(0);
   });
 
   it('makes about 1 in 10 monkeys an overachiever and 1 in 10 an underperformer', () => {

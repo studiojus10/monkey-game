@@ -450,7 +450,14 @@ export function payRent(state: GameState): boolean {
   state.currency -= state.rent.owed;
   state.stats.paid += state.rent.owed;
   state.rent.owed = 0;
+  state.rent.owedSince = -1;
+  state.rent.warned = 0;
   return true;
+}
+
+/** Whether the landlord has turned the lights off: rent unpaid a whole month (time offline never counts). */
+export function lightsOff(state: GameState): boolean {
+  return state.rent.owed > 0 && state.rent.owedSince >= 0 && state.clock - state.rent.owedSince >= minutesPerMonth();
 }
 
 const minutesPerPeriod = () => payrollRules.periodWeeks * 7 * 1440;
@@ -468,8 +475,20 @@ function advanceClock(state: GameState, minutes: number, rng: Rng): void {
   if (period > Math.floor(before / minutesPerPeriod())) endWeek(state, period * minutesPerPeriod(), rng);
   const month = Math.floor(state.clock / minutesPerMonth());
   if (month > Math.floor(before / minutesPerMonth())) {
-    if (state.rent.due) state.rent.owed += state.rent.earned * rentShare(state);
+    if (state.rent.due && state.rent.earned > 0) {
+      state.rent.owed += state.rent.earned * rentShare(state);
+      if (state.rent.owedSince < 0) state.rent.owedSince = excused ? Infinity : month * minutesPerMonth();
+    }
     state.rent.earned = 0;
+  }
+  // Late rent: two warnings, then the lights go off.
+  if (state.rent.owed > 0 && state.rent.owedSince >= 0 && state.rent.owedSince !== Infinity) {
+    const late = (state.clock - state.rent.owedSince) / minutesPerMonth();
+    while (state.rent.warned < rentRules.warnings.length && late >= rentRules.warnings[state.rent.warned]) announce(state, rentRules.warningText[state.rent.warned++]);
+    if (late >= 1 && state.rent.warned === rentRules.warnings.length) {
+      state.rent.warned++;
+      announce(state, rentRules.lightsOffText);
+    }
   }
   if (!state.rent.due && state.rent.firstPaidAt >= 0 && state.clock >= state.rent.firstPaidAt + rentRules.letterAfterMinutes) {
     state.rent.due = true;
@@ -2893,6 +2912,9 @@ export function applyOfflineProgress(state: GameState, now: number, rng: Rng = M
   // Time away never makes a paycheck late (Justin, 2026-12-02): checks wait, and their grace starts on return.
   const waiting = state.monkeys.filter((m) => m.owed > 0);
   for (const m of waiting) m.owedSince = Infinity;
+  // Late rent's clock pauses while away: it picks up where it was on return.
+  const rentLate = state.rent.owed > 0 && state.rent.owedSince >= 0 && state.rent.owedSince !== Infinity ? state.clock - state.rent.owedSince : 0;
+  if (state.rent.owed > 0) state.rent.owedSince = Infinity;
   excused = true;
   try {
     tick(state, seconds * simulated, rng);
@@ -2908,6 +2930,7 @@ export function applyOfflineProgress(state: GameState, now: number, rng: Rng = M
     excused = false;
   }
   for (const m of state.monkeys) if (m.owedSince === Infinity) m.owedSince = state.clock;
+  if (state.rent.owedSince === Infinity) state.rent.owedSince = state.clock - rentLate;
   // So does the time each monkey has worked at the company.
   if (state.letters.length > 0) for (const m of state.monkeys) m.worked += away - seconds * simulated;
   const scale = 1 / simulated - 1;

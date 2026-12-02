@@ -42,6 +42,7 @@ import {
   paycheckLate,
   weekNote,
   rentShare,
+  lightsOff,
   unpaid,
   ownedProgress,
   ownsLine,
@@ -397,7 +398,7 @@ function payrollNews(state: GameState): string[] {
   const late = due.filter((i) => paycheckLate(state, state.monkeys[i])).length;
   return [
     ...(!state.payroll.seen && state.payroll.week > 0 ? [`* The ${reportName(state.payroll.week).toLowerCase()} report is in: Payroll in the shop.`] : []),
-    ...(state.rent.owed > 0 ? [`* Rent is due: ${formatPrice(state.rent.owed)} ${theme.currency} (Payroll in the shop).`] : []),
+    ...(state.rent.owed > 0 ? [(lightsOff(state) ? red : (t: string) => t)(`* Rent is due: ${formatPrice(state.rent.owed)} ${theme.currency} (Payroll in the shop).${lightsOff(state) ? ' The lights are off.' : ''}`)] : []),
     ...(due.length > 0 ? [`* Payday: ${due.length} check${due.length === 1 ? '' : 's'} to sign (${formatPrice(due.reduce((n, i) => n + state.monkeys[i].owed, 0))} ${theme.currency}).`] : []),
     ...(late > 0 ? [red(`* ${late} monkey${late === 1 ? "'s" : "s'"} pay is late: ${late === 1 ? 'it types' : 'they type'} slower until you sign.`)] : []),
   ];

@@ -117,6 +117,7 @@ import {
   storedFitting,
   switchShift,
   signAll,
+  lightsOff,
   payRent,
   signCheck,
   unpaid,
@@ -213,6 +214,7 @@ import { devTools } from '../game/dev';
 import { setLexicon } from '../game/grammar';
 import { cheapestHire, columnBox, hirePosts, keyBox, promptBox, menuBox, overlay, postName, renderCandidates, renderTemps, confirmBox, renderApplicants, renderNewspaper, renderNote, renderLetter, newspaperTyped, renderManuscript, manuscriptTyped, renderPostPopup } from './hiring';
 import { hatChoices, inventoryRows, itemName, renderHatPicker, renderInventory, renderMonkeyPicker, type Holder, type Item } from './inventory';
+import { renderLightsOff } from './office';
 import { renderRoster, shiftName, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from './roster';
 import { achievementPageRows, dictionaryColumns, dictionaryPageRows, dictionaryRowFor, dictionaryWords, renderAchievements, renderDictionary, renderStats } from './stats';
 import { legendSize, renderFurniturePicker, sideName, furnitureName, inspectSquare, libraryBooks, renderFengShuiBook, renderManagerBook, renderOffice, renderOfficeHelp, roomName, type Cell } from './office';
@@ -1044,6 +1046,8 @@ function draw() {
     ? renderProfiles(state, profileList, profiles.active, menuCursor, message, columns)
     : showingOptions
     ? renderOptions(state, columns, menuCursor, profiles.names[profiles.active])
+    : showingOffice && lightsOff(state)
+    ? renderLightsOff(state, columns)
     : showingOffice && readingBook
     ? renderFengShuiBook(state)
     : showingOffice && readingManagerBook
@@ -1996,6 +2000,12 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     else if (str === '3') setScientific((state.settings.scientific = !state.settings.scientific));
     else if (str === '4') state.settings.screenAtTop = !state.settings.screenAtTop;
     else if (str === '5') state.settings.mouse = !state.settings.mouse;
+    return draw();
+  }
+
+  // The lights are off (unpaid rent): the office map is dark and does nothing but go back.
+  if (showingOffice && lightsOff(state)) {
+    if (key.name === 'escape' || key.name === 'q' || key.name === 'backspace' || str === 'o') showingOffice = false;
     return draw();
   }
 

@@ -47,7 +47,7 @@ import { fitPage, fitRows, type PageFit } from '../src/cli/fit';
 import { bookRows } from '../src/cli/library';
 import { affordable, bold, coverBottom, fillHeight, fillUnderList, highlight, inverseSpan, cyan, forLightBackground, green, lightShade, terminalBackground, inverse, plainText, placeScreen, red, rule, scrollMarks, spreadHeight, terminalFrame, titleBar, wrapAnsi, yellow } from '../src/cli/style';
 import { labelPress } from '../src/cli/mouse';
-import { officeKeys, inspectSquare, officeMapWidth, renderOffice, renderOfficeHelp, renderFengShuiBook, renderManagerBook } from '../src/cli/office';
+import { officeKeys, inspectSquare, officeMapWidth, renderLightsOff, renderOffice, renderOfficeHelp, renderFengShuiBook, renderManagerBook } from '../src/cli/office';
 import { renderRoster, rosterActions, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from '../src/cli/roster';
 import { columnBox, promptBox, keyBox, cheapestHire, hirePosts, overlay, renderCandidates, renderPostPopup } from '../src/cli/hiring';
 import { inventoryRows, renderInventory, renderMonkeyPicker } from '../src/cli/inventory';
@@ -690,6 +690,13 @@ describe('script contents', () => {
 });
 
 describe('office space on screen', () => {
+  it('shows a dark office while the lights are off', () => {
+    const s = startedGame();
+    const text = plain(renderLightsOff(s, 80));
+    expect(text).toContain('It is too dark to see anything.');
+    expect(text).toContain('Pay the rent');
+  });
+
   it('stops hiring when there is no square for a desk, and points to the office map', () => {
     const s = started();
     s.monkeys.push(createMonkey(), createMonkey(), createMonkey());

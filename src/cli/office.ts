@@ -1,4 +1,4 @@
-import { desk, elements, fengShui, furnitureKinds, managerBook, managerDesk, marketing, codebreaking, records, library, safe, safes, monkeyIcon, office as officeRules, research, hr, traits, workday } from '../game/config';
+import { desk, elements, fengShui, furnitureKinds, managerBook, managerDesk, marketing, codebreaking, records, library, safe, safes, monkeyIcon, office as officeRules, research, hr, traits, workday, rent } from '../game/config';
 import { menuBox } from './hiring';
 import {
   storedFitting,
@@ -673,4 +673,20 @@ function besideMap(lines: string[], items: string[], cursor: number, columns = 0
   rows.forEach((r, k) => {
     if (k < lines.length) lines[k] = `${padVisible(lines[k], mapWidth)}   ${r}`.trimEnd();
   });
+}
+
+/** The office map with the lights off (Justin, 2026-12-02: unpaid rent "turns the lights off"): dark, nothing to see or do. */
+export function renderLightsOff(state: GameState, columns = 0): string {
+  return [
+    titleBar(state, 'Office', columns),
+    '',
+    ...Array<string>(8).fill(''),
+    `   ${dim('It is too dark to see anything.')}`,
+    '',
+    `   ${bold(rent.lightsOffText)}`,
+    `   ${dim('Pay the rent in the shop: Payroll, Pay the rent.')}`,
+    ...Array<string>(8).fill(''),
+    rule(columns),
+    keyRow([['esc', 'back']], columns),
+  ].join('\n');
 }

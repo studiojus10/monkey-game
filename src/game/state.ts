@@ -30,6 +30,8 @@ export interface RentState {
   due: boolean; // the landlord's letter came: rent is due every month
   letter: boolean; // the letter is still to be read (a popup)
   owed: number; // Bananas of unpaid rent
+  owedSince: number; // game clock when the unpaid rent came due (-1: none)
+  warned: number; // warnings the landlord has sent about it
   earned: number; // Bananas earned this month, which the rent is a share of
 }
 
@@ -451,7 +453,7 @@ export function createInitialState(now = Date.now()): GameState {
     achievements: [],
     clock: workday.startClock,
     payroll: { week: 0, events: [], seen: true },
-    rent: { firstPaidAt: -1, due: false, letter: false, owed: 0, earned: 0 },
+    rent: { firstPaidAt: -1, due: false, letter: false, owed: 0, owedSince: -1, warned: 0, earned: 0 },
     folios: 0,
     folioPages: 0,
     freeLetters: 0,

@@ -431,6 +431,8 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
         due: s.rent?.due === true,
         letter: s.rent?.letter === true,
         owed: Math.max(0, num(s.rent?.owed, 0)),
+        owedSince: num(s.rent?.owedSince, -1) >= 0 ? num(s.rent?.owedSince, -1) : -1,
+        warned: Math.max(0, Math.floor(num(s.rent?.warned, 0))),
         earned: Math.max(0, num(s.rent?.earned, 0)),
       },
       payroll: { week: Math.max(0, Math.floor(num(s.payroll?.week, 0))), events: (Array.isArray(s.payroll?.events) ? s.payroll.events : []).filter((e) => ['sick', 'drama', 'party'].includes(e?.kind)).map((e) => ({ kind: e.kind, names: strings(e.names), genre: str(e.genre), until: num(e.until, 0) })), seen: s.payroll?.seen !== false },

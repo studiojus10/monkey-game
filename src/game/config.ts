@@ -953,6 +953,11 @@ export const rent = {
   baseShare: 0.01,
   perSquare: 0.001,
   maxShare: 0.1,
+  // Unpaid rent (Justin, 2026-12-02): a month's grace with two warnings, then the lights go off: the office map is dark
+  // and can't be used until the rent is paid. Warnings at these shares of the month; time offline never counts.
+  warnings: [0.5, 0.75],
+  warningText: ['A note from the landlord: the rent is late. Please pay it soon.', 'A second note from the landlord, in red ink: pay the rent, or the lights go off.'],
+  lightsOffText: 'The landlord turned the lights off. Pay the rent to turn them back on.',
   knock: 'A knock at the door. A package from the landlord, with a letter inside.',
   // Justin's: what the letter says (2026-12-02).
   letter: [
