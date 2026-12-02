@@ -888,11 +888,14 @@ export const energy = {
  * coming back rested. Instead of shorter breaks, the comforts in its room and
  * lounge (restBoost) leave it refreshed after each break: typing x (1 +
  * restBoost x refreshPerRest) for refreshMinutes. The night shift opens with
- * the first manager. Managers and staff keep working around the clock for now.
+ * the first manager. Managers keep the day shift's hours and breaks (no managers at night); staff keep working around the clock for now.
  * Breaks are minutes from the start of the shift. Placeholders.
  */
 export const workday = {
   minutesPerSecond: 1 / 3,
+  // The night shift (Justin, 2026-12-02): no managers, and since the night passes at once its
+  // typing pays as a daily bonus, not a second day: its Bananas x nightReward. Placeholder.
+  nightReward: 0.25,
   nightChunkMinutes: 30, // the night's typing is done in steps this long, so the clock (traits, paydays) moves through it
   startClock: 9 * 60, // a new game starts Monday, 9:00, as the day shift starts
   shiftMinutes: 8 * 60,

@@ -51,6 +51,7 @@ import {
   shiftPhase,
   switchShift,
   isNight,
+  passNight,
   currentSpeed,
   spendEnergy,
   buyFurniture,
@@ -1919,6 +1920,30 @@ describe('the workday', () => {
     s.letters = ['I'];
     tick(s, 30, () => 0.5);
     expect(s.clock).toBe(at(9) + 30 * workday.minutesPerSecond);
+  });
+
+  it('pays the night shift as a daily bonus (nightReward), with no manager', () => {
+    usualDay();
+    const night = (reward: number, level: number) => {
+      const s = startedGame(0);
+      s.letters = ['I', 'A', 'N', 'T'];
+      Object.assign(s.monkeys[0], plainMonkey, { shift: 'night' });
+      s.monkeys.push({ ...createMonkey(), ...plainMonkey, manager: true, managerLevel: level });
+      s.clock = at(17);
+      workday.nightReward = reward;
+      let seed = 1;
+      passNight(s, () => ((seed = (seed * 16807) % 2147483647) / 2147483647));
+      return s.night!.bananas;
+    };
+    const reward = workday.nightReward;
+    try {
+      const full = night(1, 0);
+      expect(full).toBeGreaterThan(0);
+      expect(night(0.25, 0)).toBeCloseTo(full * 0.25);
+      expect(night(1, 10)).toBeCloseTo(full); // the manager's upgrades don't work at night
+    } finally {
+      workday.nightReward = reward;
+    }
   });
 
   it('passes the night at once: the night shift types through it, and morning brings a report', () => {

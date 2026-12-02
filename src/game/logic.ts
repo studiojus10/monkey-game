@@ -391,6 +391,7 @@ function phaseAt(m: MonkeyState, clock: number): ShiftPhase {
 
 /** Where a monkey is right now (see shiftPhase); managers and staff are always at work. */
 export function monkeyPhase(state: GameState, m: MonkeyState): ShiftPhase {
+  if (m.manager) return shiftPhase('day', state.clock); // managers keep the day shift's hours and breaks (Justin, 2026-12-02)
   return isTypist(m) ? phaseAt(m, state.clock) : { kind: 'work', name: 'Working', minutesLeft: Infinity };
 }
 
@@ -499,6 +500,7 @@ function advanceClock(state: GameState, minutes: number, rng: Rng): void {
   }
 }
 
+let atNight = false; // while a night passes (see passNight)
 let excused = false; // while offline progress runs: checks that come due wait without counting
 
 const minutesPerWeek = 7 * 1440;
@@ -1131,6 +1133,7 @@ export function dictionaryFor(state: GameState, department = departmentGenres(st
 }
 
 function earn(state: GameState, amount: number): void {
+  if (atNight) amount *= workday.nightReward;
   state.currency += amount;
   state.totalEarned += amount;
   state.rent.earned += amount;
@@ -2254,7 +2257,7 @@ function endChain(state: GameState, m: MonkeyState): void {
   recordChain(state, m.chainAll, found);
   const boss = n0 > 0 ? managerOf(state, monkeyGenre(state, m)) : undefined;
   if (boss) boss.sentenceStreak = Math.max(0, boss.sentenceStreak + (found.length > 0 ? managers.sentenceGood : -managers.sentenceBad));
-  const n = n0 * (boss ? sentenceMultiplier(boss) : 1);
+  const n = n0 * (boss && !atNight ? sentenceMultiplier(boss) : 1);
   state.sentences += n;
   state.stats.chainSentences += n;
   if (n === 0) return;
@@ -2537,7 +2540,7 @@ export function promoteMonkey(state: GameState, index: number): boolean {
 /** Points multiplier from a monkey's department manager: x1 plus bonusPerLevel per upgrade. */
 export function managerMultiplier(state: GameState, m: MonkeyState): number {
   const boss = managerOf(state, monkeyGenre(state, m));
-  return boss ? (1 + managers.bonusPerLevel * boss.managerLevel) * (1 + jobBonus(boss)) : 1;
+  return boss && !atNight ? (1 + managers.bonusPerLevel * boss.managerLevel) * (1 + jobBonus(boss)) : 1; // no managers on the night shift
 }
 
 /** A manager's Sentences multiplier: its base from upgrades plus its streak of grammatical sentences. */
@@ -2790,10 +2793,15 @@ export function passNight(state: GameState, rng: Rng = Math.random, lettersPerSe
   const lines = linesWritten(state);
   const news = state.lately.news.length > 0 ? state.lately.news[state.lately.news.length - 1] : undefined;
   const counts: number[] = [];
-  while (state.clock < morning - 1e-6) {
-    const t = Math.min(workday.nightChunkMinutes, morning - state.clock);
-    typeFor(state, t / workday.minutesPerSecond, rng, lettersPerSecondCap, counts);
-    advanceClock(state, t, rng);
+  atNight = true; // no managers, and less pay (see workday.nightReward)
+  try {
+    while (state.clock < morning - 1e-6) {
+      const t = Math.min(workday.nightChunkMinutes, morning - state.clock);
+      typeFor(state, t / workday.minutesPerSecond, rng, lettersPerSecondCap, counts);
+      advanceClock(state, t, rng);
+    }
+  } finally {
+    atNight = false;
   }
   state.clock = morning;
   if (state.monkeys.length === 0) return;
@@ -2836,7 +2844,7 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
   noteManagerChairs(state);
   endTemps(state, seconds);
   for (const m of state.monkeys) m.petHappiness = Math.max(0, m.petHappiness - (petting.fadePerMinute * seconds) / 60);
-  manage(state, seconds, rng);
+  manage(state, shiftPhase('day', state.clock).kind === 'work' ? seconds : 0, rng); // managers rest on the day shift's breaks
   advanceResearch(state, seconds);
   checkLetterGifts(state);
   earn(state, royalties(state) * seconds);
