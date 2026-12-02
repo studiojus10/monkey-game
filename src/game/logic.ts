@@ -2654,12 +2654,7 @@ export function skillCap(m: MonkeyState): number {
   return (m.typewriter + 1) * typing.levelsPerTypewriter;
 }
 
-/** Name of a typewriter tier. */
-export function typewriterName(tier: number): string {
-  return typing.typewriters[tier] ?? `Typewriter Mk ${tier + 1}`;
-}
-
-/** Points price of a monkey's next typewriter. */
+/** Points price of a monkey's next raise. */
 export function typewriterCost(m: MonkeyState): number {
   return Math.ceil(typing.typewriterBaseCost * Math.pow(typing.typewriterCostGrowth, m.typewriter));
 }
@@ -2675,7 +2670,7 @@ export function buyFasterTyping(state: GameState, index = 0): boolean {
   return true;
 }
 
-/** Buys monkey `index` a better typewriter, allowing another set of skill levels. */
+/** Gives monkey `index` a raise (once a better typewriter): another set of skill levels, and more pay (see payroll). */
 export function buyTypewriter(state: GameState, index = 0): boolean {
   const m = state.monkeys[index];
   if (!m || isTemp(m) || state.letters.length === 0) return false;
@@ -3784,17 +3779,6 @@ export function moveHat(state: GameState, from: number | 'storage', key: string,
   if (giver ? !giver.hat || hatKey(giver.hat, giver.hatColor) !== key : !state.stored.hats[key]) return false;
   if (giver) takeOffHat(state, giver); // into the inventory for a moment
   if (taker) return wearHat(state, to as number, splitHatKey(key).id, key);
-  return true;
-}
-
-/**
- * Two monkeys swap typewriters. Skill stays with the monkey; one above its
- * new typewriter's cap keeps it but can't train further. Temps can't swap.
- */
-export function swapTypewriters(state: GameState, a: number, b: number): boolean {
-  const [x, y] = [state.monkeys[a], state.monkeys[b]];
-  if (!x || !y || a === b || isTemp(x) || isTemp(y)) return false;
-  [x.typewriter, y.typewriter] = [y.typewriter, x.typewriter];
   return true;
 }
 

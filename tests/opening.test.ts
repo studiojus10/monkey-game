@@ -77,7 +77,7 @@ describe('the opening', () => {
     noteRevealed(s, shopRevealsNow(s));
     s.currency = 0;
     expect(ids(s, 'staff')).toEqual(['train', 'hire']);
-    // A better typewriter once the monkey reaches its skill cap.
+    // A raise once the monkey reaches its skill cap.
     s.monkeys[0].skill = typing.levelsPerTypewriter;
     expect(ids(s, 'typewriters')).toEqual(['letter', 'typewriter']);
     // Sentences bring the starting combo and the hats.

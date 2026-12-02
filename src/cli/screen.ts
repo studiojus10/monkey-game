@@ -1,5 +1,5 @@
 import { GAME_VERSION } from '../version';
-import { records, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday } from '../game/config';
+import { records, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
 import {
   availableKeys,
   folioMultiplier,
@@ -57,7 +57,7 @@ import {
   typingUpgradeCost,
   skillCap,
   typewriterCost,
-  typewriterName,
+  payShare,
   traitOf,
   roomMates,
   traitBonus,
@@ -582,7 +582,7 @@ export function renderHomeKeys(state: GameState): string {
       ['tab', 'the menu of every page, from any screen (or click [tab] menu in the title bar); [ and ] switch a page\'s tabs'],
       ['space', 'the shop (then [up/down] choose, [enter] or [1-9] buy, [[/]] another store, [i] inspect)'],
       ['m', 'your monkeys: each one\'s job, typing, hats and trait (the Monkeys page)'],
-      ['i', 'the inventory: your hats and furniture put away; move hats, swap typewriters (a Monkeys tab)'],
+      ['i', 'the inventory: your hats and furniture put away; move hats (a Monkeys tab)'],
       ['p', 'the script: plays, pins and scenes to buy (the Texts page, once you have foreign texts or codes: [c] for its contents, [/] for its tabs)'],
       ['o', 'the office map, from any screen'],
       ['backspace', 'back home, from any screen'],
@@ -762,7 +762,17 @@ export function trainees(state: GameState): number[] {
   return typists(state).filter((i) => !isTemp(state.monkeys[i]));
 }
 
-/** Shop items for typing skill and typewriters: spelled out for one monkey, the cheapest for several. */
+/** A raise's pay: "5% -> 7%" of what the monkey earns (see payroll). */
+function raiseText(m: MonkeyState): string {
+  return `${Math.round(payShare(m) * 100)}% -> ${Math.round((payShare(m) + payroll.perRaise) * 100)}%`;
+}
+
+/**
+ * Shop items for typing skill and raises: spelled out for one monkey, the cheapest for several.
+ * A raise (Justin, 2026-12-02: "instead of upgrading the monkey's typewriter to increase their skill
+ * potential, you can give them a raise") lifts the skill cap as a typewriter did, at its price, and
+ * raises the monkey's weekly pay.
+ */
 function typingItems(state: GameState): { skill: ShopItem; typewriter: ShopItem } {
   const team = trainees(state);
   const can = (n: number) => state.currency >= n;
@@ -784,12 +794,12 @@ function typingItems(state: GameState): { skill: ShopItem; typewriter: ShopItem 
               effect: `${name}: ${monkeySpeed(state, m).toFixed(2)} -> ${monkeySpeed(state, m, m.skill + 1).toFixed(2)}/s, skill ${m.skill}/${skillCap(m)}`,
               cost: [[cost, 'currency']],
             }
-          : { id: 'train', text: 'Faster typing', effect: `${name}: skill ${m.skill}/${skillCap(m)}, needs a better typewriter` },
+          : { id: 'train', text: 'Faster typing', effect: `${name}: skill ${m.skill}/${skillCap(m)}, needs a raise` },
       typewriter: {
         id: 'typewriter',
         star: can(writer),
-        text: typewriterName(m.typewriter + 1),
-        effect: `${name}: skill cap ${skillCap(m)} -> ${skillCap(m) + typing.levelsPerTypewriter}`,
+        text: 'Give a raise',
+        effect: `${name}: skill cap ${skillCap(m)} -> ${skillCap(m) + typing.levelsPerTypewriter}, pay ${raiseText(m)}`,
         cost: [[writer, 'currency']],
       },
     };
@@ -798,19 +808,19 @@ function typingItems(state: GameState): { skill: ShopItem; typewriter: ShopItem 
     skill:
       trainable.length > 0
         ? { id: 'train', star: can(cheapestSkill), text: 'Faster typing', effect: '+1 skill for a monkey', cost: [[cheapestSkill, 'currency']], costFrom: true }
-        : { id: 'train', text: 'Faster typing', effect: 'every typewriter is maxed out' },
+        : { id: 'train', text: 'Faster typing', effect: 'every monkey needs a raise' },
     typewriter: {
       id: 'typewriter',
       star: can(cheapestWriter),
-      text: 'Better typewriter',
-      effect: `skill cap +${typing.levelsPerTypewriter} for a monkey`,
+      text: 'Give a raise',
+      effect: `skill cap +${typing.levelsPerTypewriter}, pay +${Math.round(payroll.perRaise * 100)}% for a monkey`,
       cost: [[cheapestWriter, 'currency']],
       costFrom: true,
     },
   };
 }
 
-/** Who an upgrade popup offers: Faster typing or a better typewriter for a typist, a manager's upgrade, or a typist to promote to manager. */
+/** Who an upgrade popup offers: Faster typing or a raise for a typist, a manager's upgrade, or a typist to promote to manager. */
 export type UpgradeKind = 'skill' | 'typewriter' | 'manager' | 'promote';
 
 /**
@@ -848,8 +858,8 @@ export function upgradeColumns(state: GameState, kind: UpgradeKind): { cols: { h
         }
         const capped = kind === 'skill' && m.skill >= skillCap(m);
         const cost = kind === 'skill' ? typingUpgradeCost(m.skill) : typewriterCost(m);
-        const what = kind === 'skill' ? `skill ${m.skill}/${skillCap(m)}` : `cap ${skillCap(m)} -> ${skillCap(m) + typing.levelsPerTypewriter}`;
-        const cell = `${monkeyName(state, i)}  ${what}  ${capped ? 'needs a typewriter' : `${formatPrice(cost)} ${theme.currency}`}`;
+        const what = kind === 'skill' ? `skill ${m.skill}/${skillCap(m)}` : `cap ${skillCap(m)} -> ${skillCap(m) + typing.levelsPerTypewriter}, pay ${raiseText(m)}`;
+        const cell = `${monkeyName(state, i)}  ${what}  ${capped ? 'needs a raise' : `${formatPrice(cost)} ${theme.currency}`}`;
         return [!capped && state.currency >= cost ? affordable(cell) : capped ? dim(cell) : cell];
       }),
     });

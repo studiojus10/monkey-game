@@ -81,7 +81,7 @@ export const opening = {
 /**
  * When the shop's later items show up (they stay once shown): the hire item
  * once your bananas reach hireShare of its price; the rest as they matter
- * (a better typewriter at the skill cap, Sentences items with the first
+ * (a raise at the skill cap, Sentences items with the first
  * Sentence, keys and slots once unlocked).
  */
 export const shopReveals = { hireShare: 0.25 };
@@ -220,8 +220,10 @@ export const typewriterKeys = {
 
 /**
  * Each monkey has its own typing skill, trained one level at a time with
- * points. Its typewriter caps the skill at levelsPerTypewriter levels per
- * typewriter; a better typewriter (also points) allows another set of levels.
+ * points. Its pay grade caps the skill at levelsPerTypewriter levels per
+ * grade; a raise (also points, Justin 2026-12-02: raises replace better
+ * typewriters) allows another set of levels and raises its weekly pay (see
+ * payroll). The code still calls the grade `typewriter`.
  */
 export const typing = {
   baseLettersPerSecond: 0.5,
@@ -231,7 +233,6 @@ export const typing = {
   levelsPerTypewriter: 10,
   typewriterBaseCost: 1000, // points for the 2nd typewriter
   typewriterCostGrowth: 25, // x per typewriter after that
-  typewriters: ['Rusty typewriter', 'Portable typewriter', 'Office typewriter', 'Electric typewriter', 'Golden typewriter', 'Diamond typewriter'],
 };
 
 /**
@@ -1009,7 +1010,7 @@ export const achievements: Achievement[] = [
   { id: 'first-hat', name: 'Hat trick', text: 'Give a monkey a hat', stat: 'hats', at: 1 },
   { id: 'first-dye', name: 'Dressed to the nines', text: 'Dye a hat', stat: 'dyed', at: 1 },
   { id: 'first-faster', name: 'Practice', text: 'Teach a monkey to type faster', stat: 'skill', at: 1 },
-  { id: 'first-typewriter', name: 'Upgrade', text: 'Give a monkey a better typewriter', stat: 'typewriter', at: 1 },
+  { id: 'first-typewriter', name: 'Raise', text: 'Give a monkey a raise', stat: 'typewriter', at: 1 },
   { id: 'first-key', name: 'Shortcut', text: 'Buy a typewriter key', stat: 'keys', at: 1 },
   { id: 'first-slot', name: 'Fill in the blank', text: 'Buy a word slot', stat: 'slots', at: 1 },
   { id: 'first-pet', name: 'Good monkey', text: 'Pet a monkey', stat: 'pets', at: 1 },

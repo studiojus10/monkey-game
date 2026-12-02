@@ -28,6 +28,7 @@ import {
   buySection,
   buySlot,
   buyTypewriter,
+  signAll,
   managerBlocker,
   hireManager,
   canSeatMonkey,
@@ -225,6 +226,7 @@ while (t < end) {
   const step = t < 600 ? 1 : 5;
   tick(s, step, rng, simCap);
   t += step;
+  signAll(s); // the player signs every paycheck when it comes due
   shop();
   for (const n of [2, 3, 5, 8, 10, 13, 18, 22, 26]) if (s.letters.length >= n) mark(`${n} letters`, t);
   for (const n of [2, 3, 5, 10, 20, 30, 40]) if (s.monkeys.length >= n) mark(`${n} monkeys`, t);

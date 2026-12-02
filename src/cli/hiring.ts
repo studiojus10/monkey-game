@@ -1,5 +1,5 @@
 import { hr, monkeyStats, opening, theme } from '../game/config';
-import { applicantJob, getPlay, hirePrice, tempEarnings, tempMonkey, tempPrice, typewriterName, jobFeeling, postCost, posts, traitOf, type Post } from '../game/logic';
+import { applicantJob, getPlay, hirePrice, tempEarnings, tempMonkey, tempPrice, skillCap, jobFeeling, postCost, posts, traitOf, type Post } from '../game/logic';
 import { createMonkey, type GameState } from '../game/state';
 import { formatDuration, formatPrice } from '../format';
 import { lettersTyped, priceNamed, promptChoices, typeOut, viewName, wrapWords } from './screen';
@@ -101,7 +101,7 @@ export function renderTemps(state: GameState, message = '', columns = 0, cursor 
       padVisible(percent(c.speedStat), 6),
       padVisible(percent(c.stamina), 8),
       padVisible(trait, 15),
-      padVisible(m ? typewriterName(m.typewriter) : '', 12),
+      padVisible(m ? `${m.skill}/${skillCap(m)}` : '', 12),
       padVisible(formatPrice(tempEarnings(state, i)), 12),
       bold(state.currency >= price ? yellow(formatPrice(price)) : formatPrice(price)),
     ].join(' ');
@@ -109,10 +109,10 @@ export function renderTemps(state: GameState, message = '', columns = 0, cursor 
   return [
     titleBar(state, 'Hiring a temp', columns),
     '',
-    dim(` ${hr.name} found these temps: strong typists for ${formatDuration(hr.tempHours * 3600)}, who bring their own typewriter.`),
+    dim(` ${hr.name} found these temps: strong typists for ${formatDuration(hr.tempHours * 3600)}, already highly skilled.`),
     dim(` Each costs ${Math.round(hr.tempShare * 100)}% of the ${theme.currency} it should make at today's rate; temps can't be upgraded.`),
     '',
-    dim(['    ', 'SPEED ', 'STAMINA ', 'TRAIT          ', 'TYPEWRITER  ', 'SHOULD MAKE ', 'PRICE'].join(' ')),
+    dim(['    ', 'SPEED ', 'STAMINA ', 'TRAIT          ', 'SKILL       ', 'SHOULD MAKE ', 'PRICE'].join(' ')),
     ...(rows.length > 0 ? rows : [dim('     Nobody right now.')]),
     '',
     dim(` New temps in ${formatDuration(state.candidatesIn)}.`),

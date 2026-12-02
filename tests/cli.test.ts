@@ -182,7 +182,7 @@ describe('terminal screen', () => {
     expect(shop).toContain('\n ====');
     expect(shop).toContain(' hello'); // messages still show
     expect(shop).toContain('[1] Faster typing M-1: 0.50 -> 0.63/s, skill 0/10 * 10 Bananas\n');
-    expect(tools).toContain('[2] Portable typewriter M-1: skill cap 10 -> 20 * 1,000 Bananas\n');
+    expect(tools).toContain('[2] Give a raise M-1: skill cap 10 -> 20, pay 5% -> 7% * 1,000 Bananas\n');
     expect(tools).toContain('[1] Buy a letter key you choose it (25 left) * 25 Bananas\n'); // the 2nd letter costs no Words
     s.letters.push('A');
     expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) * 85 Bananas\n');
@@ -1124,20 +1124,20 @@ describe('hats on screen', () => {
     expect(plain(dyePick(s, '').title)).toContain('Undyed (free)');
   });
 
-  it('shows the inventory: each monkey with its typewriter and hat, then your hats and furniture', () => {
+  it('shows the inventory: each monkey with its hat, then your hats and furniture', () => {
     const s = started();
     s.monkeys[0].hat = 'cap';
     s.stored.hats = { crown: 1, 'tophat:red': 1 };
     s.stored.furniture = { plant: 2 };
-    expect(inventoryRows(s).map((r) => r.items.length)).toEqual([2, 2, 1]);
-    const text = plain(renderInventory(s, 0, 1, null));
+    expect(inventoryRows(s).map((r) => r.items.length)).toEqual([1, 2, 1]);
+    const text = plain(renderInventory(s, 0, 0, null));
     expect(text).toContain('M-1');
-    expect(text).toContain('Rusty');
+    expect(text).not.toContain('Rusty'); // typewriters gave way to raises
     expect(text).toContain('^ Thinking cap');
     expect(text).toContain('YOUR INVENTORY');
     expect(text).toMatch(/Hats +# red top hat   W Crown/); // in shop order, dyed ones by colour
     expect(text).toMatch(/Furniture +Potted plant x2/);
-    expect(renderInventory(s, 0, 1, null)).toContain(highlight('^ Thinking cap'));
+    expect(renderInventory(s, 0, 0, null)).toContain(highlight('^ Thinking cap'));
     expect(plain(renderInventory(s, 1, 0, { who: 0, item: { kind: 'hat', key: 'cap' } }))).toContain('Moving: Thinking cap from M-1');
   });
 });

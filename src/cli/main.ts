@@ -57,7 +57,7 @@ import {
   buyFasterTyping,
   buyTypewriter,
   skillCap,
-  typewriterName,
+  payShare,
   buyLetter,
   availablePlays,
   currentWork,
@@ -119,7 +119,6 @@ import {
   signAll,
   signCheck,
   unpaid,
-  swapTypewriters,
   tick,
   togglePin,
   toggleSlot,
@@ -876,9 +875,9 @@ function buyTyping(i: number, what: 'skill' | 'typewriter'): string {
   const m = state.monkeys[i];
   const name = monkeyName(state, i);
   if (what === 'typewriter') {
-    return buyTypewriter(state, i) ? `${name} has a ${typewriterName(m.typewriter)} now.` : `Not enough ${theme.currency}.`;
+    return buyTypewriter(state, i) ? `${name} got a raise: skill cap ${skillCap(m)}, paid ${Math.round(payShare(m) * 100)}% of what it earns.` : `Not enough ${theme.currency}.`;
   }
-  if (m.skill >= skillCap(m)) return `${name}'s ${typewriterName(m.typewriter)} can't keep up. Buy a better typewriter in Typewriters.`;
+  if (m.skill >= skillCap(m)) return `${name} won't learn more without a raise (Typewriters store).`;
   return buyFasterTyping(state, i) ? '' : `Not enough ${theme.currency}.`;
 }
 
@@ -1075,7 +1074,7 @@ function draw() {
   const withNav = page ? ((lines) => [lines[0], ...nav, ...lines.slice(1)].join('\n'))(under.split('\n')) : under;
   // The department popup over whatever screen it was opened from, with any message under it.
   const upgrade = upgrading && upgradeColumns(state, upgrading.kind);
-  const upgradeTitle = upgrading?.kind === 'promote' ? 'Promote which monkey to manager?' : upgrading?.kind === 'manager' ? 'Upgrade which manager?' : upgrading?.kind === 'typewriter' ? 'Better typewriter for which monkey?' : 'Faster typing for which monkey?';
+  const upgradeTitle = upgrading?.kind === 'promote' ? 'Promote which monkey to manager?' : upgrading?.kind === 'manager' ? 'Upgrade which manager?' : upgrading?.kind === 'typewriter' ? 'Give a raise to which monkey?' : 'Faster typing for which monkey?';
   // The newspaper covers everything until a monkey is hired from it.
   const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : bossMenu >= 0 ? menuBox('Promote or hire a manager', bossChoices(), bossMenu) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
   // The popup's message wraps inside the popup's indent (see overlay).
@@ -2323,8 +2322,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
             heldFurniture = i;
             message = `Where should the ${furnitureName(state, i)} go? [esc] leaves it here.`;
           }
-        } else if (item.kind === 'typewriter' && isTemp(state.monkeys[here.who as number])) message = 'Temps keep their own typewriter.';
-        else invHeld = { who: here.who, item };
+        } else invHeld = { who: here.who, item };
       } else if (invHeld.who === here.who) invHeld = null; // put back where it was
       else if (invHeld.item.kind === 'hat') {
         const what = itemName(state, invHeld.who, invHeld.item).toLowerCase();
@@ -2334,11 +2332,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
           invHeld = null;
           invCol = Math.max(0, Math.min(invCol, inventoryRows(state)[invRow].items.length - 1));
         } else message = `That hat can't go there.`;
-      } else if (typeof here.who !== 'number') message = 'Typewriters stay with monkeys: put it on another monkey to swap.';
-      else if (swapTypewriters(state, invHeld.who as number, here.who)) {
-        message = `${name(invHeld.who)} and ${name(here.who)} swapped typewriters.`;
-        invHeld = null;
-      } else message = 'Temps keep their own typewriter.';
+      }
     }
     return draw();
   }

@@ -1,9 +1,9 @@
 import { furnitureKinds, hatColors, hats } from '../game/config';
-import { hatKey, isTemp, monkeyName, splitHatKey, typewriterName } from '../game/logic';
+import { hatKey, monkeyName, splitHatKey } from '../game/logic';
 import { menuBox } from './hiring';
 import type { GameState } from '../game/state';
 import { dyed, iconOf, paint } from './screen';
-import { bold, dim, isCursor, keyRow, padVisible, plainText, rule, titleBar, highlight } from './style';
+import { bold, dim, isCursor, keyRow, rule, titleBar, highlight } from './style';
 
 /**
  * A menu of monkeys to give something to (a hat, a dye): `notes` says what
@@ -28,8 +28,8 @@ export function renderMonkeyPicker(state: GameState, title: string, notes: strin
   ].join('\n');
 }
 
-/** Something on the inventory screen: a monkey's typewriter, a hat (by hatKey), a monkey's empty head, or furniture put away. */
-export type Item = { kind: 'typewriter' } | { kind: 'hat'; key: string } | { kind: 'nohat' } | { kind: 'furniture'; id: string };
+/** Something on the inventory screen: a hat (by hatKey), a monkey's empty head, or furniture put away. */
+export type Item = { kind: 'hat'; key: string } | { kind: 'nohat' } | { kind: 'furniture'; id: string };
 
 /** Where items are: a monkey (by index), or the player's inventory (hats, furniture). */
 export type Holder = number | 'storage' | 'furniture';
@@ -37,7 +37,7 @@ export type Holder = number | 'storage' | 'furniture';
 const hatRank = (key: string) => hats.findIndex((h) => h.id === splitHatKey(key).id);
 
 /**
- * The inventory screen's rows: each monkey with its typewriter and the hat it
+ * The inventory screen's rows: each monkey with the hat it
  * wears, then the player's inventory (Justin, 2026-10-16: one inventory for
  * furniture and cosmetics): hats nobody wears, then furniture put away.
  */
@@ -45,7 +45,7 @@ export function inventoryRows(state: GameState): { who: Holder; items: Item[] }[
   return [
     ...state.monkeys.map((m, i) => ({
       who: i as Holder,
-      items: [{ kind: 'typewriter' } as Item, m.hat ? ({ kind: 'hat', key: hatKey(m.hat, m.hatColor) } as Item) : ({ kind: 'nohat' } as Item)],
+      items: [m.hat ? ({ kind: 'hat', key: hatKey(m.hat, m.hatColor) } as Item) : ({ kind: 'nohat' } as Item)],
     })),
     {
       who: 'storage' as Holder,
@@ -61,8 +61,7 @@ export function inventoryRows(state: GameState): { who: Holder; items: Item[] }[
 }
 
 /** An item's name as the inventory shows it. */
-export function itemName(state: GameState, who: Holder, item: Item): string {
-  if (item.kind === 'typewriter') return typeof who === 'number' ? typewriterName(state.monkeys[who].typewriter) : 'typewriter';
+export function itemName(_state: GameState, _who: Holder, item: Item): string {
   if (item.kind === 'nohat') return 'no hat';
   if (item.kind === 'furniture') return furnitureKinds.find((k) => k.id === item.id)?.name ?? item.id;
   const { id, color } = splitHatKey(item.key);
@@ -71,7 +70,7 @@ export function itemName(state: GameState, who: Holder, item: Item): string {
 }
 
 /**
- * The inventory: every monkey with its typewriter and the hat it wears (in
+ * The inventory: every monkey with the hat it wears (in
  * its dye), then your inventory: hats nobody wears and furniture put away.
  * The cursor's item is inverse; `held` is the item being moved, shown above
  * the keys.
@@ -86,7 +85,6 @@ export function renderInventory(
 ): string {
   const rows = inventoryRows(state);
   const width = Math.max('Furniture'.length, ...state.monkeys.map((_, i) => monkeyName(state, i).length));
-  const twWidth = Math.max('TYPEWRITER'.length, ...state.monkeys.map((m) => typewriterName(m.typewriter).length));
   const lines = rows.map((r, k) => {
     const cell = (item: Item, c: number) => {
       const name = itemName(state, r.who, item);
@@ -105,23 +103,21 @@ export function renderInventory(
       return ` ${'   '}${label.padEnd(width)}  ${items.length > 0 ? items.join('   ') : empty}`;
     }
     const m = state.monkeys[r.who];
-    const [tw, hat] = items;
-    return ` ${dyed(m, iconOf(m))} ${monkeyName(state, r.who).padEnd(width)}  ${padVisible(isTemp(m) ? dim(plainText(tw)) : tw, twWidth)}  ${hat}`;
+    const [hat] = items;
+    return ` ${dyed(m, iconOf(m))} ${monkeyName(state, r.who).padEnd(width)}  ${hat}`;
   });
   const monkeyRows = lines.slice(0, state.monkeys.length);
   const mine = lines.slice(state.monkeys.length);
   const heldText = held
-    ? held.item.kind === 'hat'
-      ? `Moving: ${bold(itemName(state, held.who, held.item))}${typeof held.who === 'number' ? ` from ${monkeyName(state, held.who)}` : ' from your inventory'}. Put it on a monkey or in your hats.`
-      : `Moving: ${bold(itemName(state, held.who, held.item))} from ${monkeyName(state, held.who as number)}. Put it on another monkey to swap.`
+    ? `Moving: ${bold(itemName(state, held.who, held.item))}${typeof held.who === 'number' ? ` from ${monkeyName(state, held.who)}` : ' from your inventory'}. Put it on a monkey or in your hats.`
     : '';
   return [
     titleBar(state, 'Inventory', columns),
     '',
-    dim(' Your monkeys, then everything you own that is put away. Move hats, swap typewriters (skill stays'),
-    dim(' with the monkey), and put furniture back in the office.'),
+    dim(' Your monkeys, then everything you own that is put away. Move hats, and put furniture back'),
+    dim(' in the office.'),
     '',
-    dim(` ${'   '}${'MONKEY'.padEnd(width)}  ${'TYPEWRITER'.padEnd(twWidth)}  HAT`),
+    dim(` ${'   '}${'MONKEY'.padEnd(width)}  HAT`),
     ...monkeyRows,
     '',
     dim(` ${'   '}YOUR INVENTORY`),
@@ -132,7 +128,7 @@ export function renderInventory(
     rule(columns),
     keyRow(
       held
-        ? [['arrows', 'move'], ['enter', held.item.kind === 'hat' ? 'put it here' : 'swap here'], ['esc', 'cancel']]
+        ? [['arrows', 'move'], ['enter', 'put it here'], ['esc', 'cancel']]
         : [['arrows', 'move'], ['enter', 'pick up / place'], ['esc', 'back']],
       columns,
     ),

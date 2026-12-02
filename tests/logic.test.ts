@@ -25,7 +25,6 @@ import {
   canReachDesk,
   wearHat,
   moveHat,
-  swapTypewriters,
   dyeHat,
   wearing,
   drainCut,
@@ -81,7 +80,7 @@ import {
   buyTypewriter,
   skillCap,
   typewriterCost,
-  typewriterName,
+  payShare,
   buyLetter,
   bankLetter,
   checkLetterGifts,
@@ -431,7 +430,7 @@ describe('faster typing', () => {
     const before = s.currency;
     expect(buyTypewriter(s, 1)).toBe(true);
     expect(s.currency).toBe(before - price);
-    expect(typewriterName(s.monkeys[1].typewriter)).toBe(typing.typewriters[1]);
+    expect(payShare(s.monkeys[1])).toBeCloseTo(payroll.baseShare + payroll.perRaise); // a raise: paid more
     expect(typewriterCost(s.monkeys[1])).toBe(price * typing.typewriterCostGrowth);
     expect(buyFasterTyping(s, 1)).toBe(true);
     expect(s.monkeys[1].skill).toBe(typing.levelsPerTypewriter + 1);
@@ -2146,11 +2145,6 @@ describe('hats', () => {
     expect(moveHat(s, 'storage', 'tophat:red', 0)).toBe(true); // its cowboy hat goes into the inventory
     expect(s.stored.hats).toEqual({ cowboy: 1 });
     expect(s.monkeys[0].hatColor).toBe('red');
-    s.monkeys[0].typewriter = 3;
-    expect(swapTypewriters(s, 0, 1)).toBe(true);
-    expect([s.monkeys[0].typewriter, s.monkeys[1].typewriter]).toEqual([0, 3]);
-    s.monkeys[1].tempLeft = 100;
-    expect(swapTypewriters(s, 0, 1)).toBe(false); // temps keep theirs
   });
 
   it('buys a hat with Sentences, each of a kind dearer than the last', () => {
