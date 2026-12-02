@@ -909,7 +909,7 @@ export const workday = {
   refreshMinutes: 60,
   days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
   // The night report's odd happenings: one per night at most, eventChance; {name} is a monkey. Nonsense placeholders.
-  nightEventChance: 0.5,
+  nightEventChance: 1 / 30, // rare, so it feels special (Justin, 2026-12-02: "maybe 1/20 nights, or even 1/50")
   nightEvents: [
     '{name} left a snorkelwhip on the third flarbel. Nobody knows why.',
     'The radiator gurbled twelvely at the moon until dawn.',
