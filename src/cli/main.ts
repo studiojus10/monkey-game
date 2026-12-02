@@ -14,7 +14,6 @@ import {
   readFengShuiBook,
   readManagerBook,
   officelessDepartments,
-  setHour,
   startResearch,
   projectOf,
   canBuildLab,
@@ -116,6 +115,7 @@ import {
   moveHat,
   hatKey,
   storedFitting,
+  switchShift,
   swapTypewriters,
   tick,
   togglePin,
@@ -210,7 +210,7 @@ import { devTools } from '../game/dev';
 import { setLexicon } from '../game/grammar';
 import { cheapestHire, columnBox, hirePosts, keyBox, promptBox, menuBox, overlay, postName, renderCandidates, renderTemps, confirmBox, renderApplicants, renderNewspaper, renderNote, newspaperTyped, renderManuscript, manuscriptTyped, renderPostPopup } from './hiring';
 import { hatChoices, inventoryRows, itemName, renderHatPicker, renderInventory, renderMonkeyPicker, type Holder, type Item } from './inventory';
-import { renderRoster, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from './roster';
+import { renderRoster, shiftName, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from './roster';
 import { achievementPageRows, dictionaryColumns, dictionaryPageRows, dictionaryRowFor, dictionaryWords, renderAchievements, renderDictionary, renderStats } from './stats';
 import { legendSize, renderFurniturePicker, sideName, furnitureName, inspectSquare, libraryBooks, renderFengShuiBook, renderManagerBook, renderOffice, renderOfficeHelp, roomName, type Cell } from './office';
 import { cycleDoor, cycleWindow, doorBetween, loungeOf, officeBounds, placeDoor, roomAt, servedBy, takeDoor, toggleHall, touchingRooms } from '../game/layout';
@@ -267,7 +267,6 @@ function loadGame(): string {
   fitLines();
   achievementsSeen = state.achievements.length;
   freeLettersSeen = state.freeLetters; // letters saved for later wait in the shop, no popup
-  setHour(new Date().getHours());
   const tempsBefore = tempsNow();
   const offline = applyOfflineProgress(state, Date.now());
   return [
@@ -2342,8 +2341,10 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     else if (key.name === 'down') rosterCursor = Math.min(order.length - 1, rosterCursor + 1);
     else if (str === 'n' && order[rosterCursor] !== undefined) startNaming(order[rosterCursor]);
     else if (str === 'd' && i !== undefined) startMove(i);
-    else if ((key.name === 'return' || key.name === 'enter') && i !== undefined) {
-      keyMenu = { title: monkeyName(state, i), keys: rosterActionsFor(state.monkeys[i]) };
+    else if (str === 's' && i !== undefined && rosterActionsFor(state.monkeys[i], state).some(([k]) => k === 's')) {
+      if (switchShift(state, i)) message = `${monkeyName(state, i)} is on the ${shiftName(state.monkeys[i]).toLowerCase()} now.`;
+    } else if ((key.name === 'return' || key.name === 'enter') && i !== undefined) {
+      keyMenu = { title: monkeyName(state, i), keys: rosterActionsFor(state.monkeys[i], state) };
       keyMenuCursor = 0;
     }
     return draw();
@@ -2525,7 +2526,6 @@ showCursors(false);
 let last = Date.now();
 setInterval(() => {
   const now = Date.now();
-  setHour(new Date().getHours());
   const temps = tempsNow();
   const telegrams = state.telegrams.length;
   const read = state.telegrams.filter((t) => t.read).length;

@@ -1,4 +1,4 @@
-import { maxMonkeyNameLength, monkeyNames, opening, parodyNames, office as officeRules } from './config';
+import { maxMonkeyNameLength, monkeyNames, opening, parodyNames, office as officeRules, workday } from './config';
 import type { EnigmaKey } from './enigma';
 
 /** A piece of a monkey's current line: a scored word or a skipped letter. */
@@ -27,7 +27,8 @@ export interface MonkeyState {
   skill: number; // typing skill level: "Faster typing" bought for this monkey
   typewriter: number; // typewriter tier, 0 = the first; caps skill at (tier + 1) x levelsPerTypewriter
   energy: number; // 1 = rested, 0 = worn out; a tired monkey types slower
-  resting: boolean; // on a break until its energy is back to full
+  shift: string; // its workday.shifts id: 'day' or 'night'
+  refreshed: number; // seconds left of the refreshed boost from its last break (see workday)
   hat: string; // the hat it wears, '' for none
   hatColor: string; // its hat's dye (a hatColors id), '' for undyed
   petHappiness: number; // happiness from petting (0.01 = 1%), wearing off
@@ -214,6 +215,7 @@ export interface GameState {
   settings: Settings;
   stats: Stats;
   achievements: string[]; // ids of achievements unlocked, in order
+  clock: number; // game minutes since the game began (see workday): its day, hour and week
   folios: number; // Folios published (prestige resets)
   folioPages: number; // pages banked by every Folio published (Marketing's royalties count them)
   freeLetters: number; // letters you can take for free (letterGifts)
@@ -276,7 +278,7 @@ export function createStats(): Stats {
 }
 
 export function createMonkey(): MonkeyState {
-  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, resting: false, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0 };
+  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0 };
 }
 
 /** A name with the sounds before each word's first vowel swapped for `onset` (King Kong -> Bing Bong); words without a vowel stay. */
@@ -403,6 +405,7 @@ export function createInitialState(now = Date.now()): GameState {
     settings: createSettings(),
     stats: createStats(),
     achievements: [],
+    clock: workday.startClock,
     folios: 0,
     folioPages: 0,
     freeLetters: 0,

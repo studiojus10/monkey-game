@@ -1,4 +1,4 @@
-import { desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing } from './config';
+import { desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
 import { earlyShopKeys, furnishOffice } from './logic';
 import { addWindow, layOutOffice, tidyDoors } from './layout';
 import { monkeyNameFor, createInitialState, createMonkey, type Door, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats } from './state';
@@ -202,7 +202,8 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       skill: Math.max(0, Math.floor(num(m?.skill, oldTypingLevel))),
       typewriter: Math.max(0, Math.floor(num(m?.typewriter, Math.max(0, Math.ceil(oldTypingLevel / typing.levelsPerTypewriter) - 1)))),
       energy: Math.min(1, Math.max(0, num(m?.energy, 1))),
-      resting: !!m?.resting,
+      shift: workday.shifts.some((x) => x.id === m?.shift) ? str(m?.shift) : 'day',
+      refreshed: Math.max(0, num(m?.refreshed, 0)),
       // Saves from before hats kept their hats in accessories.
       hat: [str(m?.hat), ...strings((m as { accessories?: unknown })?.accessories)].find((id) => hats.some((h) => h.id === id)) ?? '',
       hatColor: hatColors.some((c) => c.id === m?.hatColor) ? str(m?.hatColor) : '',
@@ -412,6 +413,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       },
       stats,
       achievements: strings(s.achievements),
+      clock: Math.max(0, num(s.clock, workday.startClock)),
       folios: Math.max(0, Math.floor(num(s.folios, 0))),
       folioPages: Math.max(0, Math.floor(num(s.folioPages, 0))),
       // Saves from before Folios multiplied each other: all pages in one.

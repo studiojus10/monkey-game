@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, letterShop, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing } from '../src/game/config';
+import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, letterShop, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday } from '../src/game/config';
 import {
   applyOfflineProgress,
   moveRoomBy,
@@ -32,7 +32,12 @@ import {
   energyRates,
   happiness,
   restBoost,
-  breakLeft,
+  clockText,
+  refreshBoost,
+  energyFactor,
+  nightShiftOpen,
+  shiftPhase,
+  switchShift,
   currentSpeed,
   spendEnergy,
   buyFurniture,
@@ -154,13 +159,24 @@ import { plainText } from '../src/cli/style';
 
 sellEverything();
 
-// Most tests check typing exactly, so monkeys don't tire unless a test says so.
+// Most tests check typing exactly, so monkeys don't tire or keep a workday unless a test says so.
 const drainSeconds = energy.drainSeconds;
+const { shiftMinutes, breaks } = workday;
+const allDay = () => {
+  workday.shiftMinutes = 1440;
+  workday.breaks = [];
+};
+const usualDay = () => {
+  workday.shiftMinutes = shiftMinutes;
+  workday.breaks = breaks;
+};
 beforeEach(() => {
   energy.drainSeconds = Infinity;
+  allDay();
 });
 afterEach(() => {
   energy.drainSeconds = drainSeconds;
+  usualDay();
 });
 
 /** Gives a department a big room, so floor space doesn't get in a test's way. */
@@ -1814,39 +1830,82 @@ describe('furniture', () => {
   });
 });
 
-describe('energy', () => {
-  it('tires a typing monkey, slowing it, until it takes a break and comes back rested', () => {
+describe('the workday', () => {
+  const at = (h: number, day = 0) => day * 1440 + h * 60;
+  beforeEach(usualDay);
+
+  it('works its shift, with two short breaks and lunch, and goes home at night', () => {
+    expect(shiftPhase('day', at(9))).toMatchObject({ kind: 'work', minutesLeft: 90 });
+    expect(shiftPhase('day', at(10.5))).toMatchObject({ kind: 'break', name: 'Break', minutesLeft: 15 });
+    expect(shiftPhase('day', at(12.5))).toMatchObject({ kind: 'break', name: 'Lunch', minutesLeft: 30 });
+    expect(shiftPhase('day', at(15.1))).toMatchObject({ kind: 'break', name: 'Break' });
+    expect(shiftPhase('day', at(16))).toMatchObject({ kind: 'work', minutesLeft: 60 });
+    expect(shiftPhase('day', at(17))).toMatchObject({ kind: 'home', minutesLeft: 16 * 60 });
+    expect(shiftPhase('night', at(23))).toMatchObject({ kind: 'work' });
+    expect(shiftPhase('night', at(2, 1))).toMatchObject({ kind: 'work' });
+    expect(shiftPhase('night', at(3, 1))).toMatchObject({ kind: 'break' });
+    expect(shiftPhase('night', at(12))).toMatchObject({ kind: 'home' });
+    expect(clockText(at(13.25, 8))).toEqual({ day: 'Tuesday', time: '13:15', week: 2 });
+  });
+
+  it('tires a typing monkey, slowing it; breaks rest it and leave it refreshed; home rests it fully', () => {
     energy.drainSeconds = drainSeconds;
     const s = startedGame(0);
     s.letters = ['I'];
     const m = s.monkeys[0];
+    expect(s.clock).toBe(at(9));
     expect(currentSpeed(s, m)).toBeCloseTo(typing.baseLettersPerSecond);
-    const worth = spendEnergy(m, energy.drainSeconds / 2);
-    expect(m.energy).toBeCloseTo(0.5);
-    expect(worth).toBeLessThan(energy.drainSeconds / 2);
-    expect(currentSpeed(s, m)).toBeCloseTo(typing.baseLettersPerSecond * (1 - energy.maxSlowdown / 2));
-    spendEnergy(m, energy.drainSeconds / 2);
-    expect(m.resting).toBe(true);
+    const worth = spendEnergy(m, 60, energy, at(9));
+    expect(m.energy).toBeCloseTo(1 - 60 / energy.drainSeconds);
+    expect(worth).toBeLessThan(60);
+    s.clock = at(10);
+    expect(currentSpeed(s, m)).toBeCloseTo(typing.baseLettersPerSecond * energyFactor(m.energy));
+    s.clock = at(10.5);
+    expect(currentSpeed(s, m)).toBe(0); // on a break
+    m.energy = 0.2;
+    expect(spendEnergy(m, 15, energy, at(10.5), 0.5)).toBe(0);
+    expect(m.energy).toBeCloseTo(0.2 + 15 / energy.breakSeconds);
+    expect(m.refreshed).toBe(workday.refreshMinutes / workday.minutesPerSecond);
+    // Refreshed after the break: x1.5 for the next hour.
+    const e = m.energy;
+    expect(spendEnergy(m, 1, energy, at(10.75), 0.5)).toBeCloseTo(1.5 * (1 - energy.maxSlowdown * (1 - (e - 0.5 / energy.drainSeconds))));
+    spendEnergy(m, 8 * 60, energy, at(10.75) + 1);
+    expect(m.energy).toBe(1); // home for the night
+    s.clock = at(20);
     expect(currentSpeed(s, m)).toBe(0);
-    expect(breakLeft(m)).toBeCloseTo(energy.breakSeconds);
-    expect(spendEnergy(m, energy.breakSeconds / 2)).toBe(0); // no typing on a break
-    spendEnergy(m, energy.breakSeconds / 2);
-    expect(m.resting).toBe(false);
-    expect(m.energy).toBe(1);
   });
 
-  it('works out long stretches exactly, breaks included', () => {
+  it('works out long stretches exactly, days included', () => {
     energy.drainSeconds = drainSeconds;
-    const cycle = energy.drainSeconds + energy.breakSeconds;
-    const one = spendEnergy(createMonkey(), cycle);
-    expect(one).toBeCloseTo(energy.drainSeconds * (1 - energy.maxSlowdown / 2));
-    const m = createMonkey();
-    expect(spendEnergy(m, cycle * 10)).toBeCloseTo(one * 10);
-    expect(m.energy).toBeCloseTo(1);
+    const day = 1440 / workday.minutesPerSecond;
+    const one = spendEnergy(createMonkey(), day, energy, at(9), 0.2);
+    expect(one).toBeGreaterThan(0);
+    expect(spendEnergy(createMonkey(), day * 3, energy, at(9), 0.2)).toBeCloseTo(one * 3);
     let steps = 0;
     const n = createMonkey();
-    for (let t = 0; t < cycle * 2; t += 0.25) steps += spendEnergy(n, 0.25);
-    expect(steps).toBeCloseTo(one * 2, 3);
+    for (let t = 0; t < day; t += 0.25) steps += spendEnergy(n, 0.25, energy, at(9) + t * workday.minutesPerSecond, 0.2);
+    expect(steps).toBeCloseTo(one, 3);
+  });
+
+  it('opens the night shift with the first manager, and lets night owls work it', () => {
+    const s = startedGame(0);
+    s.letters = ['I'];
+    expect(switchShift(s, 0)).toBe(false);
+    s.monkeys.push({ ...createMonkey(), manager: true });
+    expect(nightShiftOpen(s)).toBe(true);
+    expect(switchShift(s, 0)).toBe(true);
+    expect(s.monkeys[0].shift).toBe('night');
+    expect(switchShift(s, 1)).toBe(false); // managers work around the clock
+    expect(currentSpeed(s, s.monkeys[0])).toBe(0); // 9am: home
+    s.clock = at(22);
+    expect(currentSpeed(s, s.monkeys[0])).toBeGreaterThan(0);
+  });
+
+  it('keeps the clock moving while ticking and offline', () => {
+    const s = startedGame(0);
+    s.letters = ['I'];
+    tick(s, 30, () => 0.5);
+    expect(s.clock).toBe(at(9) + 30 * workday.minutesPerSecond);
   });
 });
 
@@ -1870,7 +1929,8 @@ describe('furniture effects', () => {
     expect(happiness(s, undefined)).toBeCloseTo(0.01 + 0.01 + 0.03 + 0.02);
     expect(pointsMultiplier(s, s.monkeys[0])).toBeCloseTo(1.07);
     const rates = energyRates(s, s.monkeys[0]);
-    expect(rates.breakSeconds).toBeCloseTo(energy.breakSeconds / 1.48 / 1.07); // happiness helps too
+    expect(rates.breakSeconds).toBeCloseTo(energy.breakSeconds / 1.07); // happiness speeds rest; comforts refresh instead
+    expect(refreshBoost(s, s.monkeys[0])).toBeCloseTo(0.48 * workday.refreshPerRest);
     expect(rates.drainSeconds).toBeCloseTo((energy.drainSeconds * 1.07) / 0.91);
   });
 

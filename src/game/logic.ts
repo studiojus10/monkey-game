@@ -42,6 +42,7 @@ import {
   managerBook,
   traits,
   traitRules,
+  workday,
   type Trait,
   research,
   type ResearchProject,
@@ -348,16 +349,60 @@ export function monkeySpeed(state: GameState, m: MonkeyState, skill = m.skill): 
   return lettersPerSecond(skill) * speedMultiplier(state) * (1 + wearing(m, 'speed')) * (1 + traitBonus(state, m, 'speed')) * (m.speedStat || 1) * (1 + jobBonus(m)) * (1 + roomEffect(state, m, 'speed'));
 }
 
-let hour = 12;
-
-/** Sets the hour of the day (0-23) for traits that care whether it's day or night; the front end keeps it on the player's clock. */
-export function setHour(h: number): void {
-  hour = ((Math.floor(h) % 24) + 24) % 24;
+/** The game clock's minute of the day (0-1439), see workday. */
+export function minuteOfDay(clock: number): number {
+  return ((Math.floor(clock) % 1440) + 1440) % 1440;
 }
 
-/** Whether it's day by the clock setHour keeps (see traitRules). */
-export function isDay(): boolean {
+/** Whether it's day by the game's clock (see traitRules). */
+function isDay(state: GameState): boolean {
+  const hour = minuteOfDay(state.clock) / 60;
   return hour >= traitRules.dayStart && hour < traitRules.nightStart;
+}
+
+/** The game clock as "Monday 9:05", with the week (1 = the first). */
+export function clockText(clock: number): { day: string; time: string; week: number } {
+  const days = Math.floor(clock / 1440);
+  const m = minuteOfDay(clock);
+  return { day: workday.days[days % 7], time: `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, week: Math.floor(days / 7) + 1 };
+}
+
+export type ShiftPhase = { kind: 'work' | 'break' | 'home'; name: string; minutesLeft: number };
+
+/** Where a monkey on `shift` is at `clock`: at work, on a break (or lunch), or home; and game minutes until that changes. */
+export function shiftPhase(shift: string, clock: number): ShiftPhase {
+  const start = (workday.shifts.find((x) => x.id === shift) ?? workday.shifts[0]).start;
+  const rel = (((clock - start) % 1440) + 1440) % 1440;
+  if (rel >= workday.shiftMinutes) return { kind: 'home', name: 'Home', minutesLeft: 1440 - rel };
+  for (const b of workday.breaks) {
+    if (rel < b.at) return { kind: 'work', name: 'Working', minutesLeft: b.at - rel };
+    if (rel < b.at + b.minutes) return { kind: 'break', name: b.name, minutesLeft: b.at + b.minutes - rel };
+  }
+  return { kind: 'work', name: 'Working', minutesLeft: workday.shiftMinutes - rel };
+}
+
+/** Where a monkey is right now (see shiftPhase); managers and staff are always at work. */
+export function monkeyPhase(state: GameState, m: MonkeyState): ShiftPhase {
+  return isTypist(m) ? shiftPhase(m.shift, state.clock) : { kind: 'work', name: 'Working', minutesLeft: Infinity };
+}
+
+/** Whether the night shift is open: it is once there's a manager (Justin, 2026-12-02). */
+export function nightShiftOpen(state: GameState): boolean {
+  return state.monkeys.some((m) => m.manager) || state.monkeys.some((m) => m.shift === 'night');
+}
+
+/** Moves typist `index` to the other shift. False if it isn't a typist or the night shift isn't open. */
+export function switchShift(state: GameState, index: number): boolean {
+  const m = state.monkeys[index];
+  if (!m || !isTypist(m) || !nightShiftOpen(state)) return false;
+  m.shift = m.shift === 'night' ? 'day' : 'night';
+  m.refreshed = 0;
+  return true;
+}
+
+/** The refreshed boost a monkey gets after a break: its room's and lounge's comforts (restBoost) x refreshPerRest. */
+export function refreshBoost(state: GameState, m: MonkeyState): number {
+  return restBoost(state, monkeyGenre(state, m)) * workday.refreshPerRest;
 }
 
 /** A monkey's trait, if it has been given one. */
@@ -440,9 +485,9 @@ export function traitMood(state: GameState, m: MonkeyState): number {
       return state.doors.some(within(traitRules.claustrophobicReach)) || state.windows.some(within(traitRules.claustrophobicReach)) ? 0 : -1;
     }
     case 'nightowl':
-      return isDay() ? -1 : 1;
+      return isDay(state) ? -1 : 1;
     case 'earlybird':
-      return isDay() ? 1 : -1;
+      return isDay(state) ? 1 : -1;
     case 'social': {
       const most = traitOf(m)?.speed?.[0] ?? 0;
       return most > 0 ? Math.min(1, (traitRules.socialPerMonkey * Math.max(0, typists - 1)) / most) : 0;
@@ -609,9 +654,10 @@ export function canReachDesk(state: GameState, m: MonkeyState): boolean {
   return !room || connectedRooms(state).has(room.id);
 }
 
-/** A monkey's speed right now: tiredness slows it, and on a break (or locked out of its room) it doesn't type. */
+/** A monkey's speed right now: tiredness slows it, a break leaves it refreshed, and on a break, at home (or locked out of its room) it doesn't type. */
 export function currentSpeed(state: GameState, m: MonkeyState): number {
-  return !isTypist(m) || m.resting || !canReachDesk(state, m) ? 0 : monkeySpeed(state, m) * energyFactor(m.energy);
+  if (!isTypist(m) || monkeyPhase(state, m).kind !== 'work' || !canReachDesk(state, m)) return 0;
+  return monkeySpeed(state, m) * energyFactor(m.energy) * (m.refreshed > 0 ? 1 + refreshBoost(state, m) : 1);
 }
 
 const kindOf = (id: string) => (id === desk.id ? desk : furnitureKinds.find((k) => k.id === id));
@@ -663,12 +709,12 @@ export function monkeyHappiness(state: GameState, m: MonkeyState): number {
   return happiness(state, monkeyGenre(state, m)) + m.petHappiness + roomEffect(state, m, 'happiness');
 }
 
-/** Seconds of typing that drain a monkey, and of rest that refill it, with the office's furniture and its happiness. */
+/** Seconds of typing that drain a monkey, and of rest that refill it, with the office's furniture, its hat, trait and happiness (comforts refresh it instead, see refreshBoost). */
 export function energyRates(state: GameState, m: MonkeyState): EnergyRates {
   const happy = 1 + monkeyHappiness(state, m);
   return {
     drainSeconds: (energyRules.drainSeconds * happy * (m.stamina || 1)) / ((1 - drainCut(state, monkeyGenre(state, m))) * (1 - Math.min(0.9, wearing(m, 'drain'))) * (1 - Math.min(0.9, researchBonus(state, 'drain')))),
-    breakSeconds: energyRules.breakSeconds / ((1 + restBoost(state, monkeyGenre(state, m))) * (1 + wearing(m, 'rest')) * (1 + traitBonus(state, m, 'rest')) * (1 + researchBonus(state, 'rest')) * happy),
+    breakSeconds: energyRules.breakSeconds / ((1 + wearing(m, 'rest')) * (1 + traitBonus(state, m, 'rest')) * (1 + researchBonus(state, 'rest')) * happy),
   };
 }
 
@@ -677,41 +723,40 @@ export interface EnergyRates {
   breakSeconds: number;
 }
 
-/** Seconds of a break left. */
-export function breakLeft(m: MonkeyState, rates: EnergyRates = energyRules): number {
-  return m.resting ? (1 - m.energy) * rates.breakSeconds : 0;
-}
-
 /**
- * Runs a typing monkey's energy for `seconds`: it tires while typing, takes a
- * break at 0% and goes back to work rested. Returns the seconds of full-speed
- * typing that time was worth, exactly, however long it is.
+ * Runs a typing monkey's workday for `seconds` from game clock `clock`: it
+ * tires while it types (down to 0%, typing slower), rests on its breaks, goes
+ * home after its shift and comes back rested, and is refreshed for a while
+ * after each break (x (1 + refresh)). Returns the seconds of full-speed typing
+ * that time was worth, exactly, however long it is.
  */
-export function spendEnergy(m: MonkeyState, seconds: number, rates: EnergyRates = energyRules): number {
+export function spendEnergy(m: MonkeyState, seconds: number, rates: EnergyRates = energyRules, clock = 0, refresh = 0): number {
   const drain = 1 / rates.drainSeconds;
   const rest = 1 / rates.breakSeconds;
   const k = energyRules.maxSlowdown;
+  const perSecond = workday.minutesPerSecond;
   let worth = 0;
   for (let left = seconds; left > 1e-9; ) {
-    if (m.resting) {
-      const t = Math.min(left, (1 - m.energy) / rest);
-      m.energy = Math.min(1, m.energy + t * rest);
-      left -= t;
-      if (m.energy >= 1 - 1e-9) {
-        m.energy = 1;
-        m.resting = false;
-      }
-    } else {
-      const t = Math.min(left, m.energy / drain);
-      const end = Math.max(0, m.energy - t * drain);
-      worth += t * (1 - k) + k * t * ((m.energy + end) / 2); // energyFactor averaged over the stretch
+    const phase = shiftPhase(m.shift, clock);
+    let t = Math.min(left, phase.minutesLeft / perSecond);
+    if (phase.kind === 'work') {
+      if (m.refreshed > 0) t = Math.min(t, m.refreshed);
+      const boost = m.refreshed > 0 ? 1 + refresh : 1;
+      const tiring = Math.min(t, m.energy / drain);
+      const end = Math.max(0, m.energy - tiring * drain);
+      worth += boost * (tiring * (1 - k) + k * tiring * ((m.energy + end) / 2) + (t - tiring) * (1 - k)); // energyFactor over the stretch
       m.energy = end;
-      left -= t;
-      if (m.energy <= 1e-9) {
-        m.energy = 0;
-        m.resting = true;
-      }
+      m.refreshed = Math.max(0, m.refreshed - t);
+    } else if (phase.kind === 'break') {
+      m.energy = Math.min(1, m.energy + t * rest);
+      m.refreshed = 0;
+      if (t >= phase.minutesLeft / perSecond - 1e-9) m.refreshed = workday.refreshMinutes / perSecond; // back to work refreshed
+    } else {
+      m.energy = 1; // home for the night
+      m.refreshed = 0;
     }
+    left -= t;
+    clock += t * perSecond;
   }
   return worth;
 }
@@ -2538,11 +2583,12 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
   }
   const due = state.monkeys.map((m) => {
     if (!isTypist(m) || !canReachDesk(state, m)) return 0;
-    m.progress += monkeySpeed(state, m) * spendEnergy(m, seconds, energyRates(state, m));
+    m.progress += monkeySpeed(state, m) * spendEnergy(m, seconds, energyRates(state, m), state.clock, refreshBoost(state, m));
     const n = Math.floor(m.progress);
     m.progress -= n;
     return n;
   });
+  state.clock += seconds * workday.minutesPerSecond;
   const total = due.reduce((a, b) => a + b, 0);
   const budget = Math.max(state.monkeys.length, Math.floor(lettersPerSecondCap * seconds));
   const share = total > budget ? budget / total : 1;
@@ -2677,6 +2723,8 @@ export function applyOfflineProgress(state: GameState, now: number, rng: Rng = M
   tick(state, seconds * simulated, rng);
   // Research runs in real time: the whole time away, not just what was simulated.
   if (state.letters.length > 0) advanceResearch(state, away - seconds * simulated);
+  // So does the game clock, up to the offline cap (time past it isn't paid either).
+  if (state.letters.length > 0) state.clock += (seconds - seconds * simulated) * workday.minutesPerSecond;
   // So does the time each monkey has worked at the company.
   if (state.letters.length > 0) for (const m of state.monkeys) m.worked += away - seconds * simulated;
   const scale = 1 / simulated - 1;

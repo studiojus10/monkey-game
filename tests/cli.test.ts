@@ -196,15 +196,15 @@ describe('terminal screen', () => {
       s.monkeys[0].energy = e;
       expect(energy()).toContain(`\x1b[${code}m${`${Math.round(e * 100)}%`.padStart(7)}\x1b[39m`);
     }
-    s.monkeys[0].resting = true;
-    expect(energy()).toContain('\x1b[34mResting\x1b[39m');
+    s.clock = 12 * 60;
+    expect(energy()).toContain(`\x1b[34m${'Lunch'.padStart(7)}\x1b[39m`);
   });
 
   it('keeps every column the same width whatever the numbers', () => {
     const s = started();
     s.monkeys.push(createMonkey(), createMonkey());
     s.monkeys[1].energy = 0.05;
-    s.monkeys[2].resting = true;
+    s.monkeys[2].shift = 'night'; // home
     s.monkeys[2].skill = 200;
     s.monkeys[0].chainWords = ['ZZZZ', 'YYYY', 'XXXX', 'WWWW', 'VVVV', 'UUUU', 'TTTT', 'SSSS', 'RRRR', 'QQQQ']; // x13
     const rows = plain(renderScreen(s)).split('\n').slice(2, 6);
@@ -782,8 +782,8 @@ describe('office space on screen', () => {
     s.furniture.push({ kind: 'tv', room: 'r3', x: s.office[2].cells[0][0], y: s.office[2].cells[0][1] });
     const text = squash(renderOffice(s));
     expect(text).toContain('\n # ROOM SIZE LOUNGE EFFECTS WHO\n');
-    expect(text).toContain('\n C Comedies Department 4/24 Break room recovers 40% faster, +3% happy M-1\n');
-    expect(text).toContain('\n T Tragedies Department 9/24 Break room recovers 40% faster, +3% happy\n');
+    expect(text).toContain('\n C Comedies Department 4/24 Break room +4% typing after breaks, +3% happy M-1\n');
+    expect(text).toContain('\n T Tragedies Department 9/24 Break room +4% typing after breaks, +3% happy\n');
     expect(text).toContain('\n B Break room 9/24 - - lounge of Comedies Department, Tragedies Department\n');
     // On a narrow screen who works in each room goes under it.
     const narrow = plain(renderOffice(s, '', null, -1, false, null, 80));
@@ -923,13 +923,15 @@ describe('furniture', () => {
 });
 
 describe('energy on screen', () => {
-  it('shows each typist speed and energy, and Resting on a break', () => {
+  it('shows each typist speed and energy, Break on a break, Home off its shift, and the clock', () => {
     const s = started();
     s.monkeys[0].energy = 0.5;
     expect(plain(renderScreen(s))).toMatch(/M-1 +0\.44\/s +50% +x1/);
-    s.monkeys[0].energy = 0.25;
-    s.monkeys[0].resting = true;
-    expect(plain(renderScreen(s))).toMatch(/M-1 +0\.00\/s +Resting +x1/);
+    expect(plain(renderScreen(s))).toContain('Time     Week 1, Monday 9:00   day shift: at work till 10:30');
+    s.clock = 10.5 * 60;
+    expect(plain(renderScreen(s))).toMatch(/M-1 +0\.00\/s +Break +x1/);
+    s.clock = 20 * 60;
+    expect(plain(renderScreen(s))).toMatch(/M-1 +0\.00\/s +Home +x1/);
   });
 });
 

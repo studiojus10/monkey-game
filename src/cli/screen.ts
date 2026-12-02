@@ -1,5 +1,5 @@
 import { GAME_VERSION } from '../version';
-import { records, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening } from '../game/config';
+import { records, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday } from '../game/config';
 import {
   availableKeys,
   folioMultiplier,
@@ -35,6 +35,10 @@ import {
   canAffordLetter,
   monkeySpeed,
   currentSpeed,
+  clockText,
+  monkeyPhase,
+  shiftPhase,
+  nightShiftOpen,
   ownedProgress,
   ownsLine,
   ownsScene,
@@ -304,13 +308,28 @@ export function speedText(n: number): string {
   return `${text}/s`;
 }
 
-/** A typist's energy as a percent, green when fresh, yellow when tiring, red when nearly spent; Resting in blue on a break. */
-function energyText(m: MonkeyState): string {
+/** A typist's energy as a percent, green when fresh, yellow when tiring, red when nearly spent; Break or Lunch in blue, Home dim, off its shift. */
+function energyText(state: GameState, m: MonkeyState): string {
   if (!isTypist(m)) return dim('-'.padStart(col.energy));
-  if (m.resting) return blue('Resting'.padStart(col.energy));
+  const phase = monkeyPhase(state, m);
+  if (phase.kind === 'break') return blue(phase.name.padStart(col.energy));
+  if (phase.kind === 'home') return dim(phase.name.padStart(col.energy));
   const p = Math.round(m.energy * 100);
   const text = `${p}%`.padStart(col.energy);
   return p > energyColors.green ? green(text) : p > energyColors.yellow ? yellow(text) : red(text);
+}
+
+/** The game clock on the home screen: "Week 1, Monday 9:05   day shift at work, lunch at 12:00". */
+export function clockLine(state: GameState): string {
+  const { day, time, week } = clockText(state.clock);
+  const shifts = nightShiftOpen(state) ? workday.shifts : workday.shifts.slice(0, 1);
+  const status = shifts.map((sh) => {
+    const p = shiftPhase(sh.id, state.clock);
+    const at = clockText(state.clock + p.minutesLeft).time;
+    const what = p.kind === 'work' ? `at work till ${at}` : p.kind === 'home' ? `home till ${at}` : `${p.name.toLowerCase()} till ${at}`;
+    return `${sh.name.toLowerCase()}: ${what}`;
+  });
+  return `Week ${week}, ${day} ${time}${dim(`   ${status.join(', ')}`)}`;
 }
 
 /** The departments < and > go through on the home screen: only the typing departments. */
@@ -397,7 +416,7 @@ function monkeyRow(state: GameState, i: number, room: number, chosen = false): s
   const speed = !isTypist(m) ? dim('-'.padStart(col.speed)) : speedText(currentSpeed(state, m)).padStart(col.speed);
   const combo = !isTypist(m) ? dim('-'.padStart(col.combo)) : `x${comboMultiplier(state, m).toFixed(1)}`.padStart(col.combo);
   const trait = hasTraitColumn(state) ? `${traitText(state, m)}  ` : '';
-  return ` ${dyed(m, iconOf(m))} ${dept}${name}  ${trait}${speed}  ${energyText(m)}  ${combo}  ${m.manager ? managerLine(m) : isResearcher(m) ? researcherLine(state) : isCodebreaker(m) ? codebreakingStatus(state).toUpperCase() : isRecorder(m) ? recordsStatus(state).toUpperCase() : renderLine(m, room)}`;
+  return ` ${dyed(m, iconOf(m))} ${dept}${name}  ${trait}${speed}  ${energyText(state, m)}  ${combo}  ${m.manager ? managerLine(m) : isResearcher(m) ? researcherLine(state) : isCodebreaker(m) ? codebreakingStatus(state).toUpperCase() : isRecorder(m) ? recordsStatus(state).toUpperCase() : renderLine(m, room)}`;
 }
 
 /** What Records has written down: sentences, and how full the book under way is. */
@@ -703,6 +722,7 @@ function homeLines(state: GameState, message: string, columns: number, chosen = 
     '',
     // Only an alphabet still to finish (Justin, 2026-10-17): Greek and Latin monkeys have all their letters from the start.
     ...(state.letters.length < Object.keys(letterValues).length ? [`${label('Letters')} ${letterRow(state)}`] : []),
+    ...(state.monkeys.length > 0 ? [`${label('Time')} ${clockLine(state)}`] : []),
     ...(state.owned.length === 0 ? [] : [`${label('Script')} ${count(written)} / ${count(ownedLines)} lines written${dim(`   ${count(ownedScenes)} scene${ownedScenes === 1 ? '' : 's'} owned`)}`]),
     // Research under the script line, not in LATELY (Justin, 2026-11-27).
     ...(state.researchOpen ? [`${label('Research')} ${researchStatus(state)}`] : []),
@@ -1171,7 +1191,7 @@ export function furnitureEffect(k: FurnitureKind): string {
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   return [
     ...(k.drain ? [`tire ${pct(k.drain)} slower`] : []),
-    ...(k.rest ? [`recovers ${pct(k.rest)} faster`] : []),
+    ...(k.rest ? [`+${pct(k.rest * workday.refreshPerRest)} typing after breaks`] : []),
     ...(k.happiness ? [`+${pct(k.happiness)} pay`] : []),
   ].join(', ');
 }

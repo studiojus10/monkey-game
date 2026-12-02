@@ -25,7 +25,6 @@ import {
   postOf,
   readManagerBook,
   roomDesks,
-  setHour,
   tick,
   traitBonus,
   traitMood,
@@ -224,20 +223,16 @@ describe('traits', () => {
     expect(pointsMultiplier(s, s.monkeys[0])).toBeCloseTo(pointsMultiplier(s) * 1.2);
   });
 
-  it('night owls and early birds go by the clock', () => {
+  it('night owls and early birds go by the game clock', () => {
     const s = department(2);
     const owl = as(s, 0, 'nightowl');
     const bird = as(s, 1, 'earlybird');
-    try {
-      setHour(23);
-      expect(traitBonus(s, owl, 'speed')).toBeCloseTo(0.15);
-      expect(traitBonus(s, bird, 'speed')).toBeCloseTo(-0.05);
-      setHour(9);
-      expect(traitBonus(s, owl, 'speed')).toBeCloseTo(-0.05);
-      expect(traitBonus(s, bird, 'speed')).toBeCloseTo(0.1);
-    } finally {
-      setHour(12);
-    }
+    s.clock = 23 * 60;
+    expect(traitBonus(s, owl, 'speed')).toBeCloseTo(0.15);
+    expect(traitBonus(s, bird, 'speed')).toBeCloseTo(-0.05);
+    s.clock = 7 * 1440 + 9 * 60;
+    expect(traitBonus(s, owl, 'speed')).toBeCloseTo(-0.05);
+    expect(traitBonus(s, bird, 'speed')).toBeCloseTo(0.1);
   });
 
   it('social monkeys like company and loners don\'t', () => {

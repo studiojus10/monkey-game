@@ -347,7 +347,7 @@ export interface FurnitureKind {
   cost: number;
   costGrowth: number;
   drain: number; // decor: a department's monkeys tire this much slower (0.03 = 3%), with it in their room or their lounge
-  rest: number; // comfort: a department's breaks go this much faster (0.15 = 15%), with it in their room or their lounge
+  rest: number; // comfort: a department's monkeys come back from breaks refreshed, typing x (1 + rest x workday.refreshPerRest) for a while, with it in their room or their lounge
   happiness: number; // a department's points x (1 + happiness), added up, with it in their room or their lounge; its monkeys also tire slower and rest faster
   size?: [number, number]; // squares across and down (1 x 1 when missing); turning a piece swaps them
   element: Element; // its feng shui element
@@ -421,7 +421,7 @@ export const furnitureKinds: FurnitureKind[] = [
   { id: 'mirror', name: 'Mirror', glyph: 'M', color: 'gray', cost: 4_000, costGrowth: 2, drain: 0.06, rest: 0, happiness: 0.02, element: 'metal', unlock: { acts: 2 }, rooms: ['department', 'break', 'office'], description: 'A silver-framed mirror. The monkeys make faces at it. Polished Metal sends chi back into the room.' },
   { id: 'gong', name: 'Brass gong', glyph: 'O', color: 'yellow', cost: 4_000, costGrowth: 2, drain: 0.06, rest: 0, happiness: 0.02, element: 'metal', unlock: { acts: 3 }, rooms: ['department', 'office'], description: 'Strictly for emergencies. And lunch. A deep note of Metal.' },
   { id: 'fountain', name: 'Indoor fountain', glyph: 'Q', color: 'blue', cost: 4_000, costGrowth: 2, drain: 0.06, rest: 0, happiness: 0.02, element: 'water', unlock: { acts: 3 }, rooms: ['department', 'break', 'office'], description: 'Water trickles over smooth stones. Flowing Water carries good fortune in.' },
-  // Comforts: in a break room, every monkey's breaks go faster. Seats like a wall behind them.
+  // Comforts: in a break room, every monkey comes back from its breaks refreshed (see workday). Seats like a wall behind them.
   { id: 'bench', name: 'Bench', glyph: 'H', color: 'brown', cost: 2_000, costGrowth: 2, drain: 0, rest: 0.08, happiness: 0.01, size: [2, 1], element: 'earth', rooms: ['break'], seat: true, description: 'A sturdy bench, solid as the Earth. It likes a wall at its back.' },
   { id: 'armchair', name: 'Armchair', glyph: 'A', color: 'brown', cost: 2_000, costGrowth: 2, drain: 0, rest: 0.08, happiness: 0.01, element: 'wood', rooms: ['department', 'break', 'office'], seat: true, description: 'Carved wood, worn smooth by many naps. Best with a wall at its back.' },
   { id: 'beanbag', name: 'Beanbag', glyph: 'N', color: 'magenta', cost: 2_000, costGrowth: 2, drain: 0, rest: 0.08, happiness: 0.01, element: 'earth', unlock: { scenes: 1 }, rooms: ['break'], seat: true, description: 'Shapeless, squashy and close to the Earth. Best against a wall.' },
@@ -496,7 +496,7 @@ export const managerBook = {
  * but stay hidden until the manager's book is read. `speed`, `pay` (points)
  * and `rest` (break speed) are [bonus when its condition is good, change when
  * it's bad] (0.1 = +10%); when each holds is in traitMood in logic.ts. Day is
- * dayStart to nightStart, by the player's clock. Placeholders.
+ * dayStart to nightStart, by the game's clock (workday). Placeholders.
  */
 export interface Trait {
   id: string;
@@ -864,12 +864,44 @@ export const traitRules = {
  * will change these rates.
  */
 export const energy = {
-  drainSeconds: 600,
-  breakSeconds: 60,
+  drainSeconds: 240, // 4 game hours of typing empties a monkey (see workday)
+  breakSeconds: 30, // and half a game hour of rest fills it: a short break half, lunch all of it
   maxSlowdown: 0.25,
   maxDrainCut: 0.5, // furniture slows tiring by at most half
-  maxRestBoost: 3, // and speeds up breaks by at most +300%
+  maxRestBoost: 3, // comforts' rest, at most +300%: turned into the refreshed boost (workday.refreshPerRest)
   maxHappiness: 0.5, // and adds at most +50% happiness: points x (1 + happiness), and see `petting`
+};
+
+/**
+ * The workday (Justin, 2026-12-02: "a work and home cycle where they work a
+ * certain hours per day and go home during the night", night shifts for monkeys
+ * suited to them, "a longer lunch break towards the middle of the day, and two
+ * shorter breaks"). The game keeps its own clock, minutesPerSecond game
+ * minutes to a real second (1 game hour = 1 real minute, so a day is 24
+ * minutes and a week about 2.8 hours). A typist works its shift's hours,
+ * tiring as it types; it rests on each break and goes home after its shift,
+ * coming back rested. Instead of shorter breaks, the comforts in its room and
+ * lounge (restBoost) leave it refreshed after each break: typing x (1 +
+ * restBoost x refreshPerRest) for refreshMinutes. The night shift opens with
+ * the first manager. Managers and staff keep working around the clock for now.
+ * Breaks are minutes from the start of the shift. Placeholders.
+ */
+export const workday = {
+  minutesPerSecond: 1,
+  startClock: 9 * 60, // a new game starts Monday, 9:00, as the day shift starts
+  shiftMinutes: 8 * 60,
+  shifts: [
+    { id: 'day', name: 'Day shift', start: 9 * 60 }, // 9am to 5pm
+    { id: 'night', name: 'Night shift', start: 21 * 60 }, // 9pm to 5am
+  ],
+  breaks: [
+    { at: 90, minutes: 15, name: 'Break' },
+    { at: 180, minutes: 60, name: 'Lunch' },
+    { at: 360, minutes: 15, name: 'Break' },
+  ],
+  refreshPerRest: 0.1, // a lounge's full +300% rest: +30% typing after a break
+  refreshMinutes: 60,
+  days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
 };
 
 /**

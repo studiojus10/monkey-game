@@ -1,4 +1,4 @@
-import { desk, elements, fengShui, furnitureKinds, managerBook, managerDesk, marketing, codebreaking, records, library, safe, safes, monkeyIcon, office as officeRules, research, hr, traits } from '../game/config';
+import { desk, elements, fengShui, furnitureKinds, managerBook, managerDesk, marketing, codebreaking, records, library, safe, safes, monkeyIcon, office as officeRules, research, hr, traits, workday } from '../game/config';
 import { menuBox } from './hiring';
 import {
   storedFitting,
@@ -352,7 +352,7 @@ function roomTable(state: GameState, columns = 0): string[] {
         ? '-'
         : [
             ...(drainCut(state, g) > 0 ? [`tire ${pct(drainCut(state, g))} slower`] : []),
-            ...(restBoost(state, g) > 0 ? [`recovers ${pct(restBoost(state, g))} faster`] : []),
+            ...(restBoost(state, g) > 0 ? [`+${pct(restBoost(state, g) * workday.refreshPerRest)} typing after breaks`] : []),
             ...(happiness(state, g) > 0 ? [`+${pct(happiness(state, g))} happy`] : []),
           ].join(', ') || '-';
     return {
