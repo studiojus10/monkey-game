@@ -171,8 +171,8 @@ describe('terminal screen', () => {
     // A finished alphabet leaves the home screen.
     expect(plain(renderScreen({ ...s, letters: [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] }, '', null))).not.toContain(' Letters ');
     const rows = plain(text).split('\n');
-    expect(rows[2]).toBe(' MONKEY                SPEED   ENERGY  COMBO  TYPING');
-    expect(rows[3]).toBe('  @ M-1               0.50/s     100%   x1.0  I_');
+    expect(rows[3]).toBe(' MONKEY                SPEED   ENERGY  COMBO  TYPING');
+    expect(rows[4]).toBe('  @ M-1               0.50/s     100%   x1.0  I_');
     expect(plain(text)).toContain('Last word: I +1');
     expect(text).toContain(bold('hello')); // the newest message, under LATELY
     expect(plain(text)).toContain('[q] quit');
@@ -191,7 +191,7 @@ describe('terminal screen', () => {
 
   it('colours each typist energy: green when fresh, yellow when tiring, red when nearly spent, blue Resting on a break', () => {
     const s = started();
-    const energy = () => renderScreen(s).split('\n')[3];
+    const energy = () => renderScreen(s).split('\n')[4];
     for (const [e, code] of [[1, 32], [0.81, 32], [0.8, 33], [0.21, 33], [0.2, 31], [0, 31]] as const) {
       s.monkeys[0].energy = e;
       expect(energy()).toContain(`\x1b[${code}m${`${Math.round(e * 100)}%`.padStart(7)}\x1b[39m`);
@@ -207,7 +207,7 @@ describe('terminal screen', () => {
     s.monkeys[2].shift = 'night'; // home
     s.monkeys[2].skill = 200;
     s.monkeys[0].chainWords = ['ZZZZ', 'YYYY', 'XXXX', 'WWWW', 'VVVV', 'UUUU', 'TTTT', 'SSSS', 'RRRR', 'QQQQ']; // x13
-    const rows = plain(renderScreen(s)).split('\n').slice(2, 6);
+    const rows = plain(renderScreen(s)).split('\n').slice(3, 7);
     for (const heading of ['SPEED', 'ENERGY', 'COMBO']) {
       const end = rows[0].indexOf(heading) + heading.length;
       for (const r of rows.slice(1)) expect(r[end - 1], `${heading}: ${r}`).not.toBe(' '); // right-aligned under the heading
@@ -950,7 +950,12 @@ describe('energy on screen', () => {
     const s = started();
     s.monkeys[0].energy = 0.5;
     expect(plain(renderScreen(s))).toMatch(/M-1 +0\.44\/s +50% +x1/);
-    expect(plain(renderScreen(s))).toContain('Time     Week 1, Monday 9:00   day shift: at work till 10:30');
+    // Under the balances on the title bar, lined up with them, bold.
+    const screen = renderScreen(s, '', null, 100).split('\n').map(plain);
+    const top = screen.findIndex((l) => l.includes('HOME'));
+    expect(screen[top + 1].trim()).toBe('Week 1, Monday 9:00   day shift: at work till 10:30');
+    expect(screen[top + 1].indexOf('Week')).toBe(screen[top].search(/\d/));
+    expect(renderScreen(s)).toContain(bold('Week 1, Monday 9:00'));
     s.clock = 10.5 * 60;
     expect(plain(renderScreen(s))).toMatch(/M-1 +0\.00\/s +Break +x1/);
     s.clock = 20 * 60;

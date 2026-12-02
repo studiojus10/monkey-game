@@ -415,7 +415,14 @@ export function clockLine(state: GameState): string {
     const what = p.kind === 'work' ? `at work till ${at}` : p.kind === 'home' ? `home till ${at}` : `${p.name.toLowerCase()} till ${at}`;
     return `${sh.name.toLowerCase()}: ${what}`;
   });
-  return `Week ${week}, ${day} ${time}${dim(`   ${status.join(', ')}`)}`;
+  return `${bold(`Week ${week}, ${day} ${time}`)}${dim(`   ${status.join(', ')}`)}`;
+}
+
+/** The clock under the title bar's balances, lined up with them (Justin, 2026-12-02); flush left when it wouldn't fit. */
+function clockUnderTotals(state: GameState, title: string, columns: number): string {
+  const clock = clockLine(state);
+  const indent = plainText(title).match(/^ \S.*?\S {2,}/)?.[0].length ?? 1;
+  return columns > 0 && indent + plainText(clock).length > columns ? ` ${clock}` : `${' '.repeat(indent)}${clock}`;
 }
 
 /** The departments < and > go through on the home screen: only the typing departments. */
@@ -796,8 +803,11 @@ function homeLines(state: GameState, message: string, columns: number, chosen = 
   const views = homeViews(state);
   const shown = homeMonkeys(state);
   const view = homeView(state);
+  const title = titleBar(state, 'Home', columns);
   const lines = [
-    titleBar(state, 'Home', columns),
+    title,
+    // The clock right under the balances, bold (Justin, 2026-12-02); it left the rows under the letters, so the height holds.
+    ...(state.monkeys.length > 0 ? [clockUnderTotals(state, title, columns)] : []),
     '',
     // With several departments, one at a time, picked on a row of tabs (Justin, 2026-10-18): < > (no numbers since 2026-11-27).
     ...(views.length > 1 && view ? [...departmentTabs(state, views, view, columns), ''] : []),
@@ -809,7 +819,6 @@ function homeLines(state: GameState, message: string, columns: number, chosen = 
     '',
     // Only an alphabet still to finish (Justin, 2026-10-17): Greek and Latin monkeys have all their letters from the start.
     ...(state.letters.length < Object.keys(letterValues).length ? [`${label('Letters')} ${letterRow(state)}`] : []),
-    ...(state.monkeys.length > 0 ? [`${label('Time')} ${clockLine(state)}`] : []),
     ...(state.owned.length === 0 ? [] : [`${label('Script')} ${count(written)} / ${count(ownedLines)} lines written${dim(`   ${count(ownedScenes)} scene${ownedScenes === 1 ? '' : 's'} owned`)}`]),
     // Research under the script line, not in LATELY (Justin, 2026-11-27).
     ...(state.researchOpen ? [`${label('Research')} ${researchStatus(state)}`] : []),
