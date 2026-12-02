@@ -97,6 +97,9 @@ import {
   monkeyName,
   renameMonkey,
   buySlot,
+  swapManager,
+  demoteManager,
+  demotePosts,
   keyCost,
   wordKeySpellsNeeded,
   keyboard,
@@ -823,10 +826,11 @@ describe('word slots', () => {
     setWordList(['AY', 'MY', 'LORD', 'NO', 'IS', 'THE']);
     const s = startedGame(0);
     s.letters = [...letters];
+    s.monkeys.push({ ...createMonkey(), manager: true }); // slots are a manager's
     return s;
   };
 
-  it('cost Lines, unlock with enough letters, and start at the first free position', () => {
+  it("cost Lines, are a manager's, and start at the first free position", () => {
     const s = setup();
     try {
       expect(buySlot(s)).toBe(false); // no Lines
@@ -835,10 +839,38 @@ describe('word slots', () => {
       expect(buySlot(s)).toBe(true);
       expect(s.slots.map((x) => x.position)).toEqual([1, 2]);
       expect(s.lines).toBe(0);
-      const few = startedGame(0);
-      few.letters = ['A'];
-      few.lines = 100;
-      expect(buySlot(few)).toBe(false);
+      const none = startedGame(0);
+      none.letters = [...letters];
+      none.lines = 100;
+      expect(buySlot(none)).toBe(false); // no manager, no slots
+    } finally {
+      setWordList([]);
+    }
+  });
+
+  it("go with a manager who is demoted, swapped or let go; a new manager starts with no upgrades", () => {
+    const s = setup();
+    try {
+      for (let k = 0; k < 2; k++) s.monkeys.push({ ...createMonkey() });
+      const boss = s.monkeys[1];
+      boss.managerLevel = 3;
+      s.lines = 100;
+      expect(buySlot(s) && buySlot(s)).toBe(true);
+      // Promoting another typist swaps them: the old manager types again, without upgrades or slots.
+      expect(swapManager(s, 2)).toBe(true);
+      expect(s.monkeys[2].manager).toBe(true);
+      expect(s.monkeys[2].managerLevel).toBe(0);
+      expect(boss.manager).toBe(false);
+      expect(boss.managerLevel).toBe(0);
+      expect(s.slots).toEqual([]);
+      expect(swapManager(s, 1)).toBe(true); // and back again, from scratch
+      expect(boss.manager && boss.managerLevel === 0).toBe(true);
+      expect(buySlot(s)).toBe(true);
+      const post = demotePosts(s, 1)[0];
+      if (post) {
+        expect(demoteManager(s, 1, post.id)).toBe(true);
+        expect(s.slots).toEqual([]);
+      }
     } finally {
       setWordList([]);
     }
@@ -1366,6 +1398,7 @@ describe('department limits and slots', () => {
       s.owned = ['c', 't'];
       s.letters = 'AYMLORDNXEISTH'.split('');
       s.lines = 100;
+      s.monkeys.push({ ...createMonkey(), manager: true }, { ...createMonkey(), manager: true, department: 'tragedy' });
       expect(buySlot(s, 'comedy')).toBe(true);
       expect(buySlot(s, 'tragedy')).toBe(true);
       expect(s.slots.map((x) => x.position)).toEqual([1, 1]); // each starts at its own 1st position
@@ -1375,9 +1408,9 @@ describe('department limits and slots', () => {
       expect(setSlotWord(s, 1, 'NO')).toBe(true);
       s.monkeys.push({ ...createMonkey(), department: 'tragedy' });
       typeLetter(s, 0, () => 0);
-      typeLetter(s, 1, () => 0);
+      typeLetter(s, 3, () => 0);
       expect(s.monkeys[0].line[0].text).toBe('AY');
-      expect(s.monkeys[1].line[0].text).toBe('NO');
+      expect(s.monkeys[3].line[0].text).toBe('NO');
     } finally {
       setPlays([]);
     }
@@ -1538,15 +1571,17 @@ describe('manager line choice', () => {
       s.monkeys[0].name = 'Bing Bong';
       expect(slotsWanted(s, 'comedy')).toBe(0); // no line yet
       manage(s, 0, () => 0);
-      expect(slotsWanted(s, 'comedy')).toBe(3);
-      expect(s.lately.news.map((n) => n.text)).toEqual(['Bing Bong, the manager, asks for 3 more word slots to steer a longer line (Word slots, in the shop).']);
+      expect(slotsWanted(s, 'comedy')).toBe(0); // a manager without slots doesn't ask
+      s.lines = 100;
+      expect(buySlot(s, 'comedy')).toBe(true);
+      s.monkeys[0].target = null;
+      manage(s, 0, () => 0);
+      expect(slotsWanted(s, 'comedy')).toBe(2);
+      expect(s.lately.news.map((n) => n.text)).toEqual(['Bing Bong, the manager, asks for 2 more word slots to steer a longer line (Upgrade a manager, in the shop).']);
       s.completed.p = [0];
       manage(s, 0, () => 0); // the next line is too long as well: no second request
       expect(s.monkeys[0].target).toEqual({ play: 'p', index: 1 });
       expect(s.lately.news).toHaveLength(1);
-      s.lines = 100;
-      expect(buySlot(s, 'comedy')).toBe(true);
-      expect(slotsWanted(s, 'comedy')).toBe(2);
       expect(storeItems(s, 'typewriters').find((i) => i.id === 'slots')?.effect).toBe('managers ask for 2 more');
       expect(plainText(renderSlotsMenu(s, 'comedy', -1, null))).toContain('The manager asks for 2 more slots');
       expect(buySlot(s, 'comedy') && buySlot(s, 'comedy')).toBe(true);

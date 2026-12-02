@@ -111,6 +111,7 @@ import {
   shopRevealed,
   shopRevealsNow,
   researchList,
+  canSwapManager,
 } from '../game/logic';
 import { departmentOf, isForeign, lineLocation, sceneName, textToWords, type Genre, type Play } from '../game/plays';
 import { devTools } from '../game/dev';
@@ -904,25 +905,41 @@ export function upgradeColumns(state: GameState, kind: UpgradeKind): { cols: { h
       kind === 'manager'
         ? state.monkeys.flatMap((m, i) => (m.manager && !isTemp(m) && monkeyGenre(state, m) === g ? [i] : []))
         : kind === 'promote'
-          ? managerOf(state, g) ? [] : state.monkeys.flatMap((m, i) => (isTypist(m) && !isTemp(m) && monkeyGenre(state, m) === g ? [i] : []))
+          ? state.monkeys.flatMap((m, i) => (isTypist(m) && !isTemp(m) && monkeyGenre(state, m) === g ? [i] : []))
           : trainees(state).filter((i) => monkeyGenre(state, state.monkeys[i]) === g);
     if (team.length === 0) continue;
+    if (kind === 'manager') {
+      const cells: string[][] = [];
+      const who: number[] = [];
+      for (const i of team) {
+        const m = state.monkeys[i];
+        const now = 1 + managers.bonusPerLevel * m.managerLevel;
+        const next = managers.secondsPerSlot / (managerSpeed(state, m) + managers.speedPerLevel);
+        const cost = managerUpgradeCost(state, m);
+        const bonus = [`${monkeyName(state, i)}: bonus`, `bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}`, `sentences x${sentenceMultiplier(m).toFixed(1)}`, `a slot ${slotDelay(state, m).toFixed(1)}s -> ${next.toFixed(1)}s`, `${formatPrice(cost)} Sentences`];
+        const owned = departmentSlots(state, g).length;
+        const full = owned >= wordSlots.maxSlots;
+        const slotCostNow = slotCost(owned);
+        const slot = [`${monkeyName(state, i)}: word slot`, `word slots ${owned} -> ${full ? owned : owned + 1}`, owned === 0 ? 'it fills them with its line' : `${slotRequestText(state, g)}`, full ? 'all slots' : `${formatPrice(slotCostNow)} Lines`];
+        cells.push(state.sentences >= cost ? bonus.map(affordable) : bonus, !full && state.lines >= slotCostNow ? slot.map(affordable) : full ? slot.map(dim) : slot);
+        who.push(i, i);
+      }
+      cols.push({ heading: departmentName(state, g), cells });
+      monkeys.push(who);
+      continue;
+    }
     cols.push({
       heading: departmentName(state, g),
       cells: team.map((i) => {
         const m = state.monkeys[i];
         if (kind === 'promote') {
+          const boss = managerOf(state, g);
+          if (boss && canSwapManager(state, i)) return [affordable(`${monkeyName(state, i)}  swap with ${monkeyName(state, state.monkeys.indexOf(boss))}`)];
           const why = promoteBlocker(state, i);
           const cell = `${monkeyName(state, i)}  ${why || 'free'}`;
           return [why ? dim(cell) : affordable(cell)];
         }
-        if (kind === 'manager') {
-          const now = 1 + managers.bonusPerLevel * m.managerLevel;
-          const next = managers.secondsPerSlot / (managerSpeed(state, m) + managers.speedPerLevel);
-          const cost = managerUpgradeCost(state, m);
-          const cell = [monkeyName(state, i), `bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}`, `sentences x${sentenceMultiplier(m).toFixed(1)}`, `a slot ${slotDelay(state, m).toFixed(1)}s -> ${next.toFixed(1)}s`, `${formatPrice(cost)} Sentences`];
-          return state.sentences >= cost ? cell.map(affordable) : cell;
-        }
+
         const capped = kind === 'skill' && m.skill >= skillCap(m);
         const cost = kind === 'skill' ? typingUpgradeCost(m.skill) : typewriterCost(m);
         const what = kind === 'skill' ? `skill ${m.skill}/${skillCap(m)}` : `cap ${skillCap(m)} -> ${skillCap(m) + typing.levelsPerTypewriter}, pay ${raiseText(m)}`;
@@ -1012,7 +1029,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
       const free = typingPosts.filter((p) => !p.blocked);
       const chairs = posts(state).filter((p) => p.job === 'managing' && p.have === 0);
       const freeChairs = chairs.filter((p) => !p.blocked);
-      const promotable = state.monkeys.some((_, i) => !promoteBlocker(state, i));
+      const promotable = state.monkeys.some((_, i) => !promoteBlocker(state, i) || canSwapManager(state, i));
       const chairPrice = Math.min(...freeChairs.map((p) => postCost(state, p)));
       const cheapest = Math.min(...free.map((p) => postCost(state, p)));
       const hireItem: ShopItem = {
@@ -1035,7 +1052,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
               } as ShopItem,
             ]
           : []),
-        ...(chairs.length > 0
+        ...(chairs.length > 0 || promotable
           ? [
               {
                 id: 'boss',
@@ -1052,10 +1069,10 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
               {
                 id: 'manager',
                 text: 'Upgrade a manager',
-                effect: `+${managers.bonusPerLevel}x bananas and base sentences for its department, changes slots +${pct(managers.speedPerLevel)} faster`,
+                effect: `a bonus (+${managers.bonusPerLevel}x bananas and sentences, quicker slots) or a word slot`,
                 cost: [[Math.min(...managerChoices(state).map((i) => managerUpgradeCost(state, state.monkeys[i]))), 'sentences']] as [number, Currency][],
-                costFrom: managerChoices(state).length > 1,
-                star: managerChoices(state).some((i) => state.sentences >= managerUpgradeCost(state, state.monkeys[i])),
+                costFrom: true,
+                star: managerChoices(state).some((i) => state.sentences >= managerUpgradeCost(state, state.monkeys[i]) || (departmentSlots(state, monkeyGenre(state, state.monkeys[i])).length < wordSlots.maxSlots && state.lines >= slotCost(departmentSlots(state, monkeyGenre(state, state.monkeys[i])).length))),
               },
             ]
           : []),
@@ -1131,9 +1148,8 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
         ...(shopRevealed(state, 'shop:keys')
           ? [keysUnlocked(state) ? { id: 'keys', text: 'Typewriter keys...', effect: 'letter combos and whole words' } : { text: `Typewriter keys unlock when you own ${typewriterKeys.unlockLetters} letters.` }]
           : []),
-        ...(shopRevealed(state, 'shop:slots')
-          ? [slotsUnlocked(state) ? { id: 'slots', text: 'Word slots...', effect: slotRequests(state) || `${state.slots.filter((x) => x.on && x.word).length} active` } : { text: `Word slots unlock when you own ${wordSlots.unlockLetters} letters.` }]
-          : []),
+        // Word slots come from managers (Justin, 2026-12-02); this shows them once one has any.
+        ...(slotsUnlocked(state) ? [{ id: 'slots', text: 'Word slots...', effect: slotRequests(state) || `${state.slots.filter((x) => x.on && x.word).length} active` }] : []),
       ];
     }
     case 'furniture': {
@@ -1514,8 +1530,6 @@ export function renderSlotsMenu(
   columns = 0,
 ): string {
   const mine = departmentSlots(state, genre);
-  const next = slotCost(mine.length);
-  const canBuy = mine.length < wordSlots.maxSlots;
   const rows = mine.map((i, k) => {
     const x = state.slots[i];
     const word = i === selected && typing !== null ? `${typing}_` : x.word || dim('(no word)');
@@ -1529,15 +1543,13 @@ export function renderSlotsMenu(
     titleBar(state, 'Word slots', columns),
     '',
     ...(genre ? [` ${bold(`${departmentName(state, genre)} department`)}`, ''] : []),
-    dim(' Each slot makes the word at its position in a chain always the word you'),
-    dim(' choose, e.g. 3rd word: FRIEND. Switch slots off for fully random typing.'),
+    dim(' Each slot makes the word at its position in a chain always the same word,'),
+    dim(" e.g. 3rd word: FRIEND. A department's manager sets them to the words of its"),
+    dim(' line. Give a manager slots with Upgrade a manager (Staff store).'),
     '',
-    ...(managed ? [" This department's manager sets these slots for you.", ''] : []),
+    ...(managed ? [] : [' This department has no manager, so no slots.', '']),
     ...(wanted > 0 ? [` ${yellow(`The manager asks for ${wanted} more slot${wanted === 1 ? '' : 's'}: its line is longer than the slots.`)}`, ''] : []),
     ...(rows.length > 0 ? rows : [dim('   No slots yet.')]),
-    ...(canBuy
-      ? ['', state.lines >= next ? ` ${affordable(`${bold('[b]')} buy a slot   * ${bold(formatPrice(next))} Lines`)}` : ` ${bold('[b]')} buy a slot   ${formatPrice(next)} Lines`]
-      : []),
     ...(message ? ['', ` ${bold(message)}`] : []),
     '',
     rule(columns),
@@ -1546,9 +1558,6 @@ export function renderSlotsMenu(
       : keyRow(
           [
             ['up/down', 'select'],
-            ['w', 'set word'],
-            ['enter', 'on/off'],
-            ['left/right', 'move position'],
             ...(many ? [['<>', 'department'] as [string, string]] : []),
             ['esc', 'back'],
           ],
@@ -2017,6 +2026,11 @@ export function slotHighlight(state: GameState, text: string, genre: Genre | und
 }
 
 /** The shop's note on the Word slots item when managers ask for more slots, e.g. "managers ask for 3 more"; '' when none do. */
+function slotRequestText(state: GameState, g: Genre | undefined): string {
+  const n = slotsWanted(state, g);
+  return n > 0 ? `its line wants ${n} more` : 'steers one more word';
+}
+
 function slotRequests(state: GameState): string {
   const wanted = departmentGenres(state).reduce((n, g) => n + slotsWanted(state, g), 0);
   return wanted > 0 ? `managers ask for ${wanted} more` : '';

@@ -1217,9 +1217,12 @@ export const managers = {
 export const lineWidth = 60;
 
 /**
- * Word slots, a late upgrade bought with Lines once you own unlockLetters
- * letters. Each slot locks one position in a chain (1st word, 2nd word, ...)
- * to a word you choose; it can be switched off to type fully at random.
+ * Word slots, a manager upgrade bought with Lines (Justin, 2026-12-02: slots
+ * unlock with a department's manager, as one of its upgrade options; before,
+ * the player bought and set them once they owned 13 letters). Each slot
+ * locks one position in a chain (1st word, 2nd word, ...) to a word, which
+ * the department's manager sets to its line's words. A demoted manager's
+ * slots go with its upgrades.
  * Each department has its own slots, up to maxSlots (the longest play line
  * has 14 words, so every line can be slotted); a department's n-th slot
  * costs baseCost x costGrowth^(n-1) Lines, rounded up. Prices stay below the
@@ -1227,7 +1230,6 @@ export const lineWidth = 60;
  * doubling prices left the slot ladder waiting on lines too long to write.
  */
 export const wordSlots = {
-  unlockLetters: 13,
   baseCost: 1,
   costGrowth: 1.5, // 1, 2, 3, 4, 6, 8, 12, 18, 26, 39, 58, 87, 130, 195
   maxSlots: 14,

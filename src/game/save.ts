@@ -1,5 +1,5 @@
 import { desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
-import { earlyShopKeys, furnishOffice } from './logic';
+import { earlyShopKeys, furnishOffice, slotCost } from './logic';
 import { addWindow, layOutOffice, tidyDoors } from './layout';
 import { monkeyNameFor, createInitialState, createMonkey, type Door, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats, type WeekStats } from './state';
 
@@ -14,7 +14,7 @@ import { replacedTexts, textMap } from './replacedTexts';
  * Version 2 had one chosen play (`play`) and pins as line numbers in it; it
  * loads as owning that whole play.
  */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 interface SaveFile {
   version: number; // the save format (SAVE_VERSION)
@@ -130,6 +130,29 @@ export const migrations: Record<number, (s: RawState) => void> = {
     // the ones built already, even if they are sold and built again.
     const staff: Record<string, string> = { lab: research.id, hr: hr.id, marketing: 'marketing', codebreaking: 'codebreaking', records: 'records' };
     s.freeHires = rooms.flatMap((r) => (r?.kind === 'department' && typeof (r as { department?: unknown }).department === 'string' ? [(r as { department: string }).department] : staff[r?.kind as string] ? [staff[r!.kind as string]] : []));
+  },
+  // Format 9 (v0.30.0): word slots belong to managers (Justin, 2026-12-02). A
+  // department with a manager keeps its slots as that manager's; the others'
+  // slots go, and the Lines they cost come back.
+  8: (s) => {
+    const open = (Array.isArray(s.departments) ? s.departments : []).filter((d): d is string => typeof d === 'string');
+    const deptOf = (d: unknown) => (typeof d === 'string' && open.includes(d) ? d : (open[0] ?? ''));
+    const managed = new Set(
+      (Array.isArray(s.monkeys) ? s.monkeys : []).flatMap((m: { manager?: unknown; department?: unknown; tempLeft?: unknown } | null) =>
+        m?.manager === true && !(typeof m.tempLeft === 'number' && m.tempLeft > 0) ? [deptOf(m.department)] : [],
+      ),
+    );
+    const slots = (Array.isArray(s.slots) ? s.slots : []) as { department?: unknown }[];
+    const dropped: Record<string, number> = {};
+    s.slots = slots.filter((x) => {
+      const d = deptOf(x?.department);
+      if (managed.has(d)) return true;
+      dropped[d] = (dropped[d] ?? 0) + 1;
+      return false;
+    });
+    let refund = 0;
+    for (const n of Object.values(dropped)) for (let k = 0; k < n; k++) refund += slotCost(k);
+    s.lines = (typeof s.lines === 'number' ? s.lines : 0) + refund;
   },
 };
 

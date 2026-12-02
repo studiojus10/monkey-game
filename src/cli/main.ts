@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { rent as rentRules, achievements, safe, research, hr, marketing, codebreaking, records, library, departmentRules, desk, furnitureKinds, type RoomKind, hatColors, hats, maxMonkeyNameLength, maxPinnedLines, opening as openingRules, startingLetters, theme } from '../game/config';
+import { wordSlots, rent as rentRules, achievements, safe, research, hr, marketing, codebreaking, records, library, departmentRules, desk, furnitureKinds, type RoomKind, hatColors, hats, maxMonkeyNameLength, maxPinnedLines, opening as openingRules, startingLetters, theme } from '../game/config';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isForeign, textToWords, type Genre, type PlayData } from '../game/plays';
@@ -85,7 +85,6 @@ import {
   departmentTypists,
   departmentGenres,
   departmentSlots,
-  slotGenre,
   upgradeManager,
   openDepartment,
   buyComboStart,
@@ -98,7 +97,6 @@ import {
   slotsWanted,
   chooseStarterPlay,
   chooseFirstLetter,
-  moveSlot,
   letterCost,
   lettersHeld,
   bankLetter,
@@ -118,12 +116,14 @@ import {
   switchShift,
   signAll,
   lightsOff,
+  managerOf,
+  canSwapManager,
+  swapManager,
   payRent,
   signCheck,
   unpaid,
   tick,
   togglePin,
-  toggleSlot,
   moveRoomBy,
   newRoomCells,
   roomFitsAt,
@@ -1554,10 +1554,18 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       if (i !== undefined) {
         if (u.kind === 'promote') {
           const why = promoteBlocker(state, i);
-          if (promoteMonkey(state, i)) {
+          const boss = managerOf(state, monkeyGenre(state, state.monkeys[i]));
+          const bossName = boss ? monkeyName(state, state.monkeys.indexOf(boss)) : '';
+          if (canSwapManager(state, i) && swapManager(state, i)) {
+            message = `${monkeyName(state, i)} is the ${departmentName(state, monkeyGenre(state, state.monkeys[i]))} manager now; ${bossName} is back at a typewriter, without its upgrades.`;
+            upgrading = null;
+          } else if (promoteMonkey(state, i)) {
             message = `${monkeyName(state, i)} is the ${departmentName(state, monkeyGenre(state, state.monkeys[i]))} manager now.`;
             upgrading = null;
           } else message = `${monkeyName(state, i)} can't be promoted: ${why}.${/office|door|desk/.test(why) ? ' See the office map ([o]).' : ''}`;
+        } else if (u.kind === 'manager' && u.row % 2 === 1) {
+          const g = monkeyGenre(state, state.monkeys[i]);
+          message = buySlot(state, g) ? `${monkeyName(state, i)} has ${departmentSlots(state, g).length} word slot${departmentSlots(state, g).length === 1 ? '' : 's'} now.` : departmentSlots(state, g).length >= wordSlots.maxSlots ? 'It has every slot.' : 'Not enough Lines. Lines come from writing lines of the texts.';
         } else if (u.kind === 'manager') message = upgradeManager(state, i) ? `${monkeyName(state, i)}'s department works harder.` : 'Not enough Sentences.';
         else message = buyTyping(i, u.kind) || (u.kind === 'skill' ? `${monkeyName(state, i)} types faster.` : '');
       }
@@ -1983,9 +1991,6 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       const n = Math.max(1, departmentGenres(state).length);
       slotDept = (slotDept + ('<,'.includes(str) ? n - 1 : 1)) % n;
       selectedSlot = departmentSlots(state, departmentGenres(state)[slotDept])[0] ?? -1;
-    } else if (str === 'b') {
-      if (buySlot(state, departmentGenres(state)[slotDept])) selectedSlot = state.slots.length - 1;
-      else message = 'Not enough Lines (or this department has every slot). Lines come from writing lines of the play.';
     } else if (str && /^[1-9]$/.test(str)) {
       const i = departmentSlots(state, departmentGenres(state)[slotDept])[Number(str) - 1];
       if (i !== undefined) selectedSlot = i;
@@ -1993,15 +1998,8 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       const mine = departmentSlots(state, departmentGenres(state)[slotDept]);
       const at = mine.indexOf(selectedSlot) + (key.name === 'up' ? -1 : 1);
       if (mine.length > 0) selectedSlot = mine[Math.max(0, Math.min(mine.length - 1, at))];
-    } else if (
-      state.slots[selectedSlot] &&
-      slotGenre(state, state.slots[selectedSlot]) === departmentGenres(state)[slotDept]
-    ) {
-      if (str === 'w') slotWordDraft = '';
-      else if (key.name === 'space' || key.name === 'return' || key.name === 'enter') toggleSlot(state, selectedSlot);
-      else if (key.name === 'left') moveSlot(state, selectedSlot, -1);
-      else if (key.name === 'right') moveSlot(state, selectedSlot, 1);
     }
+    // Managers set their slots (Justin, 2026-12-02): this page only shows them.
     return draw();
   }
 

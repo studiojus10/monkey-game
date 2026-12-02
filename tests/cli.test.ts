@@ -54,7 +54,7 @@ import { inventoryRows, renderInventory, renderMonkeyPicker } from '../src/cli/i
 import { achievementPageRows, dictionaryRowFor, renderAchievements, renderDictionary, renderStats } from '../src/cli/stats';
 import { achievements, lately, monkeyNames } from '../src/game/config';
 import { greekLetters, type PlayData } from '../src/game/plays';
-import { endWeek, drainCut, fitsAt, restBoost, posts, postCost, poke, typeLetter, buyRoom, hireManager, promoteMonkey, chooseFirstLetter, chooseStarterPlay, renameMonkey, setPlays, togglePin, openDepartment, noteLately, announce } from '../src/game/logic';
+import { endWeek, drainCut, fitsAt, restBoost, posts, postCost, poke, typeLetter, buyRoom, hireManager, promoteMonkey, chooseFirstLetter, chooseStarterPlay, renameMonkey, setPlays, togglePin, openDepartment, noteLately, announce, monkeyName } from '../src/game/logic';
 import { deserialize, load, save, serialize } from '../src/game/save';
 import { createMonkey } from '../src/game/state';
 import { startedGame } from './start';
@@ -607,8 +607,8 @@ describe('word slots on screen', () => {
     const text = plain(renderSlotsMenu(s, 'comedy', 0, null));
     expect(text).toContain('> [1] 3rd  word  FRIEND           ON');
     expect(shaded(renderSlotsMenu(s, 'comedy', 0, null))).toContain('> [1] 3rd'); // the selected slot is shaded
-    expect(text).toContain(' [b] buy a slot   * 2 Lines');
-    expect(renderSlotsMenu(s, 'comedy', 0, 'FRI')).toContain('word  FRI_');
+    expect(text).not.toContain('[b]'); // managers set and buy them now
+    expect(text).toContain('no manager, so no slots');
     expect(ordinal(1) + ordinal(2) + ordinal(11) + ordinal(22)).toBe('1st2nd11th22nd');
   });
 });
@@ -1072,8 +1072,10 @@ describe('managers and traits on screen', () => {
     expect(promote.monkeys[0]).toHaveLength(5);
     expect(plain(promote.cols[0].cells[0][0])).toContain('free');
     expect(promoteMonkey(s, 0)).toBe(true);
-    expect(upgradeColumns(s, 'promote').cols).toEqual([]); // the department has its manager
-    expect(staff()).not.toContain('Promote or hire a manager');
+    // With a manager, promoting another typist swaps them.
+    const swap = upgradeColumns(s, 'promote');
+    expect(plain(swap.cols[0].cells[0][0])).toContain(`swap with ${monkeyName(s, 0)}`);
+    expect(staff()).toContain('Promote or hire a manager');
   });
 
   it("hides the manager's book in the manager's desk; once read, traits show on the home screen, on desks and in the book", () => {
@@ -1683,7 +1685,9 @@ describe('upgrade popups', () => {
     expect(columnBox('x', typists.cols, { col: 1, row: 0 }, '', 100).join('\n')).toContain(`\x1b[48;5;236m${typists.cols[1].cells[0][0]}`); // the chosen monkey
     const managers = upgradeColumns(s, 'manager');
     expect(managers.cols.map((c) => c.heading)).toEqual(['Tragedies']);
-    expect(plain(managers.cols[0].cells[0].join('\n'))).toMatch(/Boss\nbananas x1.0 -> x1.3/);
+    expect(plain(managers.cols[0].cells[0].join('\n'))).toMatch(/Boss: bonus\nbananas x1.0 -> x1.3/);
+    expect(plain(managers.cols[0].cells[1].join('\n'))).toMatch(/Boss: word slot\nword slots 0 -> 1/);
+    expect(managers.monkeys[0]).toHaveLength(2); // the same manager, two choices
   });
 });
 

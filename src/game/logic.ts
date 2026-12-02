@@ -2038,8 +2038,15 @@ function pressKey(state: GameState, rng: Rng, genre?: Genre): string {
   return keys[keys.length - 1].text;
 }
 
+/**
+ * Word slots belong to managers (Justin, 2026-12-02: "unlock this feature when
+ * a manager is assigned to a typing department. upgrading the manager will
+ * have different options, including unlocking word slots for that manager"):
+ * a department has slots only once its manager is given one, and its manager
+ * fills them. Whether any department has a slot.
+ */
 export function slotsUnlocked(state: GameState): boolean {
-  return state.letters.length >= wordSlots.unlockLetters;
+  return state.slots.length > 0;
 }
 
 /** Cost in Lines of a department's next word slot, given how many it has. */
@@ -2062,11 +2069,12 @@ export function departmentSlots(state: GameState, genre: Genre | undefined): num
     .map(({ i }) => i);
 }
 
-/** Buys a slot for a department at its first free position. It starts on, with no word set. */
+/** Buys a word slot for a department's manager (Lines), at the first free position. It starts on, with no word set. */
 export function buySlot(state: GameState, genre = departmentGenres(state)[0]): boolean {
   const mine = departmentSlots(state, genre).map((i) => state.slots[i]);
   const cost = slotCost(mine.length);
-  if (!slotsUnlocked(state) || mine.length >= wordSlots.maxSlots || state.lines < cost) return false;
+  const boss = managerOf(state, genre);
+  if (!boss || isTemp(boss) || mine.length >= wordSlots.maxSlots || state.lines < cost) return false;
   let position = 1;
   while (mine.some((x) => x.position === position)) position++;
   state.lines -= cost;
@@ -2531,6 +2539,8 @@ export function promoteMonkey(state: GameState, index: number): boolean {
   const m = state.monkeys[index];
   removeDesk(state, index);
   m.manager = true;
+  m.managerLevel = 0;
+  m.sentenceStreak = 0;
   m.pending = '';
   m.progress = 0;
   manage(state);
@@ -2632,8 +2642,9 @@ export function fitsSlots(state: GameState, department: Genre | undefined, t: Pi
 export function slotsWanted(state: GameState, department: Genre | undefined): number {
   const t = managerOf(state, department)?.target;
   const line = t && plays.get(t.play)?.lines[t.index];
-  if (!line || !slotsUnlocked(state)) return 0;
-  return Math.max(0, Math.min(line.words.length, wordSlots.maxSlots) - departmentSlots(state, department).length);
+  const have = departmentSlots(state, department).length;
+  if (!line || have === 0) return 0; // only a manager with slots asks for more
+  return Math.max(0, Math.min(line.words.length, wordSlots.maxSlots) - have);
 }
 
 /** Whether a manager's line still stands: owned, unwritten and within reach. */
@@ -2687,7 +2698,7 @@ export function manage(state: GameState, seconds = 0, rng: Rng = Math.random): v
       const asked = slotsWanted(state, genre) > 0;
       boss.target = managerLine(state, genre, rng);
       const wanted = slotsWanted(state, genre);
-      if (wanted > 0 && !asked) announce(state, `${boss.name ? `${boss.name}, the manager,` : 'A manager'} asks for ${wanted} more word slot${wanted === 1 ? '' : 's'} to steer a longer line (Word slots, in the shop).`);
+      if (wanted > 0 && !asked) announce(state, `${boss.name ? `${boss.name}, the manager,` : 'A manager'} asks for ${wanted} more word slot${wanted === 1 ? '' : 's'} to steer a longer line (Upgrade a manager, in the shop).`);
       if (boss.target && state.pinned.length < maxPinnedLines && !state.pinned.some((p) => samePin(p, boss.target!))) {
         state.pinned.push(boss.target);
       }
@@ -3783,14 +3794,7 @@ export function moveMonkeyTo(state: GameState, index: number, postId: string): b
   noteManagerChairs(state); // the chair stays open after the department shrinks
   // Its desk moves with it (a manager's desk stays in its office).
   removeDesk(state, index);
-  if (m.manager) {
-    m.manager = false;
-    if (m.target) unpin(state, m.target);
-    m.target = null;
-    m.managerLevel = 0;
-    m.sentenceStreak = 0;
-    m.slotWait = 0;
-  }
+  if (m.manager) stepDown(state, m);
   m.department = post.id;
   seatAtNewDesk(state, index, post.job === 'typing' ? departmentRoom(state, post.genre) : staffRoom(state, post.id));
   return true;
@@ -3815,6 +3819,55 @@ export function demotePosts(state: GameState, index: number): Post[] {
 export function demoteManager(state: GameState, index: number, postId: string): boolean {
   if (!state.monkeys[index]?.manager) return false;
   return moveMonkeyTo(state, index, postId);
+}
+
+/**
+ * A manager stops managing (demoted, swapped or let go): it loses every
+ * manager upgrade (Justin, 2026-12-02: "monkeys should lose all manager
+ * upgrade progress upon being demoted"), and its department's word slots go
+ * with it.
+ */
+function stepDown(state: GameState, m: MonkeyState): void {
+  const genre = monkeyGenre(state, m);
+  m.manager = false;
+  if (m.target) unpin(state, m.target);
+  m.target = null;
+  m.managerLevel = 0;
+  m.sentenceStreak = 0;
+  m.slotWait = 0;
+  state.slots = state.slots.filter((x) => slotGenre(state, x) !== genre);
+}
+
+/**
+ * Promotes a typist in a department that already has a manager (Justin,
+ * 2026-12-02: "demote a monkey from manager, and promote a different monkey
+ * instead"): they trade places. The old manager takes a typing desk and loses
+ * its upgrades and slots; the new one starts with none.
+ */
+export function canSwapManager(state: GameState, index: number): boolean {
+  const m = state.monkeys[index];
+  if (!m || !isTypist(m) || isTemp(m)) return false;
+  const old = managerOf(state, monkeyGenre(state, m));
+  return !!old && !isTemp(old);
+}
+
+export function swapManager(state: GameState, index: number): boolean {
+  if (!canSwapManager(state, index)) return false;
+  const m = state.monkeys[index];
+  const genre = monkeyGenre(state, m);
+  const old = managerOf(state, genre)!;
+  const oldIndex = state.monkeys.indexOf(old);
+  removeDesk(state, index);
+  stepDown(state, old);
+  m.manager = true;
+  m.managerLevel = 0;
+  m.sentenceStreak = 0;
+  m.slotWait = 0;
+  m.pending = '';
+  m.progress = 0;
+  seatAtNewDesk(state, oldIndex, departmentRoom(state, genre));
+  manage(state);
+  return true;
 }
 
 /** Takes away the desk a monkey sits at (not a manager's desk), so the others keep theirs. */
@@ -3947,9 +4000,12 @@ export function fireMonkey(state: GameState, index: number): boolean {
 
 /** A monkey leaves: its desk stays, free, and its hat goes into the inventory. */
 function letGo(state: GameState, index: number): void {
-  const [m] = state.monkeys.splice(index, 1);
+  const m = state.monkeys[index];
+  const boss = m.manager;
+  if (boss) stepDown(state, m); // its slots go with it
+  state.monkeys.splice(index, 1);
   takeOffHat(state, m);
-  if (m.manager) manage(state);
+  if (boss) manage(state);
 }
 
 /** Whether a monkey is a temp (hired from HR's list; it leaves when its time is up). */
