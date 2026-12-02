@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, letterShop, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll } from '../src/game/config';
+import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, letterShop, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll, rent } from '../src/game/config';
 import {
   applyOfflineProgress,
   moveRoomBy,
@@ -32,6 +32,8 @@ import {
   happiness,
   restBoost,
   clockText,
+  payRent,
+  rentShare,
   giveTraits,
   endWeek,
   mood,
@@ -1972,13 +1974,16 @@ describe('payroll', () => {
     expect(paycheckLate(s, m)).toBe(false);
   });
 
-  it('pays at the end of the week while ticking, and writes the report', () => {
+  it('pays at the end of each pay period (two weeks) while ticking, and writes the report', () => {
     const s = startedGame(0);
     chooseFirstLetter(s, 'i');
     Object.assign(s.monkeys[0], plainMonkey);
     s.clock = week - 10 * workday.minutesPerSecond;
     tick(s, 20, () => 0.99);
-    expect(s.payroll.week).toBe(1);
+    expect(s.payroll.week).toBe(0); // one week isn't a pay period
+    s.clock = payroll.periodWeeks * week - 10 * workday.minutesPerSecond;
+    tick(s, 20, () => 0.99);
+    expect(s.payroll.week).toBe(payroll.periodWeeks);
     expect(s.monkeys[0].lastWeek.letters).toBeGreaterThan(0);
     expect(s.monkeys[0].owed).toBeGreaterThan(0);
   });
@@ -2000,6 +2005,38 @@ describe('payroll', () => {
     s.clock = 2 * week + 9 * 60;
     const drama = s.monkeys.find((m) => m.event === 'drama')!;
     expect(mood(s, drama)).toBeCloseTo(payroll.dramaMood);
+  });
+
+  it('sends the landlord\'s letter a week after the first paycheck, then charges rent every month by the office\'s size', () => {
+    const s = startedGame(0);
+    chooseFirstLetter(s, 'i');
+    Object.assign(s.monkeys[0], plainMonkey);
+    const month = rent.monthWeeks * week;
+    s.monkeys[0].owed = 10;
+    s.currency = 10;
+    expect(signCheck(s, 0)).toBe(true);
+    expect(s.rent.firstPaidAt).toBe(s.clock);
+    tick(s, 60, () => 0.99);
+    expect(s.rent.due).toBe(false); // not yet
+    s.clock = s.rent.firstPaidAt + rent.letterAfterMinutes - 1;
+    tick(s, 1, () => 0.99);
+    expect(s.rent).toMatchObject({ due: true, letter: true, owed: 0 });
+    // The month ends: rent is a share of what it earned.
+    const share = rentShare(s);
+    expect(share).toBeCloseTo(rent.baseShare + rent.perSquare * s.office.reduce((n, r) => n + r.cells.length, 0));
+    s.clock = month - 1;
+    s.rent.earned = 1000;
+    tick(s, 2, () => 0.99);
+    expect(s.rent.owed).toBeGreaterThanOrEqual(1000 * share);
+    expect(s.rent.earned).toBeLessThan(10); // a new month
+    s.currency = 0;
+    expect(payRent(s)).toBe(false);
+    s.currency = s.rent.owed;
+    expect(payRent(s)).toBe(true);
+    expect(s.rent.owed).toBe(0);
+    // A bigger office pays a bigger share, up to the most.
+    s.office[0].cells.push(...Array.from({ length: 10 }, (_, i): [number, number] => [10 + i, 0]));
+    expect(rentShare(s)).toBeCloseTo(share + 10 * rent.perSquare);
   });
 
   it('makes about 1 in 10 monkeys an overachiever and 1 in 10 an underperformer', () => {

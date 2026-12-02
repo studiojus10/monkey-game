@@ -923,6 +923,7 @@ export const workday = {
  * in a department (all faster). Placeholders.
  */
 export const payroll = {
+  periodWeeks: 2, // paychecks (and the report) every two weeks (Justin, 2026-12-02)
   baseShare: 0.05,
   perRaise: 0.02,
   graceMinutes: 7 * 1440, // a week (Justin, 2026-12-02)
@@ -934,6 +935,33 @@ export const payroll = {
   dramaMood: -0.1,
   partyChance: 0.1, // a department, each week
   partyMood: 0.1,
+};
+
+/**
+ * Rent (Justin, 2026-12-02): "one week after paying the first monkey's
+ * paycheck", a package from the landlord comes with a knock at the door: rent
+ * was free until now as a favor to the player's benefactor, and from this month
+ * on it is due every month (monthWeeks game weeks). Rent is a share of the
+ * Bananas earned that month, baseShare plus perSquare for every square of the
+ * office, up to maxShare, so a bigger office costs more without punishing
+ * expansion. It waits in the Payroll store, one bill however many months.
+ * Placeholders.
+ */
+export const rent = {
+  monthWeeks: 4, // about 11 real hours
+  letterAfterMinutes: 7 * 1440, // game minutes after the first paycheck is signed
+  baseShare: 0.01,
+  perSquare: 0.001,
+  maxShare: 0.1,
+  knock: 'A knock at the door. A package from the landlord, with a letter inside.',
+  // Justin's: what the letter says (2026-12-02).
+  letter: [
+    'Dear tenant,',
+    'Until now your rent has been free, as a favor to your benefactor.',
+    'That favor ends this month. Rent is due at the end of this month, and at the end of every month after.',
+    'The bigger your office, the bigger the rent.',
+    '- The Landlord',
+  ],
 };
 
 /**

@@ -24,6 +24,15 @@ export interface PayrollState {
   seen: boolean;
 }
 
+/** Rent (see rent in config.ts). */
+export interface RentState {
+  firstPaidAt: number; // game clock when the first paycheck was signed (-1: not yet)
+  due: boolean; // the landlord's letter came: rent is due every month
+  letter: boolean; // the letter is still to be read (a popup)
+  owed: number; // Bananas of unpaid rent
+  earned: number; // Bananas earned this month, which the rent is a share of
+}
+
 /** A week's event (see payroll): who, in which department, and until when (game clock). */
 export interface PayrollEvent {
   kind: 'sick' | 'drama' | 'party';
@@ -248,7 +257,8 @@ export interface GameState {
   stats: Stats;
   achievements: string[]; // ids of achievements unlocked, in order
   clock: number; // game minutes since the game began (see workday): its day, hour and week
-  payroll: PayrollState; // the last weekly report (see payroll)
+  payroll: PayrollState; // the last pay period's report (see payroll)
+  rent: RentState; // the landlord's rent (see rent in config.ts)
   folios: number; // Folios published (prestige resets)
   folioPages: number; // pages banked by every Folio published (Marketing's royalties count them)
   freeLetters: number; // letters you can take for free (letterGifts)
@@ -441,6 +451,7 @@ export function createInitialState(now = Date.now()): GameState {
     achievements: [],
     clock: workday.startClock,
     payroll: { week: 0, events: [], seen: true },
+    rent: { firstPaidAt: -1, due: false, letter: false, owed: 0, earned: 0 },
     folios: 0,
     folioPages: 0,
     freeLetters: 0,

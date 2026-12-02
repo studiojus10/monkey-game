@@ -41,6 +41,7 @@ import {
   nightShiftOpen,
   paycheckLate,
   weekNote,
+  rentShare,
   unpaid,
   ownedProgress,
   ownsLine,
@@ -332,6 +333,13 @@ function raiseShown(state: GameState): boolean {
   return trainees(state).length > 0 && shopRevealed(state, 'shop:typewriter');
 }
 
+/** A pay period's report by its weeks: "Weeks 1-2". */
+function reportName(week: number): string {
+  return payroll.periodWeeks > 1 ? `Weeks ${week - payroll.periodWeeks + 1}-${week}` : `Week ${week}`;
+}
+
+const pctText = (n: number) => `${Math.round(n * 1000) / 10}%`;
+
 /** A week's event, as the report tells it. */
 export function eventText(state: GameState, e: PayrollEvent): string {
   const dept = departmentName(state, e.genre) ?? 'the';
@@ -357,13 +365,20 @@ function payrollItems(state: GameState, raise: ShopItem): ShopItem[] {
     return note ? [{ text: `${monkeyName(state, i)} ${note}.` }] : [];
   }).slice(0, 3);
   return [
-    report > 0 ? { text: `Week ${report} report: ${formatNumber(total)} letters typed.` } : { text: 'The first weekly report comes at the end of the week.' },
+    report > 0 ? { text: `${reportName(report)} report: ${formatNumber(total)} letters typed.` } : { text: `The first report comes with the first paychecks, every ${payroll.periodWeeks} weeks.` },
     ...(report > 0 ? (state.payroll.events.length > 0 ? state.payroll.events.map((e) => ({ text: `* ${eventText(state, e)}` })) : [{ text: 'A quiet week.' }]) : []),
     ...standouts,
     ...(raiseShown(state) ? [raise] : []),
     due.length > 0
       ? { id: 'signall', star: state.currency >= owed, text: 'Sign every check', effect: `${due.length} check${due.length === 1 ? '' : 's'}; a check left a week makes its monkey slower`, cost: [[owed, 'currency']] as [number, Currency][] }
       : { id: 'signall', text: 'Sign every check', effect: 'every check is signed' },
+    ...(state.rent.due
+      ? [
+          state.rent.owed > 0
+            ? { id: 'rent', star: state.currency >= state.rent.owed, text: 'Pay the rent', effect: `${pctText(rentShare(state))} of a month's ${theme.currency}; more for a bigger office`, cost: [[state.rent.owed, 'currency']] as [number, Currency][] }
+            : { id: 'rent', text: 'Pay the rent', effect: `next due at the end of the month: ${pctText(rentShare(state))} of its ${theme.currency}`, blocked: 'paid' },
+        ]
+      : []),
     ...team.map((i): ShopItem => {
       const m = state.monkeys[i];
       const w = m.lastWeek;
@@ -381,7 +396,8 @@ function payrollNews(state: GameState): string[] {
   const due = unpaid(state);
   const late = due.filter((i) => paycheckLate(state, state.monkeys[i])).length;
   return [
-    ...(!state.payroll.seen && state.payroll.week > 0 ? [`* The week ${state.payroll.week} report is in: Payroll in the shop.`] : []),
+    ...(!state.payroll.seen && state.payroll.week > 0 ? [`* The ${reportName(state.payroll.week).toLowerCase()} report is in: Payroll in the shop.`] : []),
+    ...(state.rent.owed > 0 ? [`* Rent is due: ${formatPrice(state.rent.owed)} ${theme.currency} (Payroll in the shop).`] : []),
     ...(due.length > 0 ? [`* Payday: ${due.length} check${due.length === 1 ? '' : 's'} to sign (${formatPrice(due.reduce((n, i) => n + state.monkeys[i].owed, 0))} ${theme.currency}).`] : []),
     ...(late > 0 ? [red(`* ${late} monkey${late === 1 ? "'s" : "s'"} pay is late: ${late === 1 ? 'it types' : 'they type'} slower until you sign.`)] : []),
   ];

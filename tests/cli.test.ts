@@ -1198,15 +1198,19 @@ describe('the Payroll store', () => {
     s.monkeys[1].week = { letters: 1000, words: 100, lines: 0, earned: 1000 };
     s.departments = ['comedy'];
     let n = 0;
-    endWeek(s, 7 * 1440, () => (n++ < 2 ? 0.99 : 0));
+    endWeek(s, 14 * 1440, () => (n++ < 2 ? 0.99 : 0));
     expect(openStores(s)).toContain('payroll');
     const text = squash(renderScreen(s, '', 'payroll'));
-    expect(text).toContain('Week 1 report: 4.00K letters typed.');
+    expect(text).toContain('Weeks 1-2 report: 4.00K letters typed.');
     expect(text).toContain("Drama in the Comedies department: M-1 and Bing Bong aren't speaking this week.");
     expect(text).toContain('M-1 typed 50% more than its department\'s average.');
     expect(text).toContain('[2] Sign every check 2 checks; a check left a week makes its monkey slower 150 Bananas');
     expect(text).toContain('[3] Pay M-1 typed 3.00K (75%), earned 2.00K; paid 5% 100 Bananas');
     expect(plain(renderScreen(s))).toContain('* Payday: 2 checks to sign (150 Bananas).');
+    // Rent, once the landlord's letter has come.
+    s.rent = { ...s.rent, due: true, owed: 40 };
+    expect(squash(renderScreen(s, '', 'payroll'))).toContain('[3] Pay the rent 1.4% of a month\'s Bananas; more for a bigger office 40 Bananas');
+    expect(plain(renderScreen(s))).toContain('* Rent is due: 40 Bananas (Payroll in the shop).');
   });
 });
 

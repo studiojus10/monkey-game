@@ -386,6 +386,14 @@ export function renderManuscript(state: GameState, elapsed = Infinity, columns =
  * newspaper, or with the first play; closed before what it came with. A note
  * keeps its own format: shown at once, not typed.
  */
+/** A letter as a popup (the landlord's): its paragraphs wrapped to 60 columns, a blank line between them. */
+export function renderLetter(paragraphs: string[]): string[] {
+  const rows = ['', ...paragraphs.flatMap((p, i) => [...(i > 0 ? [''] : []), ...wrapWords(p, 60).map((r) => `   ${r}   `)]), '', dim(' [enter] close')];
+  const width = Math.max(...rows.map((r) => plainText(r).length)) + 2;
+  const line = (text: string) => `|${text}${' '.repeat(Math.max(0, width - plainText(text).length))}|`;
+  return [`+${'-'.repeat(width)}+`, ...rows.map(line), `+${'-'.repeat(width)}+`];
+}
+
 export function renderNote(text: string): string[] {
   const rows = ['', `   ${bold(text)}   `, '', dim(' [enter] close')];
   const width = Math.max(...rows.map((r) => plainText(r).length)) + 2;

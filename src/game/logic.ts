@@ -44,6 +44,7 @@ import {
   traitRules,
   workday,
   payroll as payrollRules,
+  rent as rentRules,
   type Trait,
   research,
   type ResearchProject,
@@ -425,6 +426,7 @@ export function signCheck(state: GameState, index: number): boolean {
   if (!m || m.owed <= 0 || state.currency < m.owed) return false;
   state.currency -= m.owed;
   state.stats.paid += m.owed;
+  if (state.rent.firstPaidAt < 0) state.rent.firstPaidAt = state.clock;
   m.owed = 0;
   m.owedSince = -1;
   return true;
@@ -434,6 +436,46 @@ export function signCheck(state: GameState, index: number): boolean {
 export function signAll(state: GameState): number {
   const order = unpaid(state).sort((a, b) => state.monkeys[a].owedSince - state.monkeys[b].owedSince);
   return order.filter((i) => signCheck(state, i)).length;
+}
+
+/** Rent's share of a month's Bananas: more for a bigger office, up to rent.maxShare. */
+export function rentShare(state: GameState): number {
+  const squares = state.office.reduce((n, r) => n + r.cells.length, 0);
+  return Math.min(rentRules.maxShare, rentRules.baseShare + rentRules.perSquare * squares);
+}
+
+/** Pays the rent owed. False if none is owed or there aren't the Bananas. */
+export function payRent(state: GameState): boolean {
+  if (state.rent.owed <= 0 || state.currency < state.rent.owed) return false;
+  state.currency -= state.rent.owed;
+  state.stats.paid += state.rent.owed;
+  state.rent.owed = 0;
+  return true;
+}
+
+const minutesPerPeriod = () => payrollRules.periodWeeks * 7 * 1440;
+const minutesPerMonth = () => rentRules.monthWeeks * 7 * 1440;
+
+/**
+ * Moves the game clock on: paychecks and the report at the end of each pay
+ * period, rent at the end of each month once it's due, and the landlord's
+ * package a week after the first paycheck is signed.
+ */
+function advanceClock(state: GameState, minutes: number, rng: Rng): void {
+  const before = state.clock;
+  state.clock += minutes;
+  const period = Math.floor(state.clock / minutesPerPeriod());
+  if (period > Math.floor(before / minutesPerPeriod())) endWeek(state, period * minutesPerPeriod(), rng);
+  const month = Math.floor(state.clock / minutesPerMonth());
+  if (month > Math.floor(before / minutesPerMonth())) {
+    if (state.rent.due) state.rent.owed += state.rent.earned * rentShare(state);
+    state.rent.earned = 0;
+  }
+  if (!state.rent.due && state.rent.firstPaidAt >= 0 && state.clock >= state.rent.firstPaidAt + rentRules.letterAfterMinutes) {
+    state.rent.due = true;
+    state.rent.letter = true;
+    announce(state, rentRules.knock);
+  }
 }
 
 let excused = false; // while offline progress runs: checks that come due wait without counting
@@ -1070,6 +1112,7 @@ export function dictionaryFor(state: GameState, department = departmentGenres(st
 function earn(state: GameState, amount: number): void {
   state.currency += amount;
   state.totalEarned += amount;
+  state.rent.earned += amount;
 }
 
 /** Sets the player's first letter. Only allowed once, and only for a starting letter. */
@@ -2731,11 +2774,8 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
     typed *= 1 + extra;
     state.wordsTyped += Math.round((state.wordsTyped - wordsBefore) * extra);
   }
-  // The game week ends: paychecks come due and the weekly report is written.
-  const weekBefore = Math.floor(state.clock / minutesPerWeek);
-  state.clock += seconds * workday.minutesPerSecond;
-  const weekNow = Math.floor(state.clock / minutesPerWeek);
-  if (weekNow > weekBefore) endWeek(state, weekNow * minutesPerWeek, rng);
+  // The clock moves on: paychecks, the report and rent come due.
+  advanceClock(state, seconds * workday.minutesPerSecond, rng);
   // The recent rate, over about bananaRateSeconds (temps are priced by it).
   const k = 1 - Math.exp(-seconds / bananaRateSeconds);
   state.bananaRate += (typed / seconds - state.bananaRate) * k;
@@ -2863,14 +2903,9 @@ export function applyOfflineProgress(state: GameState, now: number, rng: Rng = M
   if (state.letters.length > 0) advanceResearch(state, away - seconds * simulated);
   // So does the game clock, up to the offline cap (time past it isn't paid either).
   if (state.letters.length > 0) {
-    const weekBefore = Math.floor(state.clock / minutesPerWeek);
-    state.clock += (seconds - seconds * simulated) * workday.minutesPerSecond;
-    const weekNow = Math.floor(state.clock / minutesPerWeek);
-    if (weekNow > weekBefore) {
-      excused = true;
-      endWeek(state, weekNow * minutesPerWeek, rng);
-      excused = false;
-    }
+    excused = true;
+    advanceClock(state, (seconds - seconds * simulated) * workday.minutesPerSecond, rng);
+    excused = false;
   }
   for (const m of state.monkeys) if (m.owedSince === Infinity) m.owedSince = state.clock;
   // So does the time each monkey has worked at the company.
