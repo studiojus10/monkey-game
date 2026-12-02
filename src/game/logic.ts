@@ -2734,6 +2734,88 @@ export function buyFasterTyping(state: GameState, index = 0): boolean {
   return true;
 }
 
+/** Every typist types for `seconds` at the clock's time (its shift, breaks, traits). Returns the Bananas typed. */
+function typeFor(state: GameState, seconds: number, rng: Rng, lettersPerSecondCap: number, counts?: number[]): number {
+  const due = state.monkeys.map((m) => {
+    if (!isTypist(m) || !canReachDesk(state, m)) return 0;
+    m.progress += monkeySpeed(state, m) * spendEnergy(m, seconds, energyRates(state, m), state.clock, refreshBoost(state, m));
+    const n = Math.floor(m.progress);
+    m.progress -= n;
+    return n;
+  });
+  const total = due.reduce((a, b) => a + b, 0);
+  const budget = Math.max(state.monkeys.length, Math.floor(lettersPerSecondCap * seconds));
+  const share = total > budget ? budget / total : 1;
+  const before = wordEarnings;
+  const wordsBefore = state.wordsTyped;
+  due.forEach((n, i) => {
+    const typed = share < 1 ? Math.round(n * share) : n;
+    for (let k = 0; k < typed; k++) typeLetter(state, i, rng);
+  });
+  // Letters past the budget earn what the simulated ones did for words, on average.
+  let typed = wordEarnings - before;
+  if (share < 1) {
+    const extra = total / Math.max(1, due.reduce((a, n) => a + Math.round(n * share), 0)) - 1;
+    earn(state, (wordEarnings - before) * extra);
+    typed *= 1 + extra;
+    state.wordsTyped += Math.round((state.wordsTyped - wordsBefore) * extra);
+  }
+  if (counts) due.forEach((n, i) => (counts[i] = (counts[i] ?? 0) + n));
+  return typed;
+}
+
+const dawn = () => (workday.shifts.find((x) => x.id === 'day') ?? workday.shifts[0]).start;
+const sinceDawn = (clock: number) => ((((clock - dawn()) % 1440) + 1440) % 1440);
+
+/** Whether it's night: from the end of the day shift to the start of the next one. Nights pass at once. */
+export function isNight(clock: number): boolean {
+  return workday.shiftMinutes < 1440 && sinceDawn(clock) >= workday.shiftMinutes - 1e-6;
+}
+
+/** Game minutes until the day shift ends (Infinity with no night). */
+function minutesToDusk(clock: number): number {
+  return workday.shiftMinutes >= 1440 ? Infinity : Math.max(0, workday.shiftMinutes - sinceDawn(clock));
+}
+
+/**
+ * The night passes at once (Justin, 2026-12-02): the night shift types through
+ * it, the clock moves to the next morning (paydays and rent come due on the
+ * way), and it all goes in the night report (state.night), with now and then an
+ * odd happening. Nights pile up in one report until the player reads it.
+ */
+export function passNight(state: GameState, rng: Rng = Math.random, lettersPerSecondCap = maxSimulatedLettersPerSecond): void {
+  const morning = state.clock + 1440 - sinceDawn(state.clock);
+  const bananas = state.totalEarned;
+  const words = state.wordsTyped;
+  const lines = linesWritten(state);
+  const news = state.lately.news.length > 0 ? state.lately.news[state.lately.news.length - 1] : undefined;
+  const counts: number[] = [];
+  while (state.clock < morning - 1e-6) {
+    const t = Math.min(workday.nightChunkMinutes, morning - state.clock);
+    typeFor(state, t / workday.minutesPerSecond, rng, lettersPerSecondCap, counts);
+    advanceClock(state, t, rng);
+  }
+  state.clock = morning;
+  if (state.monkeys.length === 0) return;
+  const since = news ? state.lately.news.indexOf(news) + 1 : 0;
+  const night = state.night ?? { nights: 0, letters: 0, words: 0, bananas: 0, lines: 0, typists: 0, best: '', news: [], events: [] };
+  const typists = state.monkeys.filter((m) => isTypist(m) && m.shift === 'night');
+  const top = counts.reduce((b, n, i) => (n > (counts[b] ?? 0) ? i : b), -1);
+  night.nights++;
+  night.letters += counts.reduce((a, n) => a + n, 0);
+  night.words += state.wordsTyped - words;
+  night.bananas += state.totalEarned - bananas;
+  night.lines += linesWritten(state) - lines;
+  night.typists = typists.length;
+  if (top >= 0 && counts[top] > 0) night.best = monkeyName(state, top);
+  night.news = [...night.news, ...state.lately.news.slice(since).map((n) => n.text)].slice(-6);
+  if (rng() < workday.nightEventChance) {
+    const name = monkeyName(state, Math.floor(rng() * state.monkeys.length));
+    night.events = [...night.events, workday.nightEvents[Math.floor(rng() * workday.nightEvents.length)].replace('{name}', name)].slice(-3);
+  }
+  state.night = night;
+}
+
 /** Gives monkey `index` a raise (once a better typewriter): another set of skill levels, and more pay (see payroll). */
 export function buyTypewriter(state: GameState, index = 0): boolean {
   const m = state.monkeys[index];
@@ -2771,32 +2853,19 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
     state.player.progress -= Math.floor(state.player.progress);
     for (let k = 0; k < n; k++) playerPress(state, rng);
   }
-  const due = state.monkeys.map((m) => {
-    if (!isTypist(m) || !canReachDesk(state, m)) return 0;
-    m.progress += monkeySpeed(state, m) * spendEnergy(m, seconds, energyRates(state, m), state.clock, refreshBoost(state, m));
-    const n = Math.floor(m.progress);
-    m.progress -= n;
-    return n;
-  });
-  const total = due.reduce((a, b) => a + b, 0);
-  const budget = Math.max(state.monkeys.length, Math.floor(lettersPerSecondCap * seconds));
-  const share = total > budget ? budget / total : 1;
-  const before = wordEarnings;
-  const wordsBefore = state.wordsTyped;
-  due.forEach((n, i) => {
-    const typed = share < 1 ? Math.round(n * share) : n;
-    for (let k = 0; k < typed; k++) typeLetter(state, i, rng);
-  });
-  // Letters past the budget earn what the simulated ones did for words, on average.
-  let typed = wordEarnings - before;
-  if (share < 1) {
-    const extra = total / Math.max(1, due.reduce((a, n) => a + Math.round(n * share), 0)) - 1;
-    earn(state, (wordEarnings - before) * extra);
-    typed *= 1 + extra;
-    state.wordsTyped += Math.round((state.wordsTyped - wordsBefore) * extra);
+  // Typing and the clock, with nights passing at once (see workday).
+  let typed = 0;
+  for (let left = seconds; left > 1e-9; ) {
+    if (isNight(state.clock)) {
+      passNight(state, rng, lettersPerSecondCap);
+      continue;
+    }
+    const t = Math.min(left, minutesToDusk(state.clock) / workday.minutesPerSecond);
+    typed += typeFor(state, t, rng, lettersPerSecondCap);
+    // The clock moves on: paychecks, the report and rent come due.
+    advanceClock(state, t * workday.minutesPerSecond, rng);
+    left -= t;
   }
-  // The clock moves on: paychecks, the report and rent come due.
-  advanceClock(state, seconds * workday.minutesPerSecond, rng);
   // The recent rate, over about bananaRateSeconds (temps are priced by it).
   const k = 1 - Math.exp(-seconds / bananaRateSeconds);
   state.bananaRate += (typed / seconds - state.bananaRate) * k;
@@ -2928,7 +2997,13 @@ export function applyOfflineProgress(state: GameState, now: number, rng: Rng = M
   // So does the game clock, up to the offline cap (time past it isn't paid either).
   if (state.letters.length > 0) {
     excused = true;
-    advanceClock(state, (seconds - seconds * simulated) * workday.minutesPerSecond, rng);
+    for (let left = seconds - seconds * simulated; left > 1e-9; ) {
+      // Nights pass at once here too (see passNight), without typing: the simulated part did that.
+      if (isNight(state.clock)) advanceClock(state, 1440 - sinceDawn(state.clock), rng);
+      const t = Math.min(left, minutesToDusk(state.clock) / workday.minutesPerSecond);
+      advanceClock(state, t * workday.minutesPerSecond, rng);
+      left -= t;
+    }
     excused = false;
   }
   for (const m of state.monkeys) if (m.owedSince === Infinity) m.owedSince = state.clock;

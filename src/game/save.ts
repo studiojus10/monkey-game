@@ -426,6 +426,19 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       stats,
       achievements: strings(s.achievements),
       clock: Math.max(0, num(s.clock, workday.startClock)),
+      night: s.night && typeof s.night === 'object'
+        ? {
+            nights: Math.max(1, Math.floor(num(s.night.nights, 1))),
+            letters: Math.max(0, num(s.night.letters, 0)),
+            words: Math.max(0, num(s.night.words, 0)),
+            bananas: Math.max(0, num(s.night.bananas, 0)),
+            lines: Math.max(0, num(s.night.lines, 0)),
+            typists: Math.max(0, num(s.night.typists, 0)),
+            best: typeof s.night.best === 'string' ? s.night.best : '',
+            news: Array.isArray(s.night.news) ? s.night.news.filter((t: unknown) => typeof t === 'string') : [],
+            events: Array.isArray(s.night.events) ? s.night.events.filter((t: unknown) => typeof t === 'string') : [],
+          }
+        : null,
       rent: {
         firstPaidAt: num(s.rent?.firstPaidAt, -1) >= 0 ? num(s.rent?.firstPaidAt, -1) : -1,
         due: s.rent?.due === true,

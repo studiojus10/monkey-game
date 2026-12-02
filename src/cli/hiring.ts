@@ -400,3 +400,25 @@ export function renderNote(text: string): string[] {
   const line = (text: string) => `|${text}${' '.repeat(Math.max(0, width - plainText(text).length))}|`;
   return [`+${'-'.repeat(width)}+`, ...rows.map(line), `+${'-'.repeat(width)}+`];
 }
+
+/** The night report (see passNight): what the night shift did and what happened while the office slept. */
+export function nightReportLines(state: GameState): string[] {
+  const n = state.night;
+  if (!n) return [];
+  const fmt = (x: number) => formatPrice(Math.round(x));
+  const rows = [n.nights > 1 ? `${n.nights} nights passed.` : 'The night passed.'];
+  if (n.typists > 0 || n.letters > 0) {
+    rows.push(`The night shift typed ${fmt(n.letters)} letters and ${fmt(n.words)} words, earning ${fmt(n.bananas)} ${theme.currency}.`);
+    if (n.lines > 0) rows.push(`${n.lines === 1 ? 'A new line was' : `${n.lines} new lines were`} written.`);
+    if (n.best) rows.push(`Hardest worker: ${n.best}.`);
+  } else rows.push('The office was dark and quiet. Nobody works the night shift yet.');
+  rows.push(...n.events, ...n.news.map((t) => `Overnight: ${t}`));
+  return rows;
+}
+
+export function renderNightReport(state: GameState): string[] {
+  const rows = ['', `   ${bold('GOOD MORNING')}`, '', ...nightReportLines(state).flatMap((p, i) => [...(i > 0 ? [''] : []), ...wrapWords(p, 60).map((r) => `   ${r}   `)]), '', dim(' [enter] start the day')];
+  const width = Math.max(...rows.map((r) => plainText(r).length)) + 2;
+  const line = (text: string) => `|${text}${' '.repeat(Math.max(0, width - plainText(text).length))}|`;
+  return [`+${'-'.repeat(width)}+`, ...rows.map(line), `+${'-'.repeat(width)}+`];
+}

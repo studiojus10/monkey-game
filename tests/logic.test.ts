@@ -50,6 +50,7 @@ import {
   nightShiftOpen,
   shiftPhase,
   switchShift,
+  isNight,
   currentSpeed,
   spendEnergy,
   buyFurniture,
@@ -1875,13 +1876,13 @@ describe('the workday', () => {
     s.clock = at(10.5);
     expect(currentSpeed(s, m)).toBe(0); // on a break
     m.energy = 0.2;
-    expect(spendEnergy(m, 15, energy, at(10.5), 0.5)).toBe(0);
-    expect(m.energy).toBeCloseTo(0.2 + 15 / energy.breakSeconds);
+    expect(spendEnergy(m, 15 / workday.minutesPerSecond, energy, at(10.5), 0.5)).toBe(0);
+    expect(m.energy).toBeCloseTo(Math.min(1, 0.2 + 15 / workday.minutesPerSecond / energy.breakSeconds));
     expect(m.refreshed).toBe(workday.refreshMinutes / workday.minutesPerSecond);
     // Refreshed after the break: x1.5 for the next hour.
     const e = m.energy;
     expect(spendEnergy(m, 1, energy, at(10.75), 0.5)).toBeCloseTo(1.5 * (1 - energy.maxSlowdown * (1 - (e - 0.5 / energy.drainSeconds))));
-    spendEnergy(m, 8 * 60, energy, at(10.75) + 1);
+    spendEnergy(m, (8 * 60) / workday.minutesPerSecond, energy, at(10.75) + 1);
     expect(m.energy).toBe(1); // home for the night
     s.clock = at(20);
     expect(currentSpeed(s, m)).toBe(0);
@@ -1918,6 +1919,32 @@ describe('the workday', () => {
     s.letters = ['I'];
     tick(s, 30, () => 0.5);
     expect(s.clock).toBe(at(9) + 30 * workday.minutesPerSecond);
+  });
+
+  it('passes the night at once: the night shift types through it, and morning brings a report', () => {
+    usualDay();
+    const s = startedGame(0);
+    s.letters = ['I'];
+    Object.assign(s.monkeys[0], plainMonkey);
+    s.monkeys.push({ ...createMonkey(), ...plainMonkey });
+    s.monkeys[1].shift = 'night';
+    expect(isNight(at(16.9))).toBe(false);
+    expect(isNight(at(17))).toBe(true);
+    expect(isNight(at(8.9))).toBe(true);
+    s.clock = at(17) - 1;
+    const day = s.monkeys[0].week.letters;
+    tick(s, 2 / workday.minutesPerSecond, () => 0.99);
+    expect(s.clock).toBeCloseTo(at(9, 1) + 1, 5); // the next morning, then on
+    expect(s.monkeys[1].week.letters).toBeGreaterThan(0); // the night shift worked
+    expect(s.monkeys[0].week.letters - day).toBeLessThan(5); // the day shift went home
+    expect(s.night).toMatchObject({ nights: 1, typists: 1, best: monkeyName(s, 1) });
+    expect(s.night!.letters).toBeGreaterThan(0);
+    expect(s.night!.events.length).toBe(0); // no odd happening at 0.99
+    // Nights pile up in one report until it's read.
+    s.clock = at(17, 1);
+    tick(s, 1, () => 0.01);
+    expect(s.night).toMatchObject({ nights: 2 });
+    expect(s.night!.events.length).toBe(1);
   });
 });
 
@@ -1964,6 +1991,7 @@ describe('payroll', () => {
   });
 
   it('never counts time offline against a check: it waits as one check, its grace starting on return', () => {
+    usualDay(); // nights pass at once, so the time away covers weeks
     const s = startedGame(0);
     chooseFirstLetter(s, 'i');
     Object.assign(s.monkeys[0], plainMonkey);
@@ -2021,7 +2049,7 @@ describe('payroll', () => {
     tick(s, 60, () => 0.99);
     expect(s.rent.due).toBe(false); // not yet
     s.clock = s.rent.firstPaidAt + rent.letterAfterMinutes - 1;
-    tick(s, 1, () => 0.99);
+    tick(s, 1 / workday.minutesPerSecond, () => 0.99);
     expect(s.rent).toMatchObject({ due: true, letter: true, owed: 0 });
     expect(furnitureOwned(s, rent.gift)).toBe(1); // the housewarming plant
     // The month ends: rent is a share of what it earned.
@@ -2029,7 +2057,7 @@ describe('payroll', () => {
     expect(share).toBeCloseTo(rent.baseShare + rent.perSquare * s.office.reduce((n, r) => n + r.cells.length, 0));
     s.clock = month - 1;
     s.rent.earned = 1000;
-    tick(s, 2, () => 0.99);
+    tick(s, 2 / workday.minutesPerSecond, () => 0.99);
     expect(s.rent.owed).toBeGreaterThanOrEqual(1000 * share);
     expect(s.rent.earned).toBeLessThan(10); // a new month
     s.currency = 0;
@@ -2049,16 +2077,16 @@ describe('payroll', () => {
     s.rent.due = true;
     s.clock = month - 1;
     s.rent.earned = 1000;
-    tick(s, 2, () => 0.99);
+    tick(s, 2 / workday.minutesPerSecond, () => 0.99);
     const since = s.rent.owedSince;
     expect(since).toBe(month);
     const news = () => s.lately.news.map((l) => l.text).join('|');
     s.clock = since + 0.5 * month - 1;
-    tick(s, 1, () => 0.99);
+    tick(s, 1 / workday.minutesPerSecond, () => 0.99);
     expect(news()).toContain(rent.warningText[0]);
     expect(news()).not.toContain(rent.warningText[1]);
     s.clock = since + 0.75 * month;
-    tick(s, 1, () => 0.99);
+    tick(s, 1 / workday.minutesPerSecond, () => 0.99);
     expect(news()).toContain(rent.warningText[1]);
     expect(lightsOff(s)).toBe(false);
     // Time away doesn't count: the late month waits.
@@ -2067,7 +2095,7 @@ describe('payroll', () => {
     expect(s.clock - s.rent.owedSince).toBeCloseTo(0.75 * month + 1, 0);
     expect(lightsOff(s)).toBe(false);
     s.clock = s.rent.owedSince + month - 1;
-    tick(s, 1, () => 0.99);
+    tick(s, 1 / workday.minutesPerSecond, () => 0.99);
     expect(lightsOff(s)).toBe(true);
     expect(news()).toContain(rent.lightsOffText);
     s.currency = s.rent.owed;

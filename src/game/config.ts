@@ -878,8 +878,12 @@ export const energy = {
  * certain hours per day and go home during the night", night shifts for monkeys
  * suited to them, "a longer lunch break towards the middle of the day, and two
  * shorter breaks"). The game keeps its own clock, minutesPerSecond game
- * minutes to a real second (1 game hour = 1 real minute, so a day is 24
- * minutes and a week about 2.8 hours). A typist works its shift's hours,
+ * minutes to a real second. Nights pass instantly (Justin, 2026-12-02: "night
+ * should pretty much always pass instantly ... they receive a description of
+ * the night's events"): from the end of the day shift to the start of the next
+ * one, the night shift's typing is done at once and the player gets a night
+ * report. So the day clock runs slower (Justin picked it): 1 game hour = 3 real
+ * minutes, a working day about 24 real minutes, a week about 2.8 hours. A typist works its shift's hours,
  * tiring as it types; it rests on each break and goes home after its shift,
  * coming back rested. Instead of shorter breaks, the comforts in its room and
  * lounge (restBoost) leave it refreshed after each break: typing x (1 +
@@ -888,7 +892,8 @@ export const energy = {
  * Breaks are minutes from the start of the shift. Placeholders.
  */
 export const workday = {
-  minutesPerSecond: 1,
+  minutesPerSecond: 1 / 3,
+  nightChunkMinutes: 30, // the night's typing is done in steps this long, so the clock (traits, paydays) moves through it
   startClock: 9 * 60, // a new game starts Monday, 9:00, as the day shift starts
   shiftMinutes: 8 * 60,
   shifts: [
@@ -903,6 +908,16 @@ export const workday = {
   refreshPerRest: 0.1, // a lounge's full +300% rest: +30% typing after a break
   refreshMinutes: 60,
   days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+  // The night report's odd happenings: one per night at most, eventChance; {name} is a monkey. Nonsense placeholders.
+  nightEventChance: 0.5,
+  nightEvents: [
+    '{name} left a snorkelwhip on the third flarbel. Nobody knows why.',
+    'The radiator gurbled twelvely at the moon until dawn.',
+    '{name} was found asleep in the wobsnark cupboard, humming to the mop.',
+    'Something fliggered in the hallway. The doors were all still locked.',
+    'A pigeon delivered half a glimbet to the window, then left in a huff.',
+    '{name} counted every paperclip twice and got a different number of zorbs.',
+  ],
 };
 
 /**

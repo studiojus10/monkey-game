@@ -15,6 +15,19 @@ export interface WeekStats {
   earned: number;
 }
 
+/** What happened while nights passed (see workday): shown once morning comes, then cleared. */
+export interface NightReport {
+  nights: number; // how many nights it covers (several after time away)
+  letters: number;
+  words: number;
+  bananas: number;
+  lines: number;
+  typists: number; // monkeys on the night shift
+  best: string; // the night shift monkey that typed the most
+  news: string[]; // LATELY news from the night (paydays, rent, letters)
+  events: string[]; // the odd happenings
+}
+
 export const emptyWeek = (): WeekStats => ({ letters: 0, words: 0, lines: 0, earned: 0 });
 
 /** The last weekly report: the week it covers (0: none yet), its events, and whether the player has seen it. */
@@ -261,6 +274,7 @@ export interface GameState {
   clock: number; // game minutes since the game began (see workday): its day, hour and week
   payroll: PayrollState; // the last pay period's report (see payroll)
   rent: RentState; // the landlord's rent (see rent in config.ts)
+  night: NightReport | null; // the last nights' report, until the player reads it
   folios: number; // Folios published (prestige resets)
   folioPages: number; // pages banked by every Folio published (Marketing's royalties count them)
   freeLetters: number; // letters you can take for free (letterGifts)
@@ -453,6 +467,7 @@ export function createInitialState(now = Date.now()): GameState {
     achievements: [],
     clock: workday.startClock,
     payroll: { week: 0, events: [], seen: true },
+    night: null,
     rent: { firstPaidAt: -1, due: false, letter: false, owed: 0, owedSince: -1, warned: 0, earned: 0 },
     folios: 0,
     folioPages: 0,

@@ -49,7 +49,7 @@ import { affordable, bold, coverBottom, fillHeight, fillUnderList, highlight, in
 import { labelPress } from '../src/cli/mouse';
 import { officeKeys, inspectSquare, officeMapWidth, renderLightsOff, renderOffice, renderOfficeHelp, renderFengShuiBook, renderManagerBook } from '../src/cli/office';
 import { renderRoster, rosterActions, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from '../src/cli/roster';
-import { columnBox, promptBox, keyBox, cheapestHire, hirePosts, overlay, renderCandidates, renderPostPopup } from '../src/cli/hiring';
+import { columnBox, promptBox, keyBox, cheapestHire, hirePosts, overlay, renderCandidates, renderPostPopup, renderNightReport, nightReportLines } from '../src/cli/hiring';
 import { inventoryRows, renderInventory, renderMonkeyPicker } from '../src/cli/inventory';
 import { achievementPageRows, dictionaryRowFor, renderAchievements, renderDictionary, renderStats } from '../src/cli/stats';
 import { achievements, lately, monkeyNames } from '../src/game/config';
@@ -686,6 +686,22 @@ describe('script contents', () => {
     expect(plays).toContain('\n PLAY GENRE WRITTEN SCENES OWNED\n > Test Play Comedies 1 / 2 1 / 2 \n');
     const scenes = squash(renderContents(s, 'test', 1));
     expect(scenes).toContain('\n ACT 1\n Scene 1 1 / 1 finished\n > Scene 2 not owned 1 line \n');
+  });
+});
+
+describe('the night report', () => {
+  it('tells what the night shift did, or that the office was quiet', () => {
+    const s = startedGame();
+    s.night = { nights: 1, letters: 1200, words: 300, bananas: 4500, lines: 2, typists: 2, best: 'Bing Bong', news: ['Payday.'], events: ['The radiator gurbled.'] };
+    const text = plain(renderNightReport(s).join('\n'));
+    expect(text).toContain('GOOD MORNING');
+    expect(text).toContain('The night shift typed 1,200 letters and 300 words');
+    expect(text).toContain('2 new lines were written.');
+    expect(text).toContain('Hardest worker: Bing Bong.');
+    expect(text).toContain('The radiator gurbled.');
+    expect(text).toContain('Overnight: Payday.');
+    s.night = { nights: 3, letters: 0, words: 0, bananas: 0, lines: 0, typists: 0, best: '', news: [], events: [] };
+    expect(nightReportLines(s)).toEqual(['3 nights passed.', 'The office was dark and quiet. Nobody works the night shift yet.']);
   });
 });
 
