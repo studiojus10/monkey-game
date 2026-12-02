@@ -43,6 +43,7 @@ import {
   traits,
   traitRules,
   workday,
+  payroll as payrollRules,
   type Trait,
   research,
   type ResearchProject,
@@ -62,7 +63,7 @@ import {
   type Unlock,
 } from './config';
 import { allGenres, buildPlay, departmentOf, genres, greekLetters, isForeign, playGenres, type Genre, type Play, type PlayData, type Scene } from './plays';
-import { createMonkey, monkeyNameFor, rectangle, type Candidate, type Furniture, type GameState, type Room, type MonkeyState, type SafeState, type TelegramState, type Pin, type Segment, type WordSlot } from './state';
+import { createMonkey, emptyWeek, type PayrollEvent, monkeyNameFor, rectangle, type Candidate, type Furniture, type GameState, type Room, type MonkeyState, type SafeState, type TelegramState, type Pin, type Segment, type WordSlot } from './state';
 import { Dictionary, readLetter, wordPoints, type ReadEvent } from './words';
 import { addWindow, autoConnect, connectedRooms, doorBetween, doorToTouching, loungeOf, moveRoom, placeRoom, roomCanUse, roomFits, tidyDoors, touchingRooms, type Square } from './layout';
 import { chiHappiness, roomChi, spaceFactor, squareRank, varietyBonus } from './fengshui';
@@ -346,7 +347,7 @@ export function speedMultiplier(state: GameState): number {
 
 /** Letters per second for a monkey, from its typing skill and act bonuses. */
 export function monkeySpeed(state: GameState, m: MonkeyState, skill = m.skill): number {
-  return lettersPerSecond(skill) * speedMultiplier(state) * (1 + wearing(m, 'speed')) * (1 + traitBonus(state, m, 'speed')) * (m.speedStat || 1) * (1 + jobBonus(m)) * (1 + roomEffect(state, m, 'speed'));
+  return lettersPerSecond(skill) * speedMultiplier(state) * (1 + wearing(m, 'speed')) * (1 + traitBonus(state, m, 'speed')) * (m.speedStat || 1) * (1 + jobBonus(m)) * (1 + roomEffect(state, m, 'speed')) * performerFactor(m) * (1 + mood(state, m));
 }
 
 /** The game clock's minute of the day (0-1439), see workday. */
@@ -381,9 +382,130 @@ export function shiftPhase(shift: string, clock: number): ShiftPhase {
   return { kind: 'work', name: 'Working', minutesLeft: workday.shiftMinutes - rel };
 }
 
+/** Where a typist is at `clock`: its shift's phase, or home sick until its sickness ends. */
+function phaseAt(m: MonkeyState, clock: number): ShiftPhase {
+  if (m.event === 'sick' && clock < m.eventUntil) return { kind: 'home', name: 'Sick', minutesLeft: m.eventUntil - clock };
+  return shiftPhase(m.shift, clock);
+}
+
 /** Where a monkey is right now (see shiftPhase); managers and staff are always at work. */
 export function monkeyPhase(state: GameState, m: MonkeyState): ShiftPhase {
-  return isTypist(m) ? shiftPhase(m.shift, state.clock) : { kind: 'work', name: 'Working', minutesLeft: Infinity };
+  return isTypist(m) ? phaseAt(m, state.clock) : { kind: 'work', name: 'Working', minutesLeft: Infinity };
+}
+
+/** A hidden overachiever types faster, an underperformer slower (see payroll). */
+export function performerFactor(m: MonkeyState): number {
+  return m.performer === 'over' ? payrollRules.performers.over : m.performer === 'under' ? payrollRules.performers.under : 1;
+}
+
+/** How a monkey's week is going (0.1 = types 10% faster): a party or drama, and a late paycheck. */
+export function mood(state: GameState, m: MonkeyState): number {
+  const event = state.clock < m.eventUntil ? (m.event === 'drama' ? payrollRules.dramaMood : m.event === 'party' ? payrollRules.partyMood : 0) : 0;
+  return event + (paycheckLate(state, m) ? payrollRules.lateMood : 0);
+}
+
+/** Whether a monkey's paycheck has waited past the grace time (time offline never counts). */
+export function paycheckLate(state: GameState, m: MonkeyState): boolean {
+  return m.owed > 0 && m.owedSince >= 0 && state.clock - m.owedSince > payrollRules.graceMinutes;
+}
+
+/** A monkey's share of what it earns, paid each week: more for each raise. */
+export function payShare(m: MonkeyState): number {
+  return payrollRules.baseShare + payrollRules.perRaise * m.typewriter;
+}
+
+/** Monkeys with a paycheck to sign, by index. */
+export function unpaid(state: GameState): number[] {
+  return state.monkeys.flatMap((m, i) => (m.owed > 0 ? [i] : []));
+}
+
+/** Signs monkey `index`'s paycheck, paying it in Bananas. False if there's none or not enough Bananas. */
+export function signCheck(state: GameState, index: number): boolean {
+  const m = state.monkeys[index];
+  if (!m || m.owed <= 0 || state.currency < m.owed) return false;
+  state.currency -= m.owed;
+  state.stats.paid += m.owed;
+  m.owed = 0;
+  m.owedSince = -1;
+  return true;
+}
+
+/** Signs every paycheck there are Bananas for, oldest first. Returns how many were signed. */
+export function signAll(state: GameState): number {
+  const order = unpaid(state).sort((a, b) => state.monkeys[a].owedSince - state.monkeys[b].owedSince);
+  return order.filter((i) => signCheck(state, i)).length;
+}
+
+let excused = false; // while offline progress runs: checks that come due wait without counting
+
+const minutesPerWeek = 7 * 1440;
+
+/**
+ * Ends the game week at clock `at`: every monkey's pay is added to its check,
+ * its week becomes last week's (the report), and the next week's events are drawn.
+ */
+export function endWeek(state: GameState, at: number, rng: Rng): void {
+  const team = state.monkeys.filter((m) => !isTemp(m));
+  const typists = team.filter(isTypist);
+  const typistPay = typists.reduce((n, m) => n + m.week.earned * payShare(m), 0) / Math.max(1, typists.length);
+  for (const m of team) {
+    const pay = isTypist(m) ? m.week.earned * payShare(m) : typistPay;
+    if (pay > 0) {
+      m.owed += pay;
+      if (m.owedSince < 0) m.owedSince = excused ? Infinity : at;
+    }
+  }
+  for (const m of state.monkeys) {
+    m.lastWeek = m.week;
+    m.week = emptyWeek();
+    if (m.eventUntil <= at) m.event = '';
+  }
+  state.payroll = { week: Math.floor(at / minutesPerWeek), events: drawEvents(state, at, rng), seen: false };
+}
+
+/** The coming week's events (see payroll), with their effects on the monkeys; returns them for the report. */
+function drawEvents(state: GameState, at: number, rng: Rng): PayrollEvent[] {
+  const news: PayrollEvent[] = [];
+  const nameOf = (m: MonkeyState) => monkeyName(state, state.monkeys.indexOf(m));
+  const typists = state.monkeys.filter((m) => isTypist(m) && !m.event);
+  for (const m of typists) {
+    if (rng() >= payrollRules.sickChance) continue;
+    const [lo, hi] = payrollRules.sickDays;
+    const days = lo + Math.floor(rng() * (hi - lo + 1));
+    m.event = 'sick';
+    m.eventUntil = at + days * 1440;
+    news.push({ kind: 'sick', names: [nameOf(m)], genre: monkeyGenre(state, m) ?? '', until: m.eventUntil });
+  }
+  for (const g of departmentGenres(state)) {
+    const team = state.monkeys.filter((m) => isTypist(m) && !m.event && monkeyGenre(state, m) === g);
+    if (team.length >= 2 && rng() < payrollRules.dramaChance) {
+      const a = team[Math.floor(rng() * team.length)];
+      const others = team.filter((m) => m !== a);
+      const b = others[Math.floor(rng() * others.length)];
+      for (const m of [a, b]) {
+        m.event = 'drama';
+        m.eventUntil = at + minutesPerWeek;
+      }
+      news.push({ kind: 'drama', names: [nameOf(a), nameOf(b)], genre: g, until: at + minutesPerWeek });
+    } else if (team.length > 0 && rng() < payrollRules.partyChance) {
+      for (const m of team) {
+        m.event = 'party';
+        m.eventUntil = at + minutesPerWeek;
+      }
+      news.push({ kind: 'party', names: team.map(nameOf), genre: g, until: at + minutesPerWeek });
+    }
+  }
+  return news;
+}
+
+/** A monkey's week next to its department's: "typed 40% more than the department's average", or ''. */
+export function weekNote(state: GameState, m: MonkeyState): string {
+  if (!isTypist(m) || m.lastWeek.letters <= 0) return '';
+  const team = state.monkeys.filter((x) => isTypist(x) && monkeyGenre(state, x) === monkeyGenre(state, m) && x.lastWeek.letters > 0);
+  if (team.length < 2) return '';
+  const average = team.reduce((n, x) => n + x.lastWeek.letters, 0) / team.length;
+  const ratio = m.lastWeek.letters / average - 1;
+  return Math.abs(ratio) < 0.15 ? '' : `typed ${Math.round(Math.abs(ratio) * 100)}% ${ratio > 0 ? 'more' : 'less'} than its department's average`;
 }
 
 /** Whether the night shift is open: it is once there's a manager (Justin, 2026-12-02). */
@@ -422,6 +544,10 @@ export function giveTraits(state: GameState, rng: Rng): void {
       let r = rng();
       const f = monkeyStats.feelings.find((x) => (r -= x.weight) < 0) ?? monkeyStats.feelings[monkeyStats.feelings.length - 1];
       m.jobs = { ...m.jobs, [j.id]: f.id };
+    }
+    if (!m.performer) {
+      const r = rng();
+      m.performer = r < payrollRules.performers.chance ? 'over' : r < 2 * payrollRules.performers.chance ? 'under' : 'none';
     }
   }
 }
@@ -1956,6 +2082,7 @@ function typeAs(state: GameState, m: MonkeyState, rng: Rng): void {
   } else {
     for (const letter of pressKey(state, rng, genre)) {
       state.stats.letters[letter] = (state.stats.letters[letter] ?? 0) + 1;
+      m.week.letters++;
       m.pending = readLetter(dict, m.pending, letter, events);
     }
   }
@@ -1964,6 +2091,8 @@ function typeAs(state: GameState, m: MonkeyState, rng: Rng): void {
       const paid = scoreInChain(state, m, e.text) * pointsMultiplier(state, m) * managerMultiplier(state, m) * (1 + wearing(m, 'points'));
       earn(state, paid);
       wordEarnings += paid;
+      m.week.words++;
+      m.week.earned += paid;
       state.wordsTyped++;
       state.lastWord = e.text;
       state.lastWordPoints = paid;
@@ -2165,6 +2294,8 @@ function typedLine(state: GameState, matches: Pin[], m: MonkeyState): void {
     state.lines += verse ? sonnetRewards.linesPerLine : 1;
     points = line.points * line.words.length ** (verse ? 1 : 2) * lineRewards.pointsScale * pointsMultiplier(state, m) * managerMultiplier(state, m) * (1 + wearing(m, 'points'));
     earn(state, points);
+    m.week.lines++;
+    m.week.earned += points;
     state.stats.bestLinePoints = Math.max(state.stats.bestLinePoints, points);
   }
   state.lastLine = { play: play.id, index: pick.index, firstTime: !!fresh, points, sentence };
@@ -2588,7 +2719,6 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
     m.progress -= n;
     return n;
   });
-  state.clock += seconds * workday.minutesPerSecond;
   const total = due.reduce((a, b) => a + b, 0);
   const budget = Math.max(state.monkeys.length, Math.floor(lettersPerSecondCap * seconds));
   const share = total > budget ? budget / total : 1;
@@ -2606,6 +2736,11 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
     typed *= 1 + extra;
     state.wordsTyped += Math.round((state.wordsTyped - wordsBefore) * extra);
   }
+  // The game week ends: paychecks come due and the weekly report is written.
+  const weekBefore = Math.floor(state.clock / minutesPerWeek);
+  state.clock += seconds * workday.minutesPerSecond;
+  const weekNow = Math.floor(state.clock / minutesPerWeek);
+  if (weekNow > weekBefore) endWeek(state, weekNow * minutesPerWeek, rng);
   // The recent rate, over about bananaRateSeconds (temps are priced by it).
   const k = 1 - Math.exp(-seconds / bananaRateSeconds);
   state.bananaRate += (typed / seconds - state.bananaRate) * k;
@@ -2720,11 +2855,29 @@ export function applyOfflineProgress(state: GameState, now: number, rng: Rng = M
   const simulated = Math.min(1, maxOfflineLetters / Math.max(letters, 1));
   const before = state.currency;
   const wordsBefore = state.wordsTyped;
-  tick(state, seconds * simulated, rng);
+  // Time away never makes a paycheck late (Justin, 2026-12-02): checks wait, and their grace starts on return.
+  const waiting = state.monkeys.filter((m) => m.owed > 0);
+  for (const m of waiting) m.owedSince = Infinity;
+  excused = true;
+  try {
+    tick(state, seconds * simulated, rng);
+  } finally {
+    excused = false;
+  }
   // Research runs in real time: the whole time away, not just what was simulated.
   if (state.letters.length > 0) advanceResearch(state, away - seconds * simulated);
   // So does the game clock, up to the offline cap (time past it isn't paid either).
-  if (state.letters.length > 0) state.clock += (seconds - seconds * simulated) * workday.minutesPerSecond;
+  if (state.letters.length > 0) {
+    const weekBefore = Math.floor(state.clock / minutesPerWeek);
+    state.clock += (seconds - seconds * simulated) * workday.minutesPerSecond;
+    const weekNow = Math.floor(state.clock / minutesPerWeek);
+    if (weekNow > weekBefore) {
+      excused = true;
+      endWeek(state, weekNow * minutesPerWeek, rng);
+      excused = false;
+    }
+  }
+  for (const m of state.monkeys) if (m.owedSince === Infinity) m.owedSince = state.clock;
   // So does the time each monkey has worked at the company.
   if (state.letters.length > 0) for (const m of state.monkeys) m.worked += away - seconds * simulated;
   const scale = 1 / simulated - 1;

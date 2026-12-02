@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, letterShop, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday } from '../src/game/config';
+import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, letterShop, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll } from '../src/game/config';
 import {
   applyOfflineProgress,
   moveRoomBy,
@@ -33,6 +33,15 @@ import {
   happiness,
   restBoost,
   clockText,
+  giveTraits,
+  endWeek,
+  mood,
+  monkeyPhase,
+  paycheckLate,
+  performerFactor,
+  signAll,
+  signCheck,
+  unpaid,
   refreshBoost,
   energyFactor,
   nightShiftOpen,
@@ -187,7 +196,7 @@ function roomFor(s: GameState, genre: string): void {
 const rng = () => 0;
 
 /** No trait, average hidden stats and no feelings about any job: for tests that check exact amounts. */
-const plainMonkey = { trait: 'none', speedStat: 1, stamina: 1, jobs: { typing: 'fine', managing: 'fine', hr: 'fine', research: 'fine' } };
+const plainMonkey = { trait: 'none', performer: 'none', speedStat: 1, stamina: 1, jobs: { typing: 'fine', managing: 'fine', hr: 'fine', research: 'fine' } };
 
 describe('first letter', () => {
   it('can be A or I, and only once', () => {
@@ -1906,6 +1915,104 @@ describe('the workday', () => {
     s.letters = ['I'];
     tick(s, 30, () => 0.5);
     expect(s.clock).toBe(at(9) + 30 * workday.minutesPerSecond);
+  });
+});
+
+describe('payroll', () => {
+  const week = 7 * 1440;
+
+  it('owes each monkey a share of what it earned each week, one check however many weeks, signed for Bananas', () => {
+    const s = startedGame(0);
+    s.letters = ['I'];
+    s.monkeys.push({ ...createMonkey(), manager: true });
+    const [typist, boss] = s.monkeys;
+    typist.week.earned = 1000;
+    endWeek(s, week, () => 0.99);
+    expect(typist.owed).toBeCloseTo(1000 * payroll.baseShare);
+    expect(boss.owed).toBeCloseTo(1000 * payroll.baseShare); // the typists' average
+    expect(typist.lastWeek.earned).toBe(1000);
+    expect(typist.week.earned).toBe(0);
+    expect(s.payroll).toMatchObject({ week: 1, seen: false });
+    typist.week.earned = 1000;
+    typist.typewriter = 1; // a raise
+    endWeek(s, 2 * week, () => 0.99);
+    expect(typist.owed).toBeCloseTo(1000 * payroll.baseShare + 1000 * (payroll.baseShare + payroll.perRaise));
+    expect(unpaid(s)).toEqual([0, 1]);
+    s.currency = typist.owed - 1;
+    expect(signCheck(s, 0)).toBe(false);
+    s.currency = typist.owed + boss.owed;
+    expect(signAll(s)).toBe(2);
+    expect(s.currency).toBeCloseTo(0);
+    expect(unpaid(s)).toEqual([]);
+  });
+
+  it('slows a monkey whose check waits past the grace time', () => {
+    const s = startedGame(0);
+    s.letters = ['I'];
+    const m = s.monkeys[0];
+    const speed = monkeySpeed(s, m);
+    m.week.earned = 100;
+    endWeek(s, week, () => 0.99);
+    s.clock = week + payroll.graceMinutes - 1;
+    expect(paycheckLate(s, m)).toBe(false);
+    s.clock = week + payroll.graceMinutes + 1;
+    expect(paycheckLate(s, m)).toBe(true);
+    expect(monkeySpeed(s, m)).toBeCloseTo(speed * (1 + payroll.lateMood));
+  });
+
+  it('never counts time offline against a check: it waits as one check, its grace starting on return', () => {
+    const s = startedGame(0);
+    chooseFirstLetter(s, 'i');
+    Object.assign(s.monkeys[0], plainMonkey);
+    const earned = applyOfflineProgress(s, maxOfflineSeconds * 1000, rng);
+    expect(earned).toBeGreaterThan(0);
+    const m = s.monkeys[0];
+    expect(s.clock).toBeGreaterThan(2 * week);
+    expect(m.owed).toBeGreaterThan(0);
+    expect(m.owedSince).toBe(s.clock);
+    expect(paycheckLate(s, m)).toBe(false);
+  });
+
+  it('pays at the end of the week while ticking, and writes the report', () => {
+    const s = startedGame(0);
+    chooseFirstLetter(s, 'i');
+    Object.assign(s.monkeys[0], plainMonkey);
+    s.clock = week - 10 * workday.minutesPerSecond;
+    tick(s, 20, () => 0.99);
+    expect(s.payroll.week).toBe(1);
+    expect(s.monkeys[0].lastWeek.letters).toBeGreaterThan(0);
+    expect(s.monkeys[0].owed).toBeGreaterThan(0);
+  });
+
+  it('draws the week\'s events: sickness keeps a monkey home, drama slows two, a party speeds a department', () => {
+    const s = startedGame(0);
+    s.letters = ['I'];
+    s.monkeys.push(createMonkey(), createMonkey());
+    endWeek(s, week, () => 0); // every chance comes up: everyone is sick
+    expect(s.monkeys.every((m) => m.event === 'sick')).toBe(true);
+    expect(s.payroll.events[0]).toMatchObject({ kind: 'sick', until: week + payroll.sickDays[0] * 1440 });
+    s.clock = week + 9 * 60;
+    expect(monkeyPhase(s, s.monkeys[0])).toMatchObject({ kind: 'home', name: 'Sick' });
+    for (const m of s.monkeys) m.event = '';
+    s.departments = ['comedy'];
+    let n = 0;
+    endWeek(s, 2 * week, () => (n++ < 3 ? 0.99 : 0)); // no sickness, then drama
+    expect(s.monkeys.filter((m) => m.event === 'drama')).toHaveLength(2);
+    s.clock = 2 * week + 9 * 60;
+    const drama = s.monkeys.find((m) => m.event === 'drama')!;
+    expect(mood(s, drama)).toBeCloseTo(payroll.dramaMood);
+  });
+
+  it('makes about 1 in 10 monkeys an overachiever and 1 in 10 an underperformer', () => {
+    const performer = (roll: number) => {
+      const s = startedGame(0);
+      s.monkeys = [createMonkey()];
+      giveTraits(s, () => roll);
+      return s.monkeys[0];
+    };
+    expect([0.05, 0.15, 0.5].map((r) => performer(r).performer)).toEqual(['over', 'under', 'none']);
+    const over = performer(0.05);
+    expect(performerFactor(over)).toBe(payroll.performers.over);
   });
 });
 

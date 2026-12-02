@@ -39,6 +39,8 @@ import {
   monkeyPhase,
   shiftPhase,
   nightShiftOpen,
+  paycheckLate,
+  unpaid,
   ownedProgress,
   ownsLine,
   ownsScene,
@@ -319,6 +321,22 @@ function energyText(state: GameState, m: MonkeyState): string {
   return p > energyColors.green ? green(text) : p > energyColors.yellow ? yellow(text) : red(text);
 }
 
+/** Whether the Payroll page is open: once a week has ended or a check is due. */
+export function payrollOpen(state: GameState): boolean {
+  return state.payroll.week > 0 || unpaid(state).length > 0;
+}
+
+/** LATELY's payroll news: a new weekly report, checks to sign, late ones. */
+function payrollNews(state: GameState): string[] {
+  const due = unpaid(state);
+  const late = due.filter((i) => paycheckLate(state, state.monkeys[i])).length;
+  return [
+    ...(!state.payroll.seen && state.payroll.week > 0 ? [`* The week ${state.payroll.week} report is in: [tab] Payroll.`] : []),
+    ...(due.length > 0 ? [`* Payday: ${due.length} check${due.length === 1 ? '' : 's'} to sign (${formatPrice(due.reduce((n, i) => n + state.monkeys[i].owed, 0))} ${theme.currency}).`] : []),
+    ...(late > 0 ? [red(`* ${late} monkey${late === 1 ? "'s" : "s'"} pay is late: ${late === 1 ? 'it types' : 'they type'} slower until you sign.`)] : []),
+  ];
+}
+
 /** The game clock on the home screen: "Week 1, Monday 9:05   day shift at work, lunch at 12:00". */
 export function clockLine(state: GameState): string {
   const { day, time, week } = clockText(state.clock);
@@ -518,6 +536,7 @@ function latelyLines(state: GameState, message: string, columns = 0, news = late
     ...(l.longSentence.length > 0 ? [sentence(`Longest sentence lately (${l.longSentence.length} words)`, l.longSentence)] : []),
     ...[...lastLineText(state), ...lastMilestoneText(state)].map((t) => dim(t.replace(/^\* /, ''))),
     ...l.news.filter((n) => state.stats.secondsTyping - n.at <= latelyRules.windowSeconds).filter((_, i, all) => i >= all.length - news).map((n) => `* ${n.text}`),
+    ...payrollNews(state),
     ...(departmentPicks(state) > 0 && departmentGenres(state).length > 0 ? ['* You can open a new department in the Staff store.'] : []),
     ...(canBuildLab(state) ? ['* You can build an R&D lab on the office map ([o], then [n]).'] : []),
     ...(canBuildHR(state) ? [`* You can build an ${hr.name} Department on the office map ([o], then [n]).`] : []),
@@ -598,12 +617,12 @@ export function renderHomeKeys(state: GameState): string {
  * and difficult to navigate"; then "a popup or dropdown menu button" instead
  * of a bar and arrows). Monkeys and Records each hold a few screens as tabs.
  */
-export type Page = 'home' | 'shop' | 'monkeys' | 'office' | 'research' | 'texts' | 'records' | 'options';
-export const pages: Page[] = ['home', 'shop', 'monkeys', 'office', 'texts', 'records', 'options', 'research']; // pages unlocked later go last
-export const pageNames: Record<Page, string> = { home: 'Home', shop: 'Shop', monkeys: 'Monkeys', office: 'Office', research: 'Research', texts: 'Texts', records: 'Records', options: 'Options' };
+export type Page = 'home' | 'shop' | 'monkeys' | 'office' | 'research' | 'texts' | 'records' | 'options' | 'payroll';
+export const pages: Page[] = ['home', 'shop', 'monkeys', 'office', 'texts', 'records', 'options', 'payroll', 'research']; // pages unlocked later go last
+export const pageNames: Record<Page, string> = { home: 'Home', shop: 'Shop', monkeys: 'Monkeys', office: 'Office', research: 'Research', texts: 'Texts', records: 'Records', options: 'Options', payroll: 'Payroll' };
 /** The pages in the [tab] menu now: Research once the R&D lab is built (Justin, 2026-10-21). */
 export function pagesFor(state: GameState): Page[] {
-  return pages.filter((p) => p !== 'research' || !!labRoom(state));
+  return pages.filter((p) => (p !== 'research' || !!labRoom(state)) && (p !== 'payroll' || payrollOpen(state)));
 }
 export type Tab = 'roster' | 'inventory' | 'statistics' | 'achievements' | 'dictionary';
 export const pageTabs: Partial<Record<Page, Tab[]>> = { monkeys: ['roster', 'inventory'], records: ['statistics', 'achievements', 'dictionary'] };

@@ -51,10 +51,11 @@ import { officeKeys, inspectSquare, officeMapWidth, renderOffice, renderOfficeHe
 import { renderRoster, rosterActions, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from '../src/cli/roster';
 import { columnBox, promptBox, keyBox, cheapestHire, hirePosts, overlay, renderCandidates, renderPostPopup } from '../src/cli/hiring';
 import { inventoryRows, renderInventory, renderMonkeyPicker } from '../src/cli/inventory';
+import { renderPayroll } from '../src/cli/payroll';
 import { achievementPageRows, dictionaryRowFor, renderAchievements, renderDictionary, renderStats } from '../src/cli/stats';
 import { achievements, lately, monkeyNames } from '../src/game/config';
 import { greekLetters, type PlayData } from '../src/game/plays';
-import { drainCut, fitsAt, restBoost, posts, postCost, poke, typeLetter, buyRoom, hireManager, promoteMonkey, chooseFirstLetter, chooseStarterPlay, renameMonkey, setPlays, togglePin, openDepartment, noteLately, announce } from '../src/game/logic';
+import { endWeek, drainCut, fitsAt, restBoost, posts, postCost, poke, typeLetter, buyRoom, hireManager, promoteMonkey, chooseFirstLetter, chooseStarterPlay, renameMonkey, setPlays, togglePin, openDepartment, noteLately, announce } from '../src/game/logic';
 import { deserialize, load, save, serialize } from '../src/game/save';
 import { createMonkey } from '../src/game/state';
 import { startedGame } from './start';
@@ -1187,6 +1188,27 @@ describe('Folios on screen', () => {
     s.folioPages = 500;
     s.folioBoost = 1.5;
     expect(plain(renderScreen(s))).toContain('Folio bananas x1.50 (1 Folio published)');
+  });
+});
+
+describe('the Payroll page', () => {
+  it('shows the weekly report, the events and the checks to sign, and opens in the [tab] menu once a week ends', () => {
+    const s = started();
+    expect(pagesFor(s)).not.toContain('payroll');
+    s.monkeys.push({ ...createMonkey(), name: 'Bing Bong' });
+    s.monkeys[0].week = { letters: 3000, words: 500, lines: 1, earned: 2000 };
+    s.monkeys[1].week = { letters: 1000, words: 100, lines: 0, earned: 1000 };
+    s.departments = ['comedy'];
+    let n = 0;
+    endWeek(s, 7 * 1440, () => (n++ < 2 ? 0.99 : 0));
+    expect(pagesFor(s)).toContain('payroll');
+    const text = plain(renderPayroll(s, 0, '', 100));
+    expect(text).toContain('Week 1 report');
+    expect(text).toContain("Drama in the Comedies department: M-1 and Bing Bong aren't speaking this week.");
+    expect(text).toMatch(/M-1 +3\.00K +75% +2\.00K +5% +100 Bananas/);
+    expect(text).toContain('M-1 typed 50% more than its department\'s average.');
+    expect(text).toContain('2 checks to sign: 150 Bananas.');
+    expect(plain(renderScreen(s))).toContain('* Payday: 2 checks to sign (150 Bananas).');
   });
 });
 

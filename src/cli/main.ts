@@ -116,6 +116,9 @@ import {
   hatKey,
   storedFitting,
   switchShift,
+  signAll,
+  signCheck,
+  unpaid,
   swapTypewriters,
   tick,
   togglePin,
@@ -210,6 +213,7 @@ import { devTools } from '../game/dev';
 import { setLexicon } from '../game/grammar';
 import { cheapestHire, columnBox, hirePosts, keyBox, promptBox, menuBox, overlay, postName, renderCandidates, renderTemps, confirmBox, renderApplicants, renderNewspaper, renderNote, newspaperTyped, renderManuscript, manuscriptTyped, renderPostPopup } from './hiring';
 import { hatChoices, inventoryRows, itemName, renderHatPicker, renderInventory, renderMonkeyPicker, type Holder, type Item } from './inventory';
+import { payrollOrder, payrollPageRows, renderPayroll } from './payroll';
 import { renderRoster, shiftName, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from './roster';
 import { achievementPageRows, dictionaryColumns, dictionaryPageRows, dictionaryRowFor, dictionaryWords, renderAchievements, renderDictionary, renderStats } from './stats';
 import { legendSize, renderFurniturePicker, sideName, furnitureName, inspectSquare, libraryBooks, renderFengShuiBook, renderManagerBook, renderOffice, renderOfficeHelp, roomName, type Cell } from './office';
@@ -332,6 +336,8 @@ let buyingRoom: '' | 'room' | 'department' = ''; // choosing what to build on th
 let placingRoom: { kind: RoomKind; genre?: Genre; at: [number, number] } | null = null; // a new room being put in place with the arrows
 let movingRoom: { id: string; dx: number; dy: number } | null = null; // a room picked up to move
 let showingOptions = false;
+let showingPayroll = false; // the Payroll page: the weekly report and paychecks
+let payrollCursor = 0;
 let showingProfiles = false; // the save profiles screen, from Options [6]
 let profileList: ProfileInfo[] = []; // what each profile holds, read when the screen opens or changes
 let namingProfile = -1; // the profile being renamed, or -1
@@ -729,6 +735,7 @@ function officeShopScreen(columns: number): string {
 /** How many rows each scrolling list shows when the window's size isn't known. */
 const defaultRows = {
   roster: rosterPageRows,
+  payroll: payrollPageRows,
   dictionary: dictionaryPageRows,
   achievements: achievementPageRows,
   contents: contentsPageSize,
@@ -748,6 +755,7 @@ function bookHeight(): number {
 /** Closes every screen, menu and popup: back to the home screen. */
 function goHome(): void {
   showingScript = showingKeys = showingHelp = showingDev = showingStats = showingRoster = showingAchievements = false;
+  showingPayroll = false;
   showingOffice = showingOptions = showingDictionary = showingSlots = showingInventory = showingLibrary = showingProfiles = false;
   namingProfile = deletingProfile = -1;
   readingBook = readingManagerBook = officeHelp = readingTelegrams = scriptShop = hiring = hiringTemps = hiringManager = false;
@@ -782,6 +790,7 @@ function currentPage(drawn = false): Page | null {
   if (showingScript) return 'texts';
   if (showingStats || showingDictionary || showingAchievements) return 'records';
   if (showingOptions) return 'options';
+  if (showingPayroll) return 'payroll';
   return shop === 'research' ? 'research' : shop ? 'shop' : 'home';
 }
 
@@ -815,6 +824,9 @@ function goTo(target: Page | Tab): void {
   } else if (target === 'options') {
     showingOptions = true;
     menuCursor = 0;
+  } else if (target === 'payroll') {
+    showingPayroll = true;
+    state.payroll.seen = true;
   }
 }
 
@@ -1022,6 +1034,8 @@ function draw() {
     ? renderCandidates(state, choosingPost ? '' : shown, columns, choosingPost ? -1 : menuCursor, hiringManager)
     : showingScript && contents
     ? fit('contents', (n, m) => renderContents(state, contentsPlay?.id ?? null, contentsCursor, m, columns, contentsTab, n), contentsPlay ? contentsPlay.scenes.length : contentsTab === 'codes' ? 0 : tabPlays(contentsTab).length)
+    : showingPayroll
+    ? fit('payroll', (n, m) => renderPayroll(state, payrollCursor, m, columns, n), payrollOrder(state).length)
     : showingOptions && showingProfiles
     ? renderProfiles(state, profileList, profiles.active, menuCursor, message, columns)
     : showingOptions
@@ -1958,6 +1972,28 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       else if (key.name === 'space' || key.name === 'return' || key.name === 'enter') toggleSlot(state, selectedSlot);
       else if (key.name === 'left') moveSlot(state, selectedSlot, -1);
       else if (key.name === 'right') moveSlot(state, selectedSlot, 1);
+    }
+    return draw();
+  }
+
+  if (showingPayroll) {
+    const order = payrollOrder(state);
+    message = '';
+    if (key.name === 'escape' || key.name === 'q') showingPayroll = false;
+    else if (key.name === 'up') payrollCursor = Math.max(0, payrollCursor - 1);
+    else if (key.name === 'down') payrollCursor = Math.min(order.length - 1, payrollCursor + 1);
+    else if ((key.name === 'return' || key.name === 'enter') && order[payrollCursor] !== undefined) {
+      const i = order[payrollCursor];
+      const m = state.monkeys[i];
+      if (m.owed <= 0) message = `${monkeyName(state, i)} is paid up.`;
+      else {
+        const amount = m.owed;
+        message = signCheck(state, i) ? `You signed ${monkeyName(state, i)}'s check for ${formatPrice(amount)} ${theme.currency}.` : `Not enough ${theme.currency}.`;
+      }
+    } else if (str === 'a') {
+      const due = unpaid(state).length;
+      const n = signAll(state);
+      message = due === 0 ? 'Every check is signed.' : n === due ? `You signed ${n} check${n === 1 ? '' : 's'}.` : `You signed ${n} of ${due} checks. Not enough ${theme.currency} for the rest.`;
     }
     return draw();
   }

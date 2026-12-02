@@ -7,6 +7,31 @@ export interface Segment {
   scored: boolean;
 }
 
+/** A monkey's week in numbers (see payroll). */
+export interface WeekStats {
+  letters: number;
+  words: number;
+  lines: number;
+  earned: number;
+}
+
+export const emptyWeek = (): WeekStats => ({ letters: 0, words: 0, lines: 0, earned: 0 });
+
+/** The last weekly report: the week it covers (0: none yet), its events, and whether the player has seen it. */
+export interface PayrollState {
+  week: number;
+  events: PayrollEvent[];
+  seen: boolean;
+}
+
+/** A week's event (see payroll): who, in which department, and until when (game clock). */
+export interface PayrollEvent {
+  kind: 'sick' | 'drama' | 'party';
+  names: string[];
+  genre: string;
+  until: number;
+}
+
 export interface MonkeyState {
   name: string; // player-given name; empty shows as M-<number>
   department: string; // genre of the department it works in; empty = the first department
@@ -28,6 +53,13 @@ export interface MonkeyState {
   typewriter: number; // typewriter tier, 0 = the first; caps skill at (tier + 1) x levelsPerTypewriter
   energy: number; // 1 = rested, 0 = worn out; a tired monkey types slower
   shift: string; // its workday.shifts id: 'day' or 'night'
+  performer: string; // hidden: 'over', 'under' or 'none' (see payroll); '' until picked when it joins
+  week: WeekStats; // what it has done this game week, for its pay and the weekly report
+  lastWeek: WeekStats; // what it did last week (in the report)
+  owed: number; // Bananas of its unsigned paycheck (0: paid up)
+  owedSince: number; // game clock when its unsigned check came due (-1: none)
+  event: string; // this week's event: 'sick', 'drama', 'party' or ''
+  eventUntil: number; // game clock when the event ends
   refreshed: number; // seconds left of the refreshed boost from its last break (see workday)
   hat: string; // the hat it wears, '' for none
   hatColor: string; // its hat's dye (a hatColors id), '' for undyed
@@ -216,6 +248,7 @@ export interface GameState {
   stats: Stats;
   achievements: string[]; // ids of achievements unlocked, in order
   clock: number; // game minutes since the game began (see workday): its day, hour and week
+  payroll: PayrollState; // the last weekly report (see payroll)
   folios: number; // Folios published (prestige resets)
   folioPages: number; // pages banked by every Folio published (Marketing's royalties count them)
   freeLetters: number; // letters you can take for free (letterGifts)
@@ -261,6 +294,7 @@ export interface Stats {
   longestLine: Pin | null; // the longest play line written (by letters)
   bestLinePoints: number; // the biggest first-time line payout
   pets: number; // times the player petted a monkey
+  paid: number; // Bananas paid in paychecks
   chainSentences: number; // Sentences paid by long chains
   sentencesWritten: number; // chains long enough to pay a Sentence
   longestSentence: string[]; // the words of the longest chain that paid a Sentence
@@ -274,11 +308,11 @@ export interface Stats {
 }
 
 export function createStats(): Stats {
-  return { letters: {}, words: {}, longestWord: '', bestWord: '', bestWordPoints: 0, longestChain: 0, linesTyped: 0, longestLine: null, bestLinePoints: 0, pets: 0, chainSentences: 0, sentencesWritten: 0, longestSentence: [], secondsTyping: 0, secondsOpen: 0, secondsAway: 0, dyes: 0, flipsWon: 0, flipsLost: 0, renamed: 0 };
+  return { letters: {}, words: {}, longestWord: '', bestWord: '', bestWordPoints: 0, longestChain: 0, linesTyped: 0, longestLine: null, bestLinePoints: 0, pets: 0, paid: 0, chainSentences: 0, sentencesWritten: 0, longestSentence: [], secondsTyping: 0, secondsOpen: 0, secondsAway: 0, dyes: 0, flipsWon: 0, flipsLost: 0, renamed: 0 };
 }
 
 export function createMonkey(): MonkeyState {
-  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0 };
+  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, performer: '', week: emptyWeek(), lastWeek: emptyWeek(), owed: 0, owedSince: -1, event: '', eventUntil: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0 };
 }
 
 /** A name with the sounds before each word's first vowel swapped for `onset` (King Kong -> Bing Bong); words without a vowel stay. */
@@ -406,6 +440,7 @@ export function createInitialState(now = Date.now()): GameState {
     stats: createStats(),
     achievements: [],
     clock: workday.startClock,
+    payroll: { week: 0, events: [], seen: true },
     folios: 0,
     folioPages: 0,
     freeLetters: 0,

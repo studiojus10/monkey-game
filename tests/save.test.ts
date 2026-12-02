@@ -81,7 +81,7 @@ describe('save/load', () => {
     const s = deserialize(JSON.stringify({ version: 3, state: { currency: 7, letters: ['I', 'bad'] } }), 5);
     expect(s.currency).toBe(7);
     expect(s.letters).toEqual(['I']);
-    expect(s.monkeys).toEqual(startedGame(5).monkeys);
+    expect(s.monkeys).toEqual(startedGame(5).monkeys.map((m) => ({ ...m, performer: '' }))); // picked when it starts work
     expect(s.lastSaved).toBe(5);
   });
 });

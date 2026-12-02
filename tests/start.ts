@@ -11,7 +11,7 @@ export function startedGame(now?: number): GameState {
   state.introSeen = true;
   state.player = null;
   state.letters = [];
-  state.monkeys = [{ ...createMonkey(), number: 1, name: monkeyNameFor(1, []) }];
+  state.monkeys = [{ ...createMonkey(), number: 1, name: monkeyNameFor(1, []), performer: 'none' }];
   state.revealed = [...earlyShopKeys];
   return state;
 }

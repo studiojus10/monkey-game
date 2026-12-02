@@ -1,7 +1,7 @@
 import { desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
 import { earlyShopKeys, furnishOffice } from './logic';
 import { addWindow, layOutOffice, tidyDoors } from './layout';
-import { monkeyNameFor, createInitialState, createMonkey, type Door, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats } from './state';
+import { monkeyNameFor, createInitialState, createMonkey, type Door, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats, type WeekStats } from './state';
 
 import { GAME_VERSION } from '../version';
 import { replacedTexts, textMap } from './replacedTexts';
@@ -170,6 +170,10 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
     const str = (v: unknown) => (typeof v === 'string' ? v : '');
     const strings = (v: unknown) =>
       Array.isArray(v) ? v.filter((w): w is string => typeof w === 'string') : [];
+    const weekStats = (v: unknown): WeekStats => {
+      const w = (v ?? {}) as Partial<WeekStats>;
+      return { letters: Math.max(0, num(w.letters, 0)), words: Math.max(0, num(w.words, 0)), lines: Math.max(0, num(w.lines, 0)), earned: Math.max(0, num(w.earned, 0)) };
+    };
     const oldTypingLevel = Math.max(0, Math.floor(num((s as { typingLevel?: unknown }).typingLevel, 0)));
     // Hidden stats run from monkeyStats.min up to a temp's best.
     const inStatRange = (n: number) => n >= monkeyStats.min && n <= Math.max(monkeyStats.max, hr.tempStats.max);
@@ -204,6 +208,13 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       energy: Math.min(1, Math.max(0, num(m?.energy, 1))),
       shift: workday.shifts.some((x) => x.id === m?.shift) ? str(m?.shift) : 'day',
       refreshed: Math.max(0, num(m?.refreshed, 0)),
+      performer: ['over', 'under', 'none'].includes(str(m?.performer)) ? str(m?.performer) : '',
+      week: weekStats(m?.week),
+      lastWeek: weekStats(m?.lastWeek),
+      owed: Math.max(0, num(m?.owed, 0)),
+      owedSince: num(m?.owedSince, -1) >= 0 ? num(m?.owedSince, -1) : -1,
+      event: ['sick', 'drama', 'party'].includes(str(m?.event)) ? str(m?.event) : '',
+      eventUntil: Math.max(0, num(m?.eventUntil, 0)),
       // Saves from before hats kept their hats in accessories.
       hat: [str(m?.hat), ...strings((m as { accessories?: unknown })?.accessories)].find((id) => hats.some((h) => h.id === id)) ?? '',
       hatColor: hatColors.some((c) => c.id === m?.hatColor) ? str(m?.hatColor) : '',
@@ -276,6 +287,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
           : null,
       bestLinePoints: Math.max(0, num(st.bestLinePoints, 0)),
       pets: Math.max(0, Math.floor(num(st.pets, 0))),
+      paid: Math.max(0, num(st.paid, 0)),
       chainSentences: Math.max(0, Math.floor(num(st.chainSentences, 0))),
       sentencesWritten: Math.max(0, Math.floor(num(st.sentencesWritten, 0))),
       longestSentence: strings(st.longestSentence).filter((w) => /^\p{Lu}+$/u.test(w)),
@@ -414,6 +426,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       stats,
       achievements: strings(s.achievements),
       clock: Math.max(0, num(s.clock, workday.startClock)),
+      payroll: { week: Math.max(0, Math.floor(num(s.payroll?.week, 0))), events: (Array.isArray(s.payroll?.events) ? s.payroll.events : []).filter((e) => ['sick', 'drama', 'party'].includes(e?.kind)).map((e) => ({ kind: e.kind, names: strings(e.names), genre: str(e.genre), until: num(e.until, 0) })), seen: s.payroll?.seen !== false },
       folios: Math.max(0, Math.floor(num(s.folios, 0))),
       folioPages: Math.max(0, Math.floor(num(s.folioPages, 0))),
       // Saves from before Folios multiplied each other: all pages in one.

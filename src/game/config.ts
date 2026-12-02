@@ -905,6 +905,37 @@ export const workday = {
 };
 
 /**
+ * Payroll (Justin, 2026-12-02: "the player has to sign paychecks for the
+ * monkeys at the end of ... the week", in Bananas; a report on every monkey's
+ * week, "occasional random events that affect performance like illness, office
+ * drama", and rare overachievers and underperformers). At the end of each game
+ * week every monkey (not temps) is owed its pay: a typist baseShare of the
+ * Bananas it earned that week, perRaise more for each raise; managers and staff
+ * the typists' average pay. Each monkey's pay waits as one check, however many
+ * weeks it covers, until the player signs it on the Payroll page. A check left
+ * unsigned graceMinutes (game minutes) makes its monkey type lateMood slower;
+ * time offline never counts (Justin: "there should never be any punishment for
+ * time that passes when offline"). Hidden from the start: about 1 in 10
+ * monkeys is an overachiever and 1 in 10 an underperformer (speed x
+ * performers). Each week may bring events: a monkey out sick for a few days,
+ * drama between two monkeys of a department (both slower that week), a party
+ * in a department (all faster). Placeholders.
+ */
+export const payroll = {
+  baseShare: 0.05,
+  perRaise: 0.02,
+  graceMinutes: 2 * 1440,
+  lateMood: -0.2,
+  performers: { over: 1.25, under: 0.8, chance: 0.1 }, // chance of each
+  sickChance: 0.04, // a monkey, each week
+  sickDays: [1, 3],
+  dramaChance: 0.15, // a department with 2+ typists, each week
+  dramaMood: -0.1,
+  partyChance: 0.1, // a department, each week
+  partyMood: 0.1,
+};
+
+/**
  * A monkey's happiness (its department's, from furniture and feng shui, plus its own from
  * petting) makes it tire slower and rest faster: drain time x (1 + happiness),
  * break time / (1 + happiness). Petting (enter) makes the least happy typing
