@@ -40,6 +40,7 @@ import {
   shiftPhase,
   nightShiftOpen,
   paycheckLate,
+  weekNote,
   unpaid,
   ownedProgress,
   ownsLine,
@@ -112,7 +113,7 @@ import {
 import { departmentOf, isForeign, lineLocation, sceneName, textToWords, type Genre, type Play } from '../game/plays';
 import { devTools } from '../game/dev';
 
-import type { GameState, MonkeyState, Pin } from '../game/state';
+import type { GameState, MonkeyState, PayrollEvent, Pin } from '../game/state';
 import { formatAmount, formatDuration, formatMultiplier, formatNumber, formatPrice } from '../format';
 import { inGroups, rotorNames } from '../game/enigma';
 import { shortKeyRow, flipChanceText, affordable, coverBottom, fillHeight, blue, bold, currencyColors, dim, furnitureColor, green, inverse, cursorsOn, isCursor, keyRow, padVisible, plainText, red, rule, scrollMarks, spreadHeight, titleBar, wrapAnsi, yellow, highlight } from './style';
@@ -321,9 +322,58 @@ function energyText(state: GameState, m: MonkeyState): string {
   return p > energyColors.green ? green(text) : p > energyColors.yellow ? yellow(text) : red(text);
 }
 
-/** Whether the Payroll page is open: once a week has ended or a check is due. */
+/** Whether the Payroll store has a report or checks: once a week has ended or a check is due. */
 export function payrollOpen(state: GameState): boolean {
   return state.payroll.week > 0 || unpaid(state).length > 0;
+}
+
+/** Whether raises are for sale: once a typist reaches its skill cap (see shopRevealed). */
+function raiseShown(state: GameState): boolean {
+  return trainees(state).length > 0 && shopRevealed(state, 'shop:typewriter');
+}
+
+/** A week's event, as the report tells it. */
+export function eventText(state: GameState, e: PayrollEvent): string {
+  const dept = departmentName(state, e.genre) ?? 'the';
+  if (e.kind === 'sick') return `${e.names[0]} is out sick until ${workday.days[Math.floor(e.until / 1440) % 7]}.`;
+  if (e.kind === 'drama') return `Drama in the ${dept} department: ${e.names[0]} and ${e.names[1]} aren't speaking this week.`;
+  return `The ${dept} department threw a party. Spirits are high this week.`;
+}
+
+/**
+ * The Payroll store (Justin, 2026-12-02): last week's report as notes (letters typed,
+ * the week's events, monkeys that stand out), raises, signing every check, then a row
+ * for each monkey (not temps): its week and its check, signed with [enter].
+ */
+function payrollItems(state: GameState, raise: ShopItem): ShopItem[] {
+  const team = state.monkeys.flatMap((m, i) => (isTemp(m) ? [] : [i]));
+  const total = team.reduce((n, i) => n + state.monkeys[i].lastWeek.letters, 0);
+  const due = unpaid(state);
+  const owed = due.reduce((n, i) => n + state.monkeys[i].owed, 0);
+  const report = state.payroll.week;
+  // At most three standouts, so the report stays short however big the office.
+  const standouts = team.flatMap((i) => {
+    const note = weekNote(state, state.monkeys[i]);
+    return note ? [{ text: `${monkeyName(state, i)} ${note}.` }] : [];
+  }).slice(0, 3);
+  return [
+    report > 0 ? { text: `Week ${report} report: ${formatNumber(total)} letters typed.` } : { text: 'The first weekly report comes at the end of the week.' },
+    ...(report > 0 ? (state.payroll.events.length > 0 ? state.payroll.events.map((e) => ({ text: `* ${eventText(state, e)}` })) : [{ text: 'A quiet week.' }]) : []),
+    ...standouts,
+    ...(raiseShown(state) ? [raise] : []),
+    due.length > 0
+      ? { id: 'signall', star: state.currency >= owed, text: 'Sign every check', effect: `${due.length} check${due.length === 1 ? '' : 's'}; a check left a week makes its monkey slower`, cost: [[owed, 'currency']] as [number, Currency][] }
+      : { id: 'signall', text: 'Sign every check', effect: 'every check is signed' },
+    ...team.map((i): ShopItem => {
+      const m = state.monkeys[i];
+      const w = m.lastWeek;
+      const week = isTypist(m) ? `typed ${formatNumber(w.letters)}${total > 0 ? ` (${Math.round((w.letters / total) * 100)}%)` : ''}, earned ${formatNumber(w.earned)}` : 'staff';
+      const effect = `${week}; paid ${Math.round(payShare(m) * 100)}%${paycheckLate(state, m) ? '; LATE' : ''}`;
+      return m.owed > 0
+        ? { id: `sign:${i}`, star: state.currency >= m.owed, text: `Pay ${monkeyName(state, i)}`, effect, cost: [[m.owed, 'currency']] }
+        : { id: `sign:${i}`, text: `Pay ${monkeyName(state, i)}`, effect, blocked: 'paid' };
+    }),
+  ];
 }
 
 /** LATELY's payroll news: a new weekly report, checks to sign, late ones. */
@@ -331,7 +381,7 @@ function payrollNews(state: GameState): string[] {
   const due = unpaid(state);
   const late = due.filter((i) => paycheckLate(state, state.monkeys[i])).length;
   return [
-    ...(!state.payroll.seen && state.payroll.week > 0 ? [`* The week ${state.payroll.week} report is in: [tab] Payroll.`] : []),
+    ...(!state.payroll.seen && state.payroll.week > 0 ? [`* The week ${state.payroll.week} report is in: Payroll in the shop.`] : []),
     ...(due.length > 0 ? [`* Payday: ${due.length} check${due.length === 1 ? '' : 's'} to sign (${formatPrice(due.reduce((n, i) => n + state.monkeys[i].owed, 0))} ${theme.currency}).`] : []),
     ...(late > 0 ? [red(`* ${late} monkey${late === 1 ? "'s" : "s'"} pay is late: ${late === 1 ? 'it types' : 'they type'} slower until you sign.`)] : []),
   ];
@@ -617,12 +667,12 @@ export function renderHomeKeys(state: GameState): string {
  * and difficult to navigate"; then "a popup or dropdown menu button" instead
  * of a bar and arrows). Monkeys and Records each hold a few screens as tabs.
  */
-export type Page = 'home' | 'shop' | 'monkeys' | 'office' | 'research' | 'texts' | 'records' | 'options' | 'payroll';
-export const pages: Page[] = ['home', 'shop', 'monkeys', 'office', 'texts', 'records', 'options', 'payroll', 'research']; // pages unlocked later go last
-export const pageNames: Record<Page, string> = { home: 'Home', shop: 'Shop', monkeys: 'Monkeys', office: 'Office', research: 'Research', texts: 'Texts', records: 'Records', options: 'Options', payroll: 'Payroll' };
+export type Page = 'home' | 'shop' | 'monkeys' | 'office' | 'research' | 'texts' | 'records' | 'options';
+export const pages: Page[] = ['home', 'shop', 'monkeys', 'office', 'texts', 'records', 'options', 'research']; // pages unlocked later go last
+export const pageNames: Record<Page, string> = { home: 'Home', shop: 'Shop', monkeys: 'Monkeys', office: 'Office', research: 'Research', texts: 'Texts', records: 'Records', options: 'Options' };
 /** The pages in the [tab] menu now: Research once the R&D lab is built (Justin, 2026-10-21). */
 export function pagesFor(state: GameState): Page[] {
-  return pages.filter((p) => (p !== 'research' || !!labRoom(state)) && (p !== 'payroll' || payrollOpen(state)));
+  return pages.filter((p) => p !== 'research' || !!labRoom(state));
 }
 export type Tab = 'roster' | 'inventory' | 'statistics' | 'achievements' | 'dictionary';
 export const pageTabs: Partial<Record<Page, Tab[]>> = { monkeys: ['roster', 'inventory'], records: ['statistics', 'achievements', 'dictionary'] };
@@ -869,7 +919,7 @@ export function upgradeColumns(state: GameState, kind: UpgradeKind): { cols: { h
 }
 
 /** The main shop's stores, shown as tabs; [ ] (or left and right) switch between them. Furniture is sold on the office map, research on its own page. */
-export const stores = ['typewriters', 'staff', 'hats'] as const;
+export const stores = ['typewriters', 'staff', 'hats', 'payroll'] as const;
 /** The office map's own shop: one store of every piece of furniture (Justin, 2026-10-21: "combine the furniture store into one large store"). */
 export const officeStores = ['furniture'] as const;
 /** The script page's own shop: the scene, act and play under the cursor. */
@@ -886,7 +936,8 @@ export function openStores(state: GameState, store: Store = 'typewriters', onMap
   if (store === 'script' || store === 'research') return [store];
   if (onMap) return [...officeStores];
   // A store shows once it sells something: Staff with the first monkey, Hats with the first Sentence (Justin, 2026-10-26).
-  return stores.filter((x) => x === 'typewriters' || (x === 'hats' ? shopRevealed(state, 'store:hats') : storeItems(state, x).some((i) => i.id)));
+  // Payroll once a raise is due or the first week ends (Justin, 2026-12-02: "a tab in the home page shop menu").
+  return stores.filter((x) => x === 'typewriters' || (x === 'hats' ? shopRevealed(state, 'store:hats') : x === 'payroll' ? payrollOpen(state) || raiseShown(state) : storeItems(state, x).some((i) => i.id)));
 }
 export const storeNames: Record<Store, string> = {
   typewriters: 'Typewriters',
@@ -895,6 +946,7 @@ export const storeNames: Record<Store, string> = {
   research: 'Research',
   furniture: 'Furniture',
   hats: 'Hats',
+  payroll: 'Payroll',
 };
 
 /** A currency, by its GameState field. */
@@ -1058,8 +1110,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
               cost: [[nextLetter, 'currency']] as [number, Currency][],
             }
           : { id: 'letter', text: 'Buy a letter key', effect: 'every letter is yours', blocked: 'all owned' },
-        // Shown once they matter: a typewriter at the skill cap, keys and slots once unlocked (Justin, 2026-10-26).
-        ...(trainees(state).length > 0 && shopRevealed(state, 'shop:typewriter') ? [typingShop.typewriter] : []),
+        // Shown once they matter: keys and slots once unlocked (Justin, 2026-10-26). Raises are in Payroll.
         ...(shopRevealed(state, 'shop:keys')
           ? [keysUnlocked(state) ? { id: 'keys', text: 'Typewriter keys...', effect: 'letter combos and whole words' } : { text: `Typewriter keys unlock when you own ${typewriterKeys.unlockLetters} letters.` }]
           : []),
@@ -1122,6 +1173,8 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
       if (sectionPrice(state, play) === 0) return [{ text: `You own ${play.title}.` }];
       return [section('section:w', play.genre === 'sonnet' ? 'All the sonnets' : isForeign(play.genre) ? 'The whole text' : 'The whole play', sectionPrice(state, play), `${play.title}, ${lines(play.lines.length)}`)];
     }
+    case 'payroll':
+      return payrollItems(state, typingShop.typewriter);
     case 'hats': {
       const team = state.monkeys.map((_, i) => i).filter((i) => i < 9);
       // Dyeing first, so hats unlocked later go at the bottom.

@@ -79,11 +79,12 @@ describe('the opening', () => {
     expect(ids(s, 'staff')).toEqual(['train', 'hire']);
     // A raise once the monkey reaches its skill cap.
     s.monkeys[0].skill = typing.levelsPerTypewriter;
-    expect(ids(s, 'typewriters')).toEqual(['letter', 'typewriter']);
+    expect(ids(s, 'typewriters')).toEqual(['letter']);
+    expect(ids(s, 'payroll')).toEqual(['typewriter', 'signall', 'sign:0']); // raises are in Payroll (Justin, 2026-12-02)
     // Sentences bring the starting combo and the hats.
     s.sentences = 1;
     expect(ids(s, 'staff')).toEqual(['train', 'hire', 'combo']);
-    expect(openStores(s)).toEqual(['typewriters', 'staff', 'hats']);
+    expect(openStores(s)).toEqual(['typewriters', 'staff', 'hats', 'payroll']);
   });
 
   it('shows everything in the shop for a save from before the opening', () => {

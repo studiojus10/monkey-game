@@ -505,7 +505,7 @@ export function weekNote(state: GameState, m: MonkeyState): string {
   if (team.length < 2) return '';
   const average = team.reduce((n, x) => n + x.lastWeek.letters, 0) / team.length;
   const ratio = m.lastWeek.letters / average - 1;
-  return Math.abs(ratio) < 0.15 ? '' : `typed ${Math.round(Math.abs(ratio) * 100)}% ${ratio > 0 ? 'more' : 'less'} than its department's average`;
+  return Math.abs(ratio) < 0.25 ? '' : `typed ${Math.round(Math.abs(ratio) * 100)}% ${ratio > 0 ? 'more' : 'less'} than its department's average`;
 }
 
 /** Whether the night shift is open: it is once there's a manager (Justin, 2026-12-02). */

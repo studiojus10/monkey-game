@@ -51,7 +51,6 @@ import { officeKeys, inspectSquare, officeMapWidth, renderOffice, renderOfficeHe
 import { renderRoster, rosterActions, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from '../src/cli/roster';
 import { columnBox, promptBox, keyBox, cheapestHire, hirePosts, overlay, renderCandidates, renderPostPopup } from '../src/cli/hiring';
 import { inventoryRows, renderInventory, renderMonkeyPicker } from '../src/cli/inventory';
-import { renderPayroll } from '../src/cli/payroll';
 import { achievementPageRows, dictionaryRowFor, renderAchievements, renderDictionary, renderStats } from '../src/cli/stats';
 import { achievements, lately, monkeyNames } from '../src/game/config';
 import { greekLetters, type PlayData } from '../src/game/plays';
@@ -182,7 +181,7 @@ describe('terminal screen', () => {
     expect(shop).toContain('\n ====');
     expect(shop).toContain(' hello'); // messages still show
     expect(shop).toContain('[1] Faster typing M-1: 0.50 -> 0.63/s, skill 0/10 * 10 Bananas\n');
-    expect(tools).toContain('[2] Give a raise M-1: skill cap 10 -> 20, pay 5% -> 7% * 1,000 Bananas\n');
+    expect(squash(renderScreen(s, '', 'payroll'))).toContain('[1] Give a raise M-1: skill cap 10 -> 20, pay 5% -> 7% * 1,000 Bananas\n');
     expect(tools).toContain('[1] Buy a letter key you choose it (25 left) * 25 Bananas\n'); // the 2nd letter costs no Words
     s.letters.push('A');
     expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) * 85 Bananas\n');
@@ -235,12 +234,12 @@ describe('terminal screen', () => {
     expect(open).toContain('Faster typing');
     expect(open).toContain('[up/down] choose   [enter] buy   [[/]] store   [esc] back   [/] all keys');
     expect(open).not.toContain('SPEED'); // the shop takes the whole screen
-    expect(open).toContain('\n Typewriters   Staff   Hats \n'); // furniture is sold on the office map, research on its own page, scenes on the script page
+    expect(open).toContain('\n Typewriters   Staff   Hats   Payroll \n'); // furniture is sold on the office map, research on its own page, scenes on the script page
     expect(renderScreen(s, '', 'staff', 0, 0)).toMatch(/\x1b\[48;5;236m \[1\] Faster typing/); // the cursor's item
     expect(renderScreen(s, '', 'staff')).not.toContain(highlight(' [1]'));
     expect(renderScreen(s, '', 'staff')).toContain(bold(inverse(' Staff '))); // the open store
     s.currency = 30; // enough for Faster typing and a letter key: a * on those stores
-    expect(plain(renderScreen(s, '', 'hats'))).toContain('\n Typewriters*  Staff*  Hats \n');
+    expect(plain(renderScreen(s, '', 'hats'))).toContain('\n Typewriters*  Staff*  Hats   Payroll \n');
   });
 
   it('celebrates the last line a monkey wrote', () => {
@@ -575,7 +574,7 @@ describe('typewriter keys menu', () => {
     s.letters = 'ABDEGHILNORST'.split('');
     s.keys.push('TH');
     s.stats.words = { THE: 100, LORD: 40, NOR: 12 };
-    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[3] Typewriter keys... letter combos and whole words');
+    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[2] Typewriter keys... letter combos and whole words');
     const text = plain(renderKeysMenu(s));
     expect(text).toContain(' Closest LORD 40/100   NOR 12/100');
     expect(text).toContain(' Owned  TH');
@@ -813,7 +812,7 @@ describe('furniture', () => {
     s.sentences = 200;
     const text = squash(renderShop(s, 'furniture', -1, '', 0, false, undefined, true));
     expect(openStores(s, 'furniture', true)).toEqual(['furniture']); // one store on the office map
-    expect(openStores(s, 'furniture')).toEqual(['typewriters', 'staff', 'hats']); // not in the main shop
+    expect(openStores(s, 'furniture')).toEqual(['typewriters', 'staff', 'hats', 'payroll']); // not in the main shop
     expect(text).not.toContain('Workroom');
     expect(text).toContain('Any piece can stand in any room.');
     expect(text).toContain(' ITEM EFFECT PRICE\n'); // no elements before the feng shui book
@@ -1191,23 +1190,22 @@ describe('Folios on screen', () => {
   });
 });
 
-describe('the Payroll page', () => {
-  it('shows the weekly report, the events and the checks to sign, and opens in the [tab] menu once a week ends', () => {
+describe('the Payroll store', () => {
+  it('shows the weekly report, the events, raises and each monkey\'s check, as a shop tab once a week ends', () => {
     const s = started();
-    expect(pagesFor(s)).not.toContain('payroll');
     s.monkeys.push({ ...createMonkey(), name: 'Bing Bong' });
     s.monkeys[0].week = { letters: 3000, words: 500, lines: 1, earned: 2000 };
     s.monkeys[1].week = { letters: 1000, words: 100, lines: 0, earned: 1000 };
     s.departments = ['comedy'];
     let n = 0;
     endWeek(s, 7 * 1440, () => (n++ < 2 ? 0.99 : 0));
-    expect(pagesFor(s)).toContain('payroll');
-    const text = plain(renderPayroll(s, 0, '', 100));
-    expect(text).toContain('Week 1 report');
+    expect(openStores(s)).toContain('payroll');
+    const text = squash(renderScreen(s, '', 'payroll'));
+    expect(text).toContain('Week 1 report: 4.00K letters typed.');
     expect(text).toContain("Drama in the Comedies department: M-1 and Bing Bong aren't speaking this week.");
-    expect(text).toMatch(/M-1 +3\.00K +75% +2\.00K +5% +100 Bananas/);
     expect(text).toContain('M-1 typed 50% more than its department\'s average.');
-    expect(text).toContain('2 checks to sign: 150 Bananas.');
+    expect(text).toContain('[2] Sign every check 2 checks; a check left a week makes its monkey slower 150 Bananas');
+    expect(text).toContain('[3] Pay M-1 typed 3.00K (75%), earned 2.00K; paid 5% 100 Bananas');
     expect(plain(renderScreen(s))).toContain('* Payday: 2 checks to sign (150 Bananas).');
   });
 });

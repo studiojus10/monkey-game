@@ -925,7 +925,7 @@ export const workday = {
 export const payroll = {
   baseShare: 0.05,
   perRaise: 0.02,
-  graceMinutes: 2 * 1440,
+  graceMinutes: 7 * 1440, // a week (Justin, 2026-12-02)
   lateMood: -0.2,
   performers: { over: 1.25, under: 0.8, chance: 0.1 }, // chance of each
   sickChance: 0.04, // a monkey, each week
