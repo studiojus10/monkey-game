@@ -185,7 +185,7 @@ describe('terminal screen', () => {
     expect(tools).toContain('[2] Portable typewriter M-1: skill cap 10 -> 20 * 1,000 Bananas\n');
     expect(tools).toContain('[1] Buy a letter key you choose it (25 left) * 25 Bananas\n'); // the 2nd letter costs no Words
     s.letters.push('A');
-    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) 85 Bananas + 1 Words\n');
+    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) * 85 Bananas\n');
     expect(shop).toContain('[2] Hire a monkey random stats and trait, you have 1 1,000,000 Bananas\n');
     expect(shop).toContain('[3] Starting combo x1.0 -> x1.1 1 Sentences\n');
   });

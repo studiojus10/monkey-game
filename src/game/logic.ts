@@ -960,20 +960,15 @@ export function letterCost(owned: number): number {
   return Math.ceil(letterShop.baseCost * Math.pow(letterShop.costGrowth, Math.max(0, owned - 1)));
 }
 
-/** Cost in Words of the next letter, given how many you own. */
-export function letterWordsCost(owned: number): number {
-  return Math.floor(letterShop.wordsCostFactor * owned ** letterShop.wordsCostPower);
-}
-
 /** Letters you own plus the ones saved to choose later (state.freeLetters): what the next letter's price counts. */
 export function lettersHeld(state: GameState): number {
   return state.letters.length + state.freeLetters;
 }
 
-/** Whether you have the points and Words for your next letter. */
+/** Whether you have the points for your next letter. */
 export function canAffordLetter(state: GameState): boolean {
   const held = lettersHeld(state);
-  return state.currency >= letterCost(held) && state.words >= letterWordsCost(held);
+  return state.currency >= letterCost(held);
 }
 
 /**
@@ -983,14 +978,13 @@ export function canAffordLetter(state: GameState): boolean {
 export function bankLetter(state: GameState): boolean {
   const held = lettersHeld(state);
   if (state.letters.length === 0 || held >= alphabetSize || !canAffordLetter(state)) return false;
-  state.words -= letterWordsCost(held);
   state.currency -= letterCost(held);
   state.freeLetters++;
   state.letterGiftFor = '';
   return true;
 }
 
-/** Buys a letter you don't own yet for points and Words, or with `free` takes it for one of your free or saved letters (letterGifts, bankLetter). */
+/** Buys a letter you don't own yet for points, or with `free` takes it for one of your free or saved letters (letterGifts, bankLetter). */
 export function buyLetter(state: GameState, letter: string, free = false): boolean {
   const l = letter.toUpperCase();
   if (state.letters.length === 0 || !/^[A-Z]$/.test(l) || state.letters.includes(l)) return false;

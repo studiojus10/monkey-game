@@ -34,7 +34,6 @@ import {
   wordKeySpellsNeeded,
   keysUnlocked,
   letterCost,
-  letterWordsCost,
   lettersHeld,
   canAffordLetter,
   monkeySpeed,
@@ -197,7 +196,7 @@ export function renderLetterPicker(state: GameState, free: boolean, cursor: numb
     .join(' ');
   const title = free
     ? `${state.letterGiftFor ? `A free letter for ${state.letterGiftFor}!` : 'A new letter key!'} Choose one.${state.freeLetters > 1 ? `  (${state.freeLetters} letters to choose)` : ''}`
-    : `Buy a letter for ${priceNamed(letterCost(lettersHeld(state)), state.currency)}${letterWordsCost(lettersHeld(state)) > 0 ? ` and ${priceNamed(letterWordsCost(lettersHeld(state)), state.words, 'words')}` : ''}.`;
+    : `Buy a letter for ${priceNamed(letterCost(lettersHeld(state)), state.currency)}.`;
   return [
     titleBar(state, 'Letters', columns),
     '',
@@ -998,7 +997,6 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
     }
     case 'typewriters': {
       const nextLetter = letterCost(lettersHeld(state));
-      const nextLetterWords = letterWordsCost(lettersHeld(state));
       return [
         // Kept once every letter is owned, so the items under it don't move.
         unownedLetters(state).length > 0 && state.freeLetters > 0
@@ -1014,7 +1012,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
               star: canAffordLetter(state),
               text: 'Buy a letter key',
               effect: `you choose it (${unownedLetters(state).length} left)`,
-              cost: [[nextLetter, 'currency'], ...(nextLetterWords > 0 ? [[nextLetterWords, 'words'] as [number, Currency]] : [])] as [number, Currency][],
+              cost: [[nextLetter, 'currency']] as [number, Currency][],
             }
           : { id: 'letter', text: 'Buy a letter key', effect: 'every letter is yours', blocked: 'all owned' },
         // Shown once they matter: a typewriter at the skill cap, keys and slots once unlocked (Justin, 2026-10-26).

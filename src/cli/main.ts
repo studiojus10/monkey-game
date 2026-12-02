@@ -101,7 +101,6 @@ import {
   chooseFirstLetter,
   moveSlot,
   letterCost,
-  letterWordsCost,
   lettersHeld,
   bankLetter,
   poke,
@@ -535,8 +534,6 @@ function buyItem(id: string): void {
       message = '';
     } else if (state.currency < letterCost(lettersHeld(state))) {
       message = `Not enough ${theme.currency}.`;
-    } else if (state.words < letterWordsCost(lettersHeld(state))) {
-      message = 'Not enough Words. You earn a Word for each different word your monkeys spell.';
     }
   } else if (id === 'hire') {
     startHire();
