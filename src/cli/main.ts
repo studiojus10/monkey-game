@@ -329,6 +329,7 @@ let rosterCursor = 0; // the chosen monkey's place in rosterOrder
 let showingAchievements = false;
 let achievementRow = 0;
 let showingOffice = false;
+let guidingPlant = false; // the landlord's plant: its hint stays on the map until it's put out
 let officeLegend: number | null = null; // the office map's legend: null while hidden, else the item its cursor is on
 let officeCursor: Cell | null = null; // the selected cell on the office map
 let officeGrowing = ''; // id of the room whose new square is being chosen
@@ -1331,7 +1332,15 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
   // The landlord's letter (Justin, 2026-12-02): a popup until closed.
   if (state.rent.letter) {
     if (key.name === 'q') return quit();
-    if (key.name === 'return' || key.name === 'enter' || key.name === 'escape') state.rent.letter = false;
+    if (key.name === 'return' || key.name === 'enter' || key.name === 'escape') {
+      state.rent.letter = false;
+      // The housewarming plant: off to the office, shown how to put it out (Justin, 2026-12-02).
+      if (state.stored.furniture[rentRules.gift]) {
+        openOffice();
+        message = rentRules.giftHint;
+        guidingPlant = true;
+      }
+    }
     return draw();
   }
   // The note with the first play: closed first, then the manuscript shows.
@@ -2046,6 +2055,8 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
 
   if (showingOffice && officeCursor) {
     message = '';
+    if (guidingPlant && state.stored.furniture[rentRules.gift]) message = rentRules.giftHint;
+    else guidingPlant = false;
     const c = officeCursor;
     const here = roomAt(state, c.x, c.y);
     if (offeredBook >= 0) {

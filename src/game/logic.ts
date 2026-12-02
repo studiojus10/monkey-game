@@ -494,6 +494,8 @@ function advanceClock(state: GameState, minutes: number, rng: Rng): void {
     state.rent.due = true;
     state.rent.letter = true;
     announce(state, rentRules.knock);
+    // The package also holds a housewarming gift, in the inventory: the player is shown how to place it.
+    state.stored.furniture[rentRules.gift] = (state.stored.furniture[rentRules.gift] ?? 0) + 1;
   }
 }
 

@@ -33,6 +33,7 @@ import {
   restBoost,
   clockText,
   payRent,
+  furnitureOwned,
   lightsOff,
   rentShare,
   giveTraits,
@@ -2022,6 +2023,7 @@ describe('payroll', () => {
     s.clock = s.rent.firstPaidAt + rent.letterAfterMinutes - 1;
     tick(s, 1, () => 0.99);
     expect(s.rent).toMatchObject({ due: true, letter: true, owed: 0 });
+    expect(furnitureOwned(s, rent.gift)).toBe(1); // the housewarming plant
     // The month ends: rent is a share of what it earned.
     const share = rentShare(s);
     expect(share).toBeCloseTo(rent.baseShare + rent.perSquare * s.office.reduce((n, r) => n + r.cells.length, 0));

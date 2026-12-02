@@ -966,7 +966,10 @@ export const rent = {
     'That favor ends this month. Rent is due at the end of this month, and at the end of every month after.',
     'The bigger your office, the bigger the rent.',
     '- The Landlord',
+    "P.S. Here is a housewarming gift, maybe it will help perk you up when you're feeling down.",
   ],
+  gift: 'plant', // the furniture kind in the landlord's package (Justin, 2026-12-02)
+  giftHint: 'Your office. The plant is in your inventory: press [p] to put it out in the room under the cursor (arrows move it).',
 };
 
 /**
