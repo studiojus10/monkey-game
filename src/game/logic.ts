@@ -916,14 +916,15 @@ function ownedLines(state: GameState, department: Genre | undefined): { byLetter
   return entry;
 }
 
-/** A run of one letter, like AA, AAA or MM: never a word, though the word list has AA and MM. */
+/** A run of one letter, like AA, AAA or MM: never a word from the word list, though it has AA and MM. */
 function isOneLetterRun(word: string): boolean {
   return /^(.)\1+$/.test(word);
 }
 
 /**
  * The dictionary for the player's current letters plus the words of a
- * department's owned scenes (which always count), rebuilt only when they change.
+ * department's owned scenes (which always count, runs of one letter too: the III
+ * of "KING RICHARD III", the Latin II), rebuilt only when they change.
  */
 export function dictionaryFor(state: GameState, department = departmentGenres(state)[0]): Dictionary {
   const genre = textGenre(state, department);
@@ -933,7 +934,7 @@ export function dictionaryFor(state: GameState, department = departmentGenres(st
   const key = [...state.letters].sort().join('') + '|' + state.owned.join('|');
   if (entry?.key !== key) {
     // A foreign text scores only its own words.
-    const words = [...(isForeign(genre) ? [] : wordList), ...ownedLines(state, genre).words].filter((w) => !isOneLetterRun(w));
+    const words = [...(isForeign(genre) ? [] : wordList.filter((w) => !isOneLetterRun(w))), ...ownedLines(state, genre).words];
     entry = { key, dict: new Dictionary(words, lettersFor(state, genre)), letters: snapshot(state.letters), owned: snapshot(state.owned) };
     cached.set(genre ?? '', entry);
   }

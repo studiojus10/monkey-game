@@ -230,6 +230,44 @@ describe('typing', () => {
     }
   });
 
+  it("a text's own words always count, runs of one letter too: the III of KING RICHARD III can be typed and steered by slots", () => {
+    try {
+      setWordList(['II', 'III', 'AA']);
+      setPlays([{ id: 'r', title: 'R', genre: 'history', lines: [[5, 3, 'Ghost', '[To KING RICHARD III]']] }]);
+      const s = startedGame(0);
+      s.departments = ['history'];
+      s.owned = ['r'];
+      s.letters = [...'TOKINGRCHAD'];
+      expect(dictionaryFor(s).isWord('III')).toBe(true); // the line's own word
+      expect(dictionaryFor(s).isWord('II')).toBe(false); // only in the word list
+      expect(dictionaryFor(s).isWord('AA')).toBe(false);
+      s.slots = ['TO', 'KING', 'RICHARD', 'III'].map((word, i) => ({ department: '', position: i + 1, word, on: true }));
+      for (let i = 0; i < 4; i++) typeLetter(s, 0, rng);
+      expect(s.monkeys[0].line.map((x) => x.text)).toEqual(['TO', 'KING', 'RICHARD', 'III']);
+      expect(s.completed.r).toEqual([0]);
+    } finally {
+      setWordList([]);
+      setPlays([]);
+    }
+  });
+
+  it('a Latin line with a run of one letter (II) can be typed', () => {
+    try {
+      setPlays([{ id: 'natura', title: 'N', genre: 'latin', lines: [[1, 12, '', 'sed ii,']] }]);
+      const s = startedGame(0);
+      s.departments = ['greek'];
+      s.owned = ['natura:1.12']; // the Latin text is found: the Classical department
+      s.classical = 'latin';
+      s.letters = ['A'];
+      expect(dictionaryFor(s, 'greek').isWord('II')).toBe(true);
+      s.slots = ['SED', 'II'].map((word, i) => ({ department: 'greek', position: i + 1, word, on: true }));
+      for (let i = 0; i < 2; i++) typeLetter(s, 0, rng);
+      expect(s.completed.natura).toEqual([0]);
+    } finally {
+      setPlays([]);
+    }
+  });
+
   it('pets the chosen typing monkey, or the least happy one', () => {
     const s = startedGame(0);
     chooseFirstLetter(s, 'i');
