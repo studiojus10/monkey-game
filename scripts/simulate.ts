@@ -64,8 +64,6 @@ import {
   tick,
   upgradeManager,
   managerUpgradeCost,
-  folioPagesNow,
-  folioMultiplier,
   typewriterCost,
   typingUpgradeCost,
   assignMonkey,
@@ -248,8 +246,7 @@ while (t < end) {
         `points ${s.currency.toExponential(2)} (earned ${s.totalEarned.toExponential(2)}), Lines ${s.lines}, Sentences ${s.sentences} (${s.stats.chainSentences} from chains), Words ${s.words}, ` +
         `skill ${s.monkeys.map((m) => m.skill).join('/')}, rooms ${s.office.length}, ` +
         `scenes owned ${s.owned.length}, lines in reach ${availablePlays().reduce((n, p) => n + reachableLines(s, p.id).length, 0)}, ` +
-        `departments ${departmentGenres(s).length}, managers ${s.monkeys.filter((m) => m.manager).map((m) => m.managerLevel).join('/') || '-'}, ` +
-        `Folio pages ${folioPagesNow(s)} (would make points x${folioMultiplier({ ...s, folioPages: s.folioPages + folioPagesNow(s) }).toFixed(2)})`,
+        `departments ${departmentGenres(s).length}, managers ${s.monkeys.filter((m) => m.manager).map((m) => m.managerLevel).join('/') || '-'}`,
     );
     if (process.env.SIM_SAVE) writeFileSync(`${process.env.SIM_SAVE.replace(/\.json$/, '')}-${Math.round(t / 3600)}h.json`, serialize(s));
     nextReport += 3600 * (hours > 24 ? 6 : 1);

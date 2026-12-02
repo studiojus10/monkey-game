@@ -2,10 +2,7 @@ import { GAME_VERSION } from '../version';
 import { records, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening } from '../game/config';
 import {
   availableKeys,
-  canPublishFolio,
   folioMultiplier,
-  folioMultiplierAfter,
-  folioPagesNow,
   furnitureSpot,
   hatCost,
   hatsOwned,
@@ -502,7 +499,6 @@ function latelyLines(state: GameState, message: string, columns = 0, news = late
     ...(l.longSentence.length > 0 ? [sentence(`Longest sentence lately (${l.longSentence.length} words)`, l.longSentence)] : []),
     ...[...lastLineText(state), ...lastMilestoneText(state)].map((t) => dim(t.replace(/^\* /, ''))),
     ...l.news.filter((n) => state.stats.secondsTyping - n.at <= latelyRules.windowSeconds).filter((_, i, all) => i >= all.length - news).map((n) => `* ${n.text}`),
-    ...folioOffer(state),
     ...(departmentPicks(state) > 0 && departmentGenres(state).length > 0 ? ['* You can open a new department in the Staff store.'] : []),
     ...(canBuildLab(state) ? ['* You can build an R&D lab on the office map ([o], then [n]).'] : []),
     ...(canBuildHR(state) ? [`* You can build an ${hr.name} Department on the office map ([o], then [n]).`] : []),
@@ -532,7 +528,6 @@ function homeKeys(state: GameState, columns: number): string[] {
       ['enter', 'details'],
       ['h', theme.pokeAction],
       ['space', 'open shop'], // the button to open the shop, as [esc] closes it (Justin, 2026-10-26)
-      ...(canPublishFolio(state) ? [['f', 'publish a Folio'] as [string, string]] : []),
       ['/', 'all keys'],
       ['q', 'quit'],
     ], columns),
@@ -568,7 +563,6 @@ export function renderHomeKeys(state: GameState): string {
     ]),
     ...group('ANY TIME', [['?', `flip a coin: double all your ${theme.currency} or lose them all`]]),
     ...group('GAME', [
-      ...(canPublishFolio(state) ? [['f', 'publish a Folio and start over'] as [string, string]] : []),
       ['s', 'save now (the game also saves on its own)'],
       ['tab 0', 'restart: start a new game (in the [tab] menu)'],
       ['`', 'dev tools'],
@@ -1531,23 +1525,6 @@ function milestoneSummary(state: GameState): string[] {
     ...(state.folios > 0 ? [`Folio bananas ${formatMultiplier(folioMultiplier(state))} (${plural(state.folios, 'Folio')} published)`] : []),
   ];
   return parts.length > 0 ? [parts.join('   ')] : [];
-}
-
-/** The offer to publish a Folio, once a play is finished. */
-export function folioOffer(state: GameState): string[] {
-  if (!canPublishFolio(state)) return [];
-  const pages = folioPagesNow(state);
-  return [`* You can publish a Folio: [f] start over with ${count(pages)} more pages, bananas ${formatMultiplier(folioMultiplierAfter(state))} for good.`];
-}
-
-/** The question before publishing a Folio. */
-export function folioPrompt(state: GameState): string {
-  const pages = folioPagesNow(state);
-  return (
-    `Publish a Folio? Everything starts over: monkeys, letters, office, script and currencies. ` +
-    `You keep achievements and statistics, and the Folio gains ${count(pages)} pages (one per line written, finished plays twice): ` +
-    `bananas ${formatMultiplier(folioMultiplierAfter(state))} for good (each Folio multiplies the last).`
-  );
 }
 
 function lastMilestoneText(state: GameState): string[] {

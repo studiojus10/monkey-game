@@ -8,7 +8,6 @@ import {
   chooseFirstLetter,
   hireFor,
   posts,
-  publishFolio,
   recordChain,
   recordCount,
   recordsRoom,
@@ -89,7 +88,6 @@ describe('the Records department', () => {
     expect(bookRows(s, 'records-1')[0]).toBe('  1. SENTENCE 0');
     const loaded = deserialize(serialize(s))!;
     expect(loaded.recordBooks).toEqual(s.recordBooks);
-    expect(publishFolio(s)!.recordBooks).toEqual(s.recordBooks);
   });
 });
 

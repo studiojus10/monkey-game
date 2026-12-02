@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { maxSimulatedLettersPerSecond, petting, achievements, folio, combo, departmentRules, managers, managerOffice, sonnetRewards, letterShop, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing } from '../src/game/config';
+import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, letterShop, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing } from '../src/game/config';
 import {
   applyOfflineProgress,
   moveRoomBy,
@@ -16,10 +16,7 @@ import {
   allowedIn,
   worksIn,
   achievementValue,
-  canPublishFolio,
-  folioPagesNow,
   folioMultiplier,
-  publishFolio,
   checkAchievements,
   setLineWidth,
   pieceSize,
@@ -106,7 +103,7 @@ import {
   poke,
   tick,
   typeLetter,
-  playerPress,
+  achievementOpen,
   typingUpgradeCost,
   buySection,
   chooseStarterPlay,
@@ -349,11 +346,6 @@ describe('typing', () => {
     expect(buyLetter(s, 'z', true)).toBe(true); // but the free one
     expect(s.freeLetters).toBe(0);
     expect(buyLetter(s, 'q', true)).toBe(false);
-    s.freeLetters = 1;
-    s.completed = { test: [0] };
-    const next = publishFolio(Object.assign(s, { playsDone: ['test'] }))!;
-    expect(next.letterGifts).toEqual(['first-hire']); // Folios keep them: each is given once, ever
-    expect(next.freeLetters).toBe(1);
   });
 });
 
@@ -2328,63 +2320,14 @@ describe('achievements', () => {
   });
 });
 
-describe('publishing a Folio', () => {
-  const play = {
-    id: 'folio-test',
-    title: 'Folio Test',
-    lines: [
-      [1, 1, 'A', 'I.'],
-      [1, 1, 'B', 'I.'],
-      [1, 2, 'A', 'I.'],
-    ] as [number, number, string, string][],
-  };
-  afterEach(() => setPlays([]));
-
-  it('opens once a play is finished, and banks a page per line written plus each finished play again', () => {
-    setPlays([play]);
+describe('Folios', () => {
+  it('no longer reset the game: finishing a play offers nothing, and old Folios keep their bonus', () => {
     const s = startedGame(0);
-    expect(canPublishFolio(s)).toBe(false);
-    expect(publishFolio(s)).toBeNull();
-    s.completed = { 'folio-test': [0, 1, 2], other: [5] };
-    s.playsDone = ['folio-test'];
-    expect(canPublishFolio(s)).toBe(true);
-    expect(folioPagesNow(s)).toBe(4 + 3 * folio.finishedPlayPages);
-  });
-
-  it('starts over, keeping achievements, statistics, options and the Folio, which raises points for good', () => {
-    setPlays([play]);
-    const s = startedGame(0);
-    chooseFirstLetter(s, 'i');
-    s.currency = s.sentences = 1e9;
-    s.monkeys.push(createMonkey());
-    s.completed = { 'folio-test': [0, 1, 2] };
-    s.playsDone = ['folio-test'];
-    s.stats.pets = 5;
-    s.achievements = ['first-pet'];
-    s.settings.autoPlaceFurniture = false;
-    const next = publishFolio(s)!;
-    expect(next.currency).toBe(0);
-    // Back to the start: the player alone at the typewriter with A.
-    expect(next.monkeys).toHaveLength(0);
-    expect(next.player).not.toBeNull();
-    expect(next.letters).toEqual(['A']);
-    expect(next.playsDone).toEqual([]);
-    expect(next.folios).toBe(1);
-    expect(next.folioPages).toBe(6);
-    expect(next.stats.pets).toBe(5);
-    expect(next.settings.autoPlaceFurniture).toBe(false);
-    expect(next.achievements).toEqual(['first-pet', 'first-folio']);
-    expect(folioMultiplier(next)).toBeCloseTo(1 + 6 * folio.bonusPerPage);
-    // A second Folio multiplies the first.
-    next.completed = { 'folio-test': [0, 1, 2] };
-    next.playsDone = ['folio-test'];
-    const third = publishFolio(next)!;
-    expect(third.folios).toBe(2);
-    expect(third.folioPages).toBe(12);
-    playerPress(third, rng);
-    // Folios multiply each other.
-    expect(folioMultiplier(third)).toBeCloseTo((1 + 6 * folio.bonusPerPage) ** 2);
-    expect(third.currency).toBeCloseTo((1 + 6 * folio.bonusPerPage) ** 2); // the word A pays 1 point, times the Folios
+    s.playsDone = ['test'];
+    expect(achievementOpen(s, achievements.find((a) => a.stat === 'folios')!)).toBe(false);
+    s.folios = 1;
+    s.folioBoost = 1.5;
+    expect(folioMultiplier(s)).toBe(1.5);
   });
 });
 

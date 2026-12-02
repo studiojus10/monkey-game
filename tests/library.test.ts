@@ -11,7 +11,6 @@ import {
   libraryFull,
   bookTitle,
   pointsMultiplier,
-  publishFolio,
   setPlays,
   shelveBooks,
   tick,
@@ -96,18 +95,6 @@ describe('the Library', () => {
     s.recordBooks = [['KINGS LOVE GOLD', 'HE IS DEAD']];
     expect(bookTitle('records-1', s)).toBe('"KINGS LOVE GOLD"');
     expect(bookTitle('records-2', s)).toBe('Records, volume 2');
-  });
-
-  it('keeps its books and galleries through a Folio, which is shelved too', () => {
-    const s = started();
-    s.playsDone.push('a');
-    buyRoom(s, 'library');
-    s.galleries = 3;
-    const next = publishFolio(s)!;
-    expect(next.shelved).toEqual(['a', 'folio-1']);
-    expect(next.galleries).toBe(3);
-    expect(canBuildLibrary(next)).toBe(true);
-    expect(deserialize(serialize(next))!.shelved).toEqual(['a', 'folio-1']);
   });
 
   it('draws its galleries as hexagons and opens a shelved book', () => {

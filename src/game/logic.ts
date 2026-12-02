@@ -36,7 +36,6 @@ import {
   lately,
   achievements,
   type Achievement,
-  folio,
   fengShui,
   managerDesk,
   managerOffice,
@@ -62,7 +61,7 @@ import {
   type Unlock,
 } from './config';
 import { allGenres, buildPlay, departmentOf, genres, greekLetters, isForeign, playGenres, type Genre, type Play, type PlayData, type Scene } from './plays';
-import { createInitialState, createMonkey, monkeyNameFor, rectangle, type Candidate, type Furniture, type GameState, type Room, type MonkeyState, type SafeState, type TelegramState, type Pin, type Segment, type WordSlot } from './state';
+import { createMonkey, monkeyNameFor, rectangle, type Candidate, type Furniture, type GameState, type Room, type MonkeyState, type SafeState, type TelegramState, type Pin, type Segment, type WordSlot } from './state';
 import { Dictionary, readLetter, wordPoints, type ReadEvent } from './words';
 import { addWindow, autoConnect, connectedRooms, doorBetween, doorToTouching, loungeOf, moveRoom, placeRoom, roomCanUse, roomFits, tidyDoors, touchingRooms, type Square } from './layout';
 import { chiHappiness, roomChi, spaceFactor, squareRank, varietyBonus } from './fengshui';
@@ -334,54 +333,9 @@ export function pointsMultiplier(state: GameState, m?: MonkeyState): number {
   return (1 + state.pointsBonus) * (1 + happiness(state, m && monkeyGenre(state, m))) * folioMultiplier(state) * (m ? 1 + traitBonus(state, m, 'pay') : 1) * (1 + researchBonus(state, 'points')) * (1 + libraryBonus(state));
 }
 
-/** Points are multiplied by this for good: every Folio published multiplies it by 1 + its pages x bonusPerPage. */
+/** Points are multiplied by this for good: every Folio published (before publishing was taken out, 2026-12-02) multiplied it by 1 + its pages x bonusPerPage. */
 export function folioMultiplier(state: GameState): number {
   return state.folioBoost;
-}
-
-/** What folioMultiplier would be after publishing a Folio now. */
-export function folioMultiplierAfter(state: GameState): number {
-  return state.folioBoost * (1 + folioPagesNow(state) * folio.bonusPerPage);
-}
-
-/** Whether a Folio can be published: a whole play is finished. */
-export function canPublishFolio(state: GameState): boolean {
-  return state.playsDone.length > 0;
-}
-
-/** Pages publishing a Folio now would bank: a page per line written, and the lines of each finished play once more. */
-export function folioPagesNow(state: GameState): number {
-  const written = Object.values(state.completed).reduce((n, lines) => n + lines.length, 0);
-  const finished = state.playsDone.reduce((n, id) => n + (getPlay(id)?.lines.length ?? 0), 0);
-  return written + finished * folio.finishedPlayPages;
-}
-
-/**
- * Publishes a Folio: the prestige reset. Returns the new game, started over
- * but keeping achievements, statistics, options and the Folio (its pages
- * raise points for good). Returns null if no play is finished yet.
- */
-export function publishFolio(state: GameState): GameState | null {
-  if (!canPublishFolio(state)) return null;
-  shelveBooks(state);
-  const next = createInitialState(state.lastSaved);
-  next.folios = state.folios + 1;
-  next.shelved = [...state.shelved, `folio-${next.folios}`];
-  next.galleries = state.galleries;
-  next.recordBooks = state.recordBooks;
-  next.recordDraft = state.recordDraft;
-  next.recordCatch = state.recordCatch;
-  next.folioPages = state.folioPages + folioPagesNow(state);
-  next.folioBoost = folioMultiplierAfter(state);
-  next.achievements = [...state.achievements];
-  next.letterGifts = [...state.letterGifts];
-  next.freeLetters = state.freeLetters;
-  next.letterGiftFor = state.letterGiftFor;
-  next.stats = state.stats;
-  next.settings = state.settings;
-  next.introSeen = state.introSeen;
-  checkAchievements(next);
-  return next;
 }
 
 /** Typing speed is multiplied by this; finished acts raise it. */
@@ -2690,7 +2644,7 @@ export function achievementOpen(state: GameState, a: Achievement): boolean {
     case 'typewriter': return shopRevealed(state, 'shop:typewriter');
     case 'keys': return keysUnlocked(state);
     case 'slots': return slotsUnlocked(state);
-    case 'folios': return state.folios > 0 || canPublishFolio(state);
+    case 'folios': return state.folios > 0;
     default: return true;
   }
 }

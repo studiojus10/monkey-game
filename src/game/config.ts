@@ -897,22 +897,13 @@ export const petting = {
 };
 
 /**
- * Publishing a Folio (the prestige reset), open once a whole play is
- * finished (Justin, 2026-10-14: the player chooses when). Everything starts
- * over except achievements, statistics, options and the Folio itself, which
- * keeps a page for every play line written, in every department, plus
- * finishedPlayPages more per line of each finished play. Every page banked
- * raises points by bonusPerPage for good. Placeholders.
- */
-/**
- * Folios (Justin, 2026-10-14: "late game numbers get REALLY big; Folios
- * could feed bigger multipliers"): each Folio multiplies bananas by 1 + its
- * pages x bonusPerPage, and Folios multiply each other, so every one
- * published makes the next count for more.
+ * Folios: publishing one was the prestige reset (start over, bananas x
+ * (1 + pages x bonusPerPage) for good, Folios multiplying each other).
+ * Justin took publishing and its reset out on 2026-12-02, to come back later
+ * in another form; saves that published Folios keep their bonus.
  */
 export const folio = {
-  bonusPerPage: 0.001, // +0.1% points a page: a finished Midsummer (2,160 lines, counted twice) is about x5.3
-  finishedPlayPages: 1,
+  bonusPerPage: 0.001, // +0.1% points a page (still read by save.ts for old saves)
 };
 
 /**

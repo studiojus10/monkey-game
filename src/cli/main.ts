@@ -112,14 +112,11 @@ import {
   setPlays,
   setWordList,
   setLineWidth,
-  publishFolio,
-  canPublishFolio,
   flipCoin,
   moveHat,
   hatKey,
   storedFitting,
   swapTypewriters,
-  folioMultiplier,
   tick,
   togglePin,
   toggleSlot,
@@ -144,7 +141,7 @@ import {
 import { deserialize, SAVE_VERSION, save, saveVersions } from '../game/save';
 import { GAME_VERSION } from '../version';
 import { createInitialState, type Door, type GameState, type Room, type Side } from '../game/state';
-import { formatMultiplier, formatNumber, setScientific, formatPrice } from '../format';
+import { formatNumber, setScientific, formatPrice } from '../format';
 import { fileStorage } from './fileStorage';
 import { copyProfile, deleteProfile, maxProfileName, profileInfo, profilePath, profileSlots, readProfiles, renameProfile, writeProfiles, type ProfileInfo } from './profiles';
 import {
@@ -162,7 +159,6 @@ import {
   renderHomeKeys,
   homeView,
   homeViews,
-  folioPrompt,
   lineRoom,
   renderScript,
   renderContents,
@@ -287,7 +283,6 @@ function loadGame(): string {
 
 let message = loadGame();
 let confirmingReset = false;
-let confirmingFolio = false;
 /** The yes-or-no question open as a popup (see ask), answered by the next key. */
 let confirmQuestion: { question: string; yes: string } | null = null;
 let confirmCursor = -1;
@@ -782,7 +777,7 @@ function goHome(): void {
 function currentPage(drawn = false): Page | null {
   const over = upgrading || bossMenu >= 0 || picker || choosingPost || keyMenu || pageMenu || pickerOpen() || namingMonkey >= 0 || confirmingFire;
   if ((over && !drawn) || flipping || readingTelegrams || readingShelf || showingLibrary || pickingLetter || giving || hiring || hiringTemps) return null;
-  if (confirmingReset || confirmingFolio || showingHelp || showingDev || showingKeys || showingSlots) return null;
+  if (confirmingReset || showingHelp || showingDev || showingKeys || showingSlots) return null;
   if (showingOffice) return readingBook || readingManagerBook || officeHelp ? null : 'office';
   if (showingInventory || showingRoster) return 'monkeys';
   if (showingScript) return 'texts';
@@ -952,7 +947,7 @@ function draw() {
   // A free letter pops up the letter picker, once nothing else is waiting on an answer.
   // Only a new one: letters saved for later wait in the shop.
   if (state.freeLetters < freeLettersSeen) freeLettersSeen = state.freeLetters;
-  if (!pickingLetter && state.freeLetters > freeLettersSeen && unownedLetters(state).length > 0 && !pickerOpen() && !giving && namingMonkey < 0 && !confirmingFolio) {
+  if (!pickingLetter && state.freeLetters > freeLettersSeen && unownedLetters(state).length > 0 && !pickerOpen() && !giving && namingMonkey < 0) {
     freeLettersSeen = state.freeLetters;
     pickingLetter = 'free';
     letterCursor = 0;
@@ -1149,7 +1144,7 @@ function toFirstChoice(): boolean {
   else if (picker) pickerCursor = 0;
   else if (linePicker()) pickCursor = 0;
   else if (pickingLetter) letterCursor = 0;
-  else if (flipping || readingTelegrams || readingShelf || namingMonkey >= 0 || confirmingReset || confirmingFolio || confirmingFire) return false;
+  else if (flipping || readingTelegrams || readingShelf || namingMonkey >= 0 || confirmingReset || confirmingFire) return false;
   else if (showingLibrary) libraryCursor = 0;
   else if (giving || hiring || hiringTemps || showingOptions || showingDev || showingKeys) menuCursor = 0;
   else if (showingInventory) invRow = invCol = 0;
@@ -1405,18 +1400,6 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     }
   }
 
-  if (confirmingFolio) {
-    confirmingFolio = false;
-    const next = key.name === 'y' ? publishFolio(state) : null;
-    if (next) {
-      const gained = next.folioPages - state.folioPages;
-      state = next;
-      save(state, storage);
-      message = `You published Folio #${state.folios}: +${formatNumber(gained)} pages. Bananas ${formatMultiplier(folioMultiplier(state))} for good. The monkeys start again.`;
-    } else message = 'Not published. The monkeys keep typing.';
-    return draw();
-  }
-
   // The save profiles screen (Options [6]): naming a profile and confirming a delete take every key.
   if (namingProfile >= 0) {
     if (key.name === 'escape') {
@@ -1624,7 +1607,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     if (key.name === 'escape' || key.name === 'q' || key.name === 'return' || key.name === 'enter') readingTelegrams = false;
     return draw();
   }
-  if (str === '?' && namingMonkey < 0 && slotWordDraft === null && !confirmingFolio && !confirmingReset && !confirmingFire) {
+  if (str === '?' && namingMonkey < 0 && slotWordDraft === null && !confirmingReset && !confirmingFire) {
     openFlip();
     return draw();
   }
@@ -2508,9 +2491,6 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
   } else if (str === 'w') {
     showingDictionary = true;
     dictionaryRow = 0;
-  } else if (str === 'f' && canPublishFolio(state)) {
-    confirmingFolio = true;
-    ask(folioPrompt(state), 'Publish the Folio');
   } else if (key.name === 's') {
     save(state, storage);
     message = `Saved to ${savePath}.`;

@@ -10,7 +10,6 @@ import {
   maxMonkeyLines,
   renderKeysMenu,
   renderLine,
-  folioPrompt,
   lineRoom,
   renderScreen,
   upgradeColumns,
@@ -1176,16 +1175,12 @@ describe('achievements on screen', () => {
   });
 });
 
-describe('publishing a Folio on screen', () => {
-  it('offers it once a play is finished, and shows the bonus after', () => {
+describe('Folios on screen', () => {
+  it('offers no Folio when a play is finished, and shows an old Folio bonus', () => {
     const s = started();
-    expect(plain(renderScreen(s))).not.toContain('publish a Folio');
     s.completed = { test: [0, 1] };
     s.playsDone = ['test'];
-    const text = plain(renderScreen(s));
-    expect(text).toContain('* You can publish a Folio: [f] start over with 4 more pages, bananas x1.00 for good.');
-    expect(text).toContain('[f] publish a Folio');
-    expect(folioPrompt(s)).toContain('bananas x1.00 for good (each Folio multiplies the last).');
+    expect(plain(renderScreen(s))).not.toContain('Folio');
     s.folios = 1;
     s.folioPages = 500;
     s.folioBoost = 1.5;

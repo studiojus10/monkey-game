@@ -37,7 +37,7 @@ export const devTools: DevTool[] = [
     },
   },
   {
-    label: 'Finish the first play you own (to try publishing a Folio)',
+    label: 'Finish the first play you own',
     apply(state) {
       const play = getPlay(state.owned[0]?.split(':')[0] ?? '');
       if (!play) return;
