@@ -180,8 +180,8 @@ describe('terminal screen', () => {
     expect(shop.split('\n')[0]).toContain(' INFINITE MONKEYS ');
     expect(shop).toContain('\n ====');
     expect(shop).toContain(' hello'); // messages still show
-    expect(shop).toContain('[1] Faster typing M-1: 0.50 -> 0.63/s, skill 0/10 * 10 Bananas\n');
-    expect(squash(renderScreen(s, '', 'payroll'))).toContain('[1] Give a raise M-1: skill cap 10 -> 20, pay 5% -> 7% * 1,000 Bananas\n');
+    expect(shop).toContain('[1] Faster typing M-1: 0.50 -> 0.63/s, skill 0/5 * 10 Bananas\n');
+    expect(squash(renderScreen(s, '', 'payroll'))).toContain('[1] Give a raise M-1: skill cap 5 -> 10, pay 5% -> 6% * 1,000 Bananas\n');
     expect(tools).toContain('[1] Buy a letter key you choose it (25 left) 1 Words\n'); // letters cost Words only
     s.letters.push('A');
     s.words = 2;
@@ -1687,7 +1687,7 @@ describe('upgrade popups', () => {
     expect(typists.monkeys).toEqual([[0, 1], [2]]);
     const box = columnBox('Faster typing for which monkey?', typists.cols, { col: 1, row: 0 }, '[esc] done', 100).map(plain);
     expect(box[3]).toMatch(/Comedies +Tragedies/);
-    expect(box[4]).toMatch(/Clown +skill 0\/10 +10 Bananas +Mourner/);
+    expect(box[4]).toMatch(/Clown +skill 0\/5 +10 Bananas +Mourner/);
     expect(box[5]).toContain('Fool');
     expect(columnBox('x', typists.cols, { col: 1, row: 0 }, '', 100).join('\n')).toContain(`\x1b[48;5;236m${typists.cols[1].cells[0][0]}`); // the chosen monkey
     const managers = upgradeColumns(s, 'manager');

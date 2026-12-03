@@ -237,7 +237,7 @@ export const typing = {
   speedPerLevel: 1.25,
   upgradeBaseCost: 10,
   upgradeCostGrowth: 1.5,
-  levelsPerTypewriter: 10,
+  levelsPerTypewriter: 5, // a raise every 5 levels (Justin, 2026-12-03; was 10): slows typing and makes Bananas matter for progress
   typewriterBaseCost: 1000, // points for the 2nd typewriter
   typewriterCostGrowth: 25, // x per typewriter after that
 };
@@ -950,7 +950,7 @@ export const workday = {
 export const payroll = {
   periodWeeks: 2, // paychecks (and the report) every two weeks (Justin, 2026-12-02)
   baseShare: 0.05,
-  perRaise: 0.02,
+  perRaise: 0.01, // 1% a raise (Justin, 2026-12-03; was 2% when raises came every 10 levels)
   graceMinutes: 7 * 1440, // a week (Justin, 2026-12-02)
   lateMood: -0.2,
   performers: { over: 1.25, under: 0.8, chance: 0.1 }, // chance of each
