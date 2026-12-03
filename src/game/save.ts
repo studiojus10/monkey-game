@@ -1,4 +1,4 @@
-import { desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
+import { accounting, accountingTraits, desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
 import { earlyShopKeys, furnishOffice, slotCost } from './logic';
 import { addWindow, layOutOffice, tidyDoors } from './layout';
 import { monkeyNameFor, createInitialState, createMonkey, type Door, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats, type WeekStats } from './state';
@@ -242,23 +242,25 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       hat: [str(m?.hat), ...strings((m as { accessories?: unknown })?.accessories)].find((id) => hats.some((h) => h.id === id)) ?? '',
       hatColor: hatColors.some((c) => c.id === m?.hatColor) ? str(m?.hatColor) : '',
       petHappiness: Math.min(petting.maxHappiness, Math.max(0, num(m?.petHappiness, 0))),
-      trait: traits.some((t) => t.id === m?.trait) ? str(m?.trait) : '',
+      trait: [...traits, ...accountingTraits].some((t) => t.id === m?.trait) ? str(m?.trait) : '',
       // Stats outside their range (or missing, in old saves) are picked again.
       speedStat: inStatRange(num(m?.speedStat, 0)) ? num(m?.speedStat, 0) : 0,
       stamina: inStatRange(num(m?.stamina, 0)) ? num(m?.stamina, 0) : 0,
       tempLeft: Math.max(0, num(m?.tempLeft, 0)),
       worked: Math.max(0, num(m?.worked, 0)),
       number: Math.max(0, Math.floor(num(m?.number, 0))),
+      duty: m?.department === accounting.id && accounting.duties.some((d) => d.id === m?.duty) ? str(m?.duty) : '',
       // Feelings about each job; jobs missing (added since the save) are picked when the game runs.
+      // Accounting's feeling is picked when a monkey becomes a clerk (assignClerk), so it isn't in monkeyStats.jobs.
       jobs: Object.fromEntries(
-        monkeyStats.jobs
-          .map((j) => [j.id, (m?.jobs as Record<string, unknown> | undefined)?.[j.id]])
+        [...monkeyStats.jobs.map((j) => j.id), accounting.id]
+          .map((id) => [id, (m?.jobs as Record<string, unknown> | undefined)?.[id]])
           .filter(([, f]) => monkeyStats.feelings.some((x) => x.id === f)) as [string, string][],
       ),
     });
     const isCell = (c: unknown): c is [number, number] => Array.isArray(c) && c.length === 2 && c.every((n) => Number.isInteger(n));
     const rooms: Room[] = (Array.isArray(s.office) ? (s.office as Partial<Room>[]) : [])
-      .filter((r) => r && typeof r.id === 'string' && (r.kind === 'department' || r.kind === 'break' || r.kind === 'office' || r.kind === 'lab' || r.kind === 'hr' || r.kind === 'marketing' || r.kind === 'codebreaking' || r.kind === 'library' || r.kind === 'records') && Array.isArray(r.cells))
+      .filter((r) => r && typeof r.id === 'string' && (r.kind === 'department' || r.kind === 'break' || r.kind === 'office' || r.kind === 'lab' || r.kind === 'hr' || r.kind === 'marketing' || r.kind === 'codebreaking' || r.kind === 'library' || r.kind === 'records' || r.kind === 'accounting') && Array.isArray(r.cells))
       .map((r) => ({ id: r.id!, kind: r.kind!, department: str(r.department), cells: r.cells!.filter(isCell).map(([x, y]) => [x, y] as [number, number]), ...(num(r.bought, 0) >= 1 ? { bought: Math.floor(num(r.bought, 0)) } : {}) }))
       .filter((r) => r.cells.length > 0);
     const completed: Record<string, number[]> = {};
@@ -471,6 +473,10 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
         warned: Math.max(0, Math.floor(num(s.rent?.warned, 0))),
         earned: Math.max(0, num(s.rent?.earned, 0)),
       },
+      accountingOpen: s.accountingOpen === true,
+      bankOpen: s.bankOpen === true,
+      credits: Math.max(0, num(s.credits, 0)),
+      interestLevel: Math.max(0, Math.floor(num(s.interestLevel, 0))),
       payroll: { week: Math.max(0, Math.floor(num(s.payroll?.week, 0))), events: (Array.isArray(s.payroll?.events) ? s.payroll.events : []).filter((e) => ['sick', 'drama', 'party'].includes(e?.kind)).map((e) => ({ kind: e.kind, names: strings(e.names), genre: str(e.genre), until: num(e.until, 0) })), seen: s.payroll?.seen !== false },
       folios: Math.max(0, Math.floor(num(s.folios, 0))),
       folioPages: Math.max(0, Math.floor(num(s.folioPages, 0))),

@@ -323,6 +323,7 @@ export const office = {
     codebreaking: 24,
     records: 24,
     library: 24,
+    accounting: 24,
   } as Record<RoomKind, number>,
 };
 
@@ -359,7 +360,7 @@ export interface FurnitureKind {
 }
 
 /** The kinds of room: a department's room (its monkeys' desks), a break room, or a department's manager's office. */
-export type RoomKind = 'department' | 'break' | 'office' | 'lab' | 'hr' | 'marketing' | 'codebreaking' | 'library' | 'records';
+export type RoomKind = 'department' | 'break' | 'office' | 'lab' | 'hr' | 'marketing' | 'codebreaking' | 'library' | 'records' | 'accounting';
 
 /** The five feng shui elements. A room with all five is balanced. */
 export type Element = 'wood' | 'fire' | 'earth' | 'metal' | 'water';
@@ -508,6 +509,9 @@ export interface Trait {
   rest?: [number, number];
   /** What it does to every other monkey in its room, all the time (0.05 = +5%): their happiness and their typing speed. */
   room?: { happiness?: number; speed?: number };
+  /** An accounting trait's savings on the bills its clerk pays (0.1 = 10% less; see accountingTraits), only on `duties` if given. */
+  discount?: number;
+  duties?: string[];
 }
 
 export const traits: Trait[] = [
@@ -988,6 +992,84 @@ export const rent = {
   ],
   gift: 'plant', // the furniture kind in the landlord's package (Justin, 2026-12-02)
   giftHint: 'Your office. The plant is in your inventory: press [p] to put it out in the room under the cursor (arrows move it).',
+};
+
+/**
+ * Accounting (Justin, 2026-12-03): a department that automates paying for
+ * things: "paying monkey salary/signing checks, paying for rent, paying for
+ * power, etc.". PREPARED ONLY: nothing opens it yet (state.accountingOpen
+ * stays false until Justin picks how it unlocks). Once open it works like the
+ * other staff departments (Justin, 2026-12-03: "accountant should get its own
+ * room and hire like other staff departments"): its room is built on the
+ * office map, and clerks are hired into it with a desk each, one for each
+ * duty. Each duty needs one dedicated monkey (Justin:
+ * "each function of the accounting department requires one dedicated
+ * monkey"), its clerk, who pays that bill the moment it comes due, if there
+ * are the Bananas. A clerk can pay less than the bill (its savings): its
+ * accounting trait's discount, plus feelingDiscount x its feeling about
+ * accounting (loves +0.2 -> 10% off; detests -0.4 -> pays 20% more), between
+ * -maxDiscount and maxDiscount. `bill` is what the duty pays; power has no
+ * bill yet, so its clerk waits. Placeholders.
+ */
+export const accounting = {
+  id: 'accounting', // a clerk's department
+  name: 'Accounting',
+  duties: [
+    { id: 'payroll', name: 'Payroll clerk', text: 'Signs every paycheck the moment it comes due.', bill: 'paychecks' },
+    { id: 'rent', name: 'Rent clerk', text: 'Pays the rent the moment it comes due.', bill: 'rent' },
+    { id: 'power', name: 'Power clerk', text: 'Pays the power bill the moment it comes due.', bill: 'power' }, // no power bill yet
+    // Justin, 2026-12-03: "another position ... for banking": puts a share of every paycheck into the bank (bank.depositShare)
+    // and lets the bank's interest be raised (bank.interestLevels). Works only once the Bank is open too.
+    { id: 'banking', name: 'Banker', text: 'Puts a share of every paycheck into the bank, and can raise its interest.', bill: '' },
+  ],
+  feelingDiscount: 0.5,
+  maxDiscount: 0.5,
+};
+
+/**
+ * Accounting traits (Justin, 2026-12-03: "traits and preferences for
+ * accounting ... some traits can do things like reduce the prices of things
+ * that the accounts pay automatically"). Not in the usual draw (traits): a
+ * monkey hired into Accounting will draw one of these instead, once
+ * Accounting can be opened. `discount` (0.1 = pays 10% less) applies to its
+ * duty's bill, or only to the duties listed in `duties`. Names and numbers
+ * are placeholders.
+ */
+export const accountingTraits: Trait[] = [
+  { id: 'pennypincher', name: 'Penny pincher', discount: 0.1, text: 'Pays 10% less on any bill it handles.' },
+  { id: 'haggler', name: 'Haggler', discount: 0.2, duties: ['rent'], text: 'Talks the landlord down: pays 20% less rent.' },
+  { id: 'softie', name: 'Softie', discount: -0.05, duties: ['payroll'], text: 'Rounds every paycheck up: pays 5% more in wages.' },
+  { id: 'abacus', name: 'Abacus', discount: 0.05, text: 'Never misplaces a decimal: pays 5% less on any bill it handles.' },
+  { id: 'fumbler', name: 'Fumbler', discount: -0.1, text: 'Drops the change: pays 10% more on any bill it handles.' },
+];
+
+/**
+ * The Bank (Justin, 2026-12-03). Lore: outside the monkeys' world there is
+ * real money, credits for now; the benefactor earns credits from the
+ * monkeys' work but pays them in the monkeys' own currencies. PREPARED ONLY:
+ * nothing opens it yet (state.bankOpen stays false until Justin picks the
+ * unlock). At the bank any currency converts into credits at `rates` (that
+ * many of it for one credit); credits buy any currency back at a loss
+ * (Justin: "at a loss compared to converting other currencies into
+ * credits"): a credit buys only buyBack of what it took to make one. Credits
+ * will have other uses later. The bank and credits are a late-game addition
+ * (Justin, 2026-12-03): rates will be balanced around late-game earnings once
+ * that's settled. Rates are placeholders.
+ */
+export const bank = {
+  name: 'Bank',
+  credits: 'Credits',
+  rates: { bananas: 1_000_000, words: 100, sentences: 10, lines: 1 },
+  buyBack: 0.5,
+  // Interest (Justin, 2026-12-03: "a very low level of interest to credits stored there"): credits grow by
+  // interestPerDay each game day (a day is about 24 real minutes), compounding, offline too.
+  interestPerDay: 0.0005,
+  // The Banker (an accounting duty): with every paycheck signed, it puts depositShare of the check's amount
+  // into the bank as credits (Bananas converted at the rate above). It can raise the interest: each level,
+  // bought with credits, adds perLevel of the base rate, while a Banker works. A good Banker (its accounting
+  // trait and feeling, as clerkDiscount) earns that much more interest on top.
+  depositShare: 0.1,
+  interestLevels: { perLevel: 0.25, cost: 1, costGrowth: 3 },
 };
 
 /**

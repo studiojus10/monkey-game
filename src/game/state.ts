@@ -95,6 +95,7 @@ export interface MonkeyState {
   worked: number; // seconds it has worked at the company, offline time included
   number: number; // its M-number, kept for good (0: not given yet; then it goes by its place in the list)
   jobs: Record<string, string>; // hidden: its feeling (monkeyStats.feelings id) about each job id; empty until picked
+  duty: string; // an Accounting clerk's duty (an accounting.duties id), '' for none
 }
 
 /**
@@ -133,7 +134,7 @@ export interface Milestone {
  */
 export interface Room {
   id: string;
-  kind: 'department' | 'break' | 'office' | 'lab' | 'hr' | 'marketing' | 'codebreaking' | 'library' | 'records'; // an office is a department's manager's office; the lab is R&D's; hr is HR's office; marketing is Marketing's; codebreaking is Codebreaking's; library is the Library
+  kind: 'department' | 'break' | 'office' | 'lab' | 'hr' | 'marketing' | 'codebreaking' | 'library' | 'records' | 'accounting'; // an office is a department's manager's office; the lab is R&D's; hr is HR's office; marketing is Marketing's; codebreaking is Codebreaking's; library is the Library
   department: string; // genre of a department room; empty = the first department
   cells: [number, number][];
   bought?: number; // squares bought onto it (expandRoom) and not sold back: only these can be sold (sellSquare), so a room never shrinks below the size it came in
@@ -274,6 +275,10 @@ export interface GameState {
   clock: number; // game minutes since the game began (see workday): its day, hour and week
   payroll: PayrollState; // the last pay period's report (see payroll)
   rent: RentState; // the landlord's rent (see rent in config.ts)
+  accountingOpen: boolean; // Accounting is open (see accounting in config.ts; nothing opens it yet)
+  bankOpen: boolean; // the Bank is open (see bank in config.ts; nothing opens it yet)
+  credits: number; // currency: real-world money, from the Bank
+  interestLevel: number; // the bank's interest raises bought through the Banker (see bank.interestLevels)
   night: NightReport | null; // the last nights' report, until the player reads it
   folios: number; // Folios published (prestige resets)
   folioPages: number; // pages banked by every Folio published (Marketing's royalties count them)
@@ -338,7 +343,7 @@ export function createStats(): Stats {
 }
 
 export function createMonkey(): MonkeyState {
-  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, performer: '', week: emptyWeek(), lastWeek: emptyWeek(), owed: 0, owedSince: -1, event: '', eventUntil: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0 };
+  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, performer: '', week: emptyWeek(), lastWeek: emptyWeek(), owed: 0, owedSince: -1, event: '', eventUntil: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0, duty: '' };
 }
 
 /** A name with the sounds before each word's first vowel swapped for `onset` (King Kong -> Bing Bong); words without a vowel stay. */
@@ -469,6 +474,10 @@ export function createInitialState(now = Date.now()): GameState {
     payroll: { week: 0, events: [], seen: true },
     night: null,
     rent: { firstPaidAt: -1, due: false, letter: false, owed: 0, owedSince: -1, warned: 0, earned: 0 },
+    accountingOpen: false,
+    bankOpen: false,
+    credits: 0,
+    interestLevel: 0,
     folios: 0,
     folioPages: 0,
     freeLetters: 0,

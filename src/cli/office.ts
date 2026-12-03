@@ -1,4 +1,4 @@
-import { desk, elements, fengShui, furnitureKinds, managerBook, managerDesk, marketing, codebreaking, records, library, safe, safes, monkeyIcon, office as officeRules, research, hr, traits, workday, rent } from '../game/config';
+import { accounting, desk, elements, fengShui, furnitureKinds, managerBook, managerDesk, marketing, codebreaking, records, library, safe, safes, monkeyIcon, office as officeRules, research, hr, traits, workday, rent } from '../game/config';
 import { menuBox } from './hiring';
 import {
   storedFitting,
@@ -30,6 +30,7 @@ import {
   marketers,
   codebreakers,
   recorders,
+  clerks,
   codebreakingRoom,
   libraryBonus,
   unshelvedBooks,
@@ -66,6 +67,7 @@ export function roomName(state: GameState, room: Room): string {
   if (room.kind === 'codebreaking') return `${codebreaking.name} Department`;
   if (room.kind === 'library') return library.name;
   if (room.kind === 'records') return `${records.name} Department`;
+  if (room.kind === 'accounting') return `${accounting.name} Department`;
   if (room.kind === 'office') return `${departmentName(state, room.department as keyof typeof genreNames) ?? 'Manager'} Office`;
   const breaks = state.office.filter((r) => r.kind === 'break');
   return breaks.length > 1 ? `Break room ${breaks.indexOf(room) + 1}` : 'Break room';
@@ -361,7 +363,7 @@ function roomTable(state: GameState, columns = 0): string[] {
         names.get(r.id) ?? '?',
         roomName(state, r),
         `${r.cells.length}/${roomMaxSize(r)}`,
-        ...(state.fengShuiBook ? [r.kind === 'lab' || r.kind === 'hr' || r.kind === 'marketing' || r.kind === 'codebreaking' || r.kind === 'library' || r.kind === 'records' ? '-' : pct(roomChi(state, r))] : []),
+        ...(state.fengShuiBook ? [r.kind === 'lab' || r.kind === 'hr' || r.kind === 'marketing' || r.kind === 'codebreaking' || r.kind === 'library' || r.kind === 'records' || r.kind === 'accounting' ? '-' : pct(roomChi(state, r))] : []),
         r.kind !== 'department' ? '-' : lounge ? roomName(state, lounge) : 'none',
         open.has(r.id) ? effects : 'NO WAY IN: add a door or hallway',
       ],
@@ -377,6 +379,8 @@ function roomTable(state: GameState, columns = 0): string[] {
           ? codebreakers(state).map((k) => monkeyName(state, k))
           : r.kind === 'records'
           ? recorders(state).map((k) => monkeyName(state, k))
+          : r.kind === 'accounting'
+          ? clerks(state).map((k) => monkeyName(state, k))
           : r.kind === 'library'
           ? [`${state.shelved.length - unshelvedBooks(state)} books in ${Math.max(1, state.galleries)} galleries ([i] to go in)`]
           : r.kind === 'office'

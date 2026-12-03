@@ -1,5 +1,5 @@
 import { GAME_VERSION } from '../version';
-import { records, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
+import { accounting, records, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
 import {
   availableKeys,
   folioMultiplier,
@@ -435,7 +435,7 @@ export function staffViews(state: GameState): string[] {
   return [
     ...departmentGenres(state),
     ...(state.researchOpen ? [research.id] : []),
-    ...[hr.id, marketing.id, codebreaking.id, records.id].filter((id) => state.monkeys.some((m) => m.department === id)),
+    ...[hr.id, marketing.id, codebreaking.id, records.id, accounting.id].filter((id) => state.monkeys.some((m) => m.department === id)),
   ];
 }
 
@@ -453,7 +453,7 @@ export function homeGenre(state: GameState): Genre | undefined {
 
 /** A department's name by its view id (a genre, or R&D, HR, Marketing, Codebreaking). */
 export function viewName(state: GameState, view: string): string {
-  const staff: Record<string, string> = { [research.id]: research.name, [hr.id]: hr.name, [marketing.id]: marketing.name, [codebreaking.id]: codebreaking.name, [records.id]: records.name };
+  const staff: Record<string, string> = { [research.id]: research.name, [hr.id]: hr.name, [marketing.id]: marketing.name, [codebreaking.id]: codebreaking.name, [records.id]: records.name, [accounting.id]: accounting.name };
   return staff[view] ?? departmentName(state, view as Genre);
 }
 
