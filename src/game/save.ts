@@ -261,6 +261,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       duty: (m?.department === accounting.id && accounting.duties.some((d) => d.id === m?.duty)) || (m?.department === hr.id && hr.roles.some((r) => r.id === m?.duty)) ? str(m?.duty) : '',
       level: Math.max(0, Math.floor(num(m?.level, 0))),
       promotions: Math.max(0, Math.floor(num(m?.promotions, 0))),
+      markets: m?.department === 'marketing' ? strings(m?.markets) : [],
       payCut: Math.min(hr.maxPayCut, Math.max(0, num(m?.payCut, 0))),
       project: m?.department === research.id && research.projects.some((p) => p.id === m?.project) ? str(m?.project) : '',
       // Feelings about each job; jobs missing (added since the save) are picked when the game runs.
@@ -495,6 +496,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       interestLevel: Math.max(0, Math.floor(num(s.interestLevel, 0))),
       payroll: { week: Math.max(0, Math.floor(num(s.payroll?.week, 0))), events: (Array.isArray(s.payroll?.events) ? s.payroll.events : []).filter((e) => ['sick', 'drama', 'party'].includes(e?.kind)).map((e) => ({ kind: e.kind, names: strings(e.names), genre: str(e.genre), until: num(e.until, 0) })), seen: s.payroll?.seen !== false },
       folios: Math.max(0, Math.floor(num(s.folios, 0))),
+      published: strings(s.published),
       folioPages: Math.max(0, Math.floor(num(s.folioPages, 0))),
       // Saves from before Folios multiplied each other: all pages in one.
       freeLetters: Math.max(0, Math.floor(num(s.freeLetters, 0))),

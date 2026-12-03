@@ -220,24 +220,41 @@ export const typewriterKeys = {
 
 /**
  * Staff levels (Justin, 2026-12-03: "monkeys in all roles in all departments
- * should be able to be upgraded"; "levels should be capped at intervals with
- * promotions allowing for further upgrades"): every staff monkey (R&D, HR,
- * Marketing, Codebreaking, Accounting) has a level, bought with Bananas one at
- * a time, up to levelsPerPromotion per promotion it has had; a promotion
- * (Bananas too) allows the next set. Each level makes it perLevel better at
- * its job: research speed, royalties, combinations tried, HR's effects; a
- * clerk saves clerkPerLevel more on its bills. Some research needs a
- * researcher's level (ResearchProject.level). Typists and managers keep their
- * own upgrades (typing). Placeholders.
+ * should be able to be upgraded"): every staff monkey (R&D, HR, Marketing,
+ * Codebreaking, Accounting) has a level, bought with Bananas one at a time.
+ * Like a typist's skill, its raises cap it (typing.levelsPerTypewriter levels
+ * a raise; see promotions). Each level makes it perLevel better at its job:
+ * research speed, royalties, combinations tried, HR's effects; a clerk saves
+ * clerkPerLevel more on its bills. Some research needs a researcher's level
+ * (ResearchProject.level). Placeholders.
  */
 export const staffLevels = {
   baseCost: 100_000,
   costGrowth: 2,
-  levelsPerPromotion: 5,
-  promotionBaseCost: 10_000_000,
-  promotionCostGrowth: 25,
   perLevel: 0.1,
   clerkPerLevel: 0.02,
+};
+
+/**
+ * Promotions (Justin, 2026-12-03: "every 5 pay raises you can promote them.
+ * this is not the same as promoting to manager of a department, these
+ * promotions will come with a slightly larger stat bonus or special effect
+ * and a title change"). Every monkey but managers and temps: after
+ * raisesPer raises it can be promoted (Bananas), and it needs that promotion
+ * before its next raise. Each promotion puts the next of `ranks` before its
+ * job's title (Senior Typist, Lead Researcher...; the last one stays) and
+ * makes it better at its job: a typist types typingBonus faster, staff work
+ * staffBonus better, a clerk saves clerkBonus more; a marketer instead
+ * markets one more play (see marketing.playsEach). Placeholders.
+ */
+export const promotions = {
+  raisesPer: 5,
+  baseCost: 100_000_000,
+  costGrowth: 30,
+  ranks: ['', 'Senior', 'Lead', 'Head', 'Chief'],
+  typingBonus: 0.5,
+  staffBonus: 0.25,
+  clerkBonus: 0.05,
 };
 
 /**
@@ -602,7 +619,7 @@ export const research = {
     // manager; every other staff department's unlock makes its research
     // project show up, and finishing that lets its room be built.
     { id: 'dept-hr', name: 'Human resources', text: 'Opens the HR Department.', hours: 8, cost: 10_000_000, opens: 'hr' },
-    { id: 'dept-marketing', name: 'Marketing', text: 'Opens the Marketing Department.', hours: 24, cost: 1e11, opens: 'marketing', needs: 'hr', level: 3, team: 2 },
+    // Marketing opens with the first Folio published, not research (Justin, 2026-12-03).
     { id: 'dept-codebreaking', name: 'Codebreaking', text: 'Opens the Codebreaking Department.', hours: 12, cost: 1e10, opens: 'codebreaking', needs: 'safe', level: 2 },
     { id: 'dept-records', name: 'Records', text: 'Opens the Records Department.', hours: 24, cost: 1e12, opens: 'records', needs: 'library', level: 5, team: 2 },
     { id: 'chairs', name: 'Ergonomic chairs', text: 'Monkeys tire 10% slower.', hours: 1, cost: 10_000, drain: 0.1 },
@@ -684,16 +701,6 @@ export const hr = {
   tempSecondTypewriter: 0.8,
 };
 
-/**
- * Marketing (Justin, 2026-10-14: "Marketing earns bananas from published
- * Folios by count and popularity"): a department that doesn't type, opened by
- * building its office on the office map once there's an HR office. Marketing
- * monkeys are hired into it with a desk each, up to maxStaff. Each one at its
- * desk earns royalties every second (offline too): perLine for every line of
- * every scene finished this run, and perPage for every page of every Folio
- * published (they stay popular for good). Marketing tactics researched in R&D
- * raise royalties. Placeholders.
- */
 /**
  * Safes (Justin, 2026-10-17: "a 5 digit combination safe as an item for the
  * managers office"). You can buy one for each manager's office (see `safe`).
@@ -842,13 +849,25 @@ export const enigma = {
   ],
 };
 
-
+/**
+ * Marketing (Justin, 2026-10-14: "Marketing earns bananas from published
+ * Folios by count and popularity"): a department that doesn't type. Publishing
+ * the first Folio opens it (Justin, 2026-12-03: "the unlock condition for the
+ * marketing department be publishing the first play"): its office is built on
+ * the office map, and marketing monkeys hired into it with a desk each, up to
+ * maxStaff. Each marketer markets published Folios, playsEach of them, one
+ * more with each promotion; each play is marketed by one marketer at most,
+ * and marketers take the unmarketed ones on their own. A marketer at its desk
+ * earns royalties every second (offline too): perLine for every line of
+ * every play it markets. Marketing tactics researched in R&D raise royalties.
+ * Placeholders.
+ */
 export const marketing = {
   id: 'marketing', // a marketing monkey's department
   name: 'Marketing',
   maxStaff: 5,
   perLine: 10,
-  perPage: 100,
+  playsEach: 1,
 };
 
 /**
@@ -1144,8 +1163,9 @@ export const petting = {
 /**
  * Folios: publishing one was the prestige reset (start over, bananas x
  * (1 + pages x bonusPerPage) for good, Folios multiplying each other).
- * Justin took publishing and its reset out on 2026-12-02, to come back later
- * in another form; saves that published Folios keep their bonus.
+ * Justin took the reset out on 2026-12-02; saves that published Folios keep
+ * their bonus. Since 2026-12-03 (Justin) a finished play is published as a
+ * Folio with no reset: the first opens Marketing, whose monkeys market them.
  */
 export const folio = {
   bonusPerPage: 0.001, // +0.1% points a page (still read by save.ts for old saves)

@@ -183,9 +183,9 @@ describe('terminal screen', () => {
     expect(shop).toContain(' hello'); // messages still show
     // Upgrades: a row per department, its monkeys in a popup (Justin, 2026-12-03).
     expect(squash(renderScreen(s, '', 'upgrades'))).toContain('[1] Comedies 1 monkey * 10 Bananas\n');
-    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1: skill 0/10, 0.50 -> 0.63/s  10 Bananas']);
+    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): skill 0/10, 0.50 -> 0.63/s  10 Bananas']);
     s.monkeys[0].skill = 10;
-    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1: skill 10/10, raise: cap 10 -> 20, pay 5% -> 7%  1,000 Bananas']);
+    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): skill 10/10, raise 1: cap 10 -> 20, pay 5% -> 7%  1,000 Bananas']);
     s.monkeys[0].skill = 0;
     expect(tools).toContain('[1] Buy a letter key you choose it (25 left) * 25 Bananas\n'); // the 2nd letter costs no Words
     s.letters.push('A');
@@ -351,7 +351,7 @@ describe('the roster', () => {
     expect(rosterOrder(s)).toEqual([0, 2, 1]);
     const text = plain(renderRoster(s, 2));
     expect(text).toMatch(/COMEDIES[\s\S]*Puck[\s\S]*TRAGEDIES[\s\S]*Yorick/);
-    expect(text).toContain('Types for Tragedies');
+    expect(text).toContain('Typist for Tragedies');
     expect(text).toContain('Worked     0s at the company');
     s.monkeys[1].worked = 3 * 86400 + 2 * 3600;
     expect(plain(renderRoster(s, 2))).toContain('Worked     3d 2h 0m at the company');
@@ -1217,7 +1217,7 @@ describe('Folios on screen', () => {
     const s = started();
     s.completed = { test: [0, 1] };
     s.playsDone = ['test'];
-    expect(plain(renderScreen(s))).not.toContain('Folio');
+    expect(plain(renderScreen(s))).toContain('* Test Play is finished: publish it as a Folio from its script page.'); // no reset (Justin, 2026-12-03)
     s.folios = 1;
     s.folioPages = 500;
     s.folioBoost = 1.5;

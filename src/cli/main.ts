@@ -15,9 +15,13 @@ import {
   readManagerBook,
   officelessDepartments,
   startResearch,
+  publishFolio,
   buyLevel,
   buyPromotion,
   levelCap,
+  raiseOpen,
+  isTypist,
+  jobTitle,
   addResearcher,
   researchBlocker,
   projectOf,
@@ -608,6 +612,11 @@ function buyItem(id: string): void {
   } else if (id === 'manager') {
     upgrading = { kind: 'manager', col: 0, row: 0 };
     message = '';
+  } else if (id === 'publish') {
+    const at = scriptSpot();
+    const play = at && getPlay(at.play);
+    if (play && publishFolio(state, play.id)) message = `${play.title} is published as a Folio.${state.published.length === 1 ? ` Build a ${marketing.name} Department on the office map to market it.` : ''}`;
+    else message = 'Write every line of it first.';
   } else if (id.startsWith('section:')) {
     buyScriptText();
   } else if (id.startsWith('hat:')) {
@@ -915,7 +924,7 @@ function buyUpgrade(i: number, act: UpgradeAct): string {
     case 'level':
       return buyLevel(state, i) ? '' : `Not enough ${theme.currency}.`;
     case 'promotion':
-      return buyPromotion(state, i) ? `${name} is promoted: it can reach level ${levelCap(m)}.` : `Not enough ${theme.currency}.`;
+      return buyPromotion(state, i) ? `${name} is promoted: ${jobTitle(m)} now.` : `Not enough ${theme.currency}.`;
     default:
       return 'Temps can\'t be upgraded.';
   }
@@ -925,7 +934,8 @@ function buyTyping(i: number, what: 'skill' | 'typewriter'): string {
   const m = state.monkeys[i];
   const name = monkeyName(state, i);
   if (what === 'typewriter') {
-    return buyTypewriter(state, i) ? `${name} got a raise: skill cap ${skillCap(m)}, paid ${Math.round(payShare(m) * 100)}% of what it earns.` : `Not enough ${theme.currency}.`;
+    if (!raiseOpen(m)) return `${name} needs a promotion before its next raise.`;
+    return buyTypewriter(state, i) ? `${name} got a raise: ${isTypist(m) ? 'skill' : 'level'} cap ${isTypist(m) ? skillCap(m) : levelCap(m)}, paid ${Math.round(payShare(m) * 100)}% of what it earns.` : `Not enough ${theme.currency}.`;
   }
   if (m.skill >= skillCap(m)) return `${name} won't learn more without a raise.`;
   return buyFasterTyping(state, i) ? '' : `Not enough ${theme.currency}.`;

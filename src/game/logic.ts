@@ -43,6 +43,7 @@ import {
   traits,
   accounting as accountingRules,
   staffLevels,
+  promotions as promotionRules,
   accountingTraits,
   traitRules,
   workday,
@@ -224,9 +225,9 @@ export function hasStaffLevel(m: MonkeyState): boolean {
   return isStaff(m) && !isRecorder(m) && !m.manager && !isTemp(m);
 }
 
-/** The highest level a staff monkey's promotions allow. */
+/** The highest level a staff monkey's raises allow, as a typist's skill (see skillCap). */
 export function levelCap(m: MonkeyState): number {
-  return (m.promotions + 1) * staffLevels.levelsPerPromotion;
+  return (m.typewriter + 1) * typing.levelsPerTypewriter;
 }
 
 /** Bananas for a staff monkey's next level. */
@@ -234,17 +235,35 @@ export function levelCost(m: MonkeyState): number {
   return Math.ceil(staffLevels.baseCost * Math.pow(staffLevels.costGrowth, m.level));
 }
 
-/** Bananas for a staff monkey's next promotion. */
+/** Whether a monkey can get another raise before its next promotion (promotions.raisesPer raises each). */
+export function raiseOpen(m: MonkeyState): boolean {
+  return m.typewriter < (m.promotions + 1) * promotionRules.raisesPer;
+}
+
+/** Whether a monkey has had the raises for its next promotion (not to manager; managers and temps get none). */
+export function promotionDue(m: MonkeyState): boolean {
+  return !m.manager && !isTemp(m) && !raiseOpen(m);
+}
+
+/** Bananas for a monkey's next promotion. */
 export function promotionCost(m: MonkeyState): number {
-  return Math.ceil(staffLevels.promotionBaseCost * Math.pow(staffLevels.promotionCostGrowth, m.promotions));
+  return Math.ceil(promotionRules.baseCost * Math.pow(promotionRules.costGrowth, m.promotions));
 }
 
-/** How much better a staff monkey is at its job for its level: 1 + perLevel per level. */
+/** How much better a staff monkey is at its job: perLevel per level, and staffBonus per promotion (a marketer's promotions market more plays instead). */
 export function levelFactor(m: MonkeyState): number {
-  return 1 + staffLevels.perLevel * m.level;
+  return (1 + staffLevels.perLevel * m.level) * (isMarketer(m) || isClerk(m) ? 1 : 1 + promotionRules.staffBonus * m.promotions);
 }
 
-/** Buys staff monkey `index` its next level, up to its promotions' cap. */
+/** A monkey's title: its rank (one per promotion) and its job (Senior Typist, Lead Researcher, Head Recruiter...). */
+export function jobTitle(m: MonkeyState): string {
+  if (m.manager) return 'Manager';
+  const job = isResearcher(m) ? 'Researcher' : isHR(m) ? (hr.roles.find((r) => r.id === hrRole(m))?.name ?? 'Recruiter') : isMarketer(m) ? 'Marketer' : isCodebreaker(m) ? 'Codebreaker' : isClerk(m) ? (accountingRules.duties.find((d) => d.id === m.duty)?.name ?? 'Clerk') : isRecorder(m) ? 'Records clerk' : 'Typist';
+  const rank = promotionRules.ranks[Math.min(m.promotions, promotionRules.ranks.length - 1)];
+  return rank ? `${rank} ${job.charAt(0).toLowerCase() === job.charAt(0) ? job : job.charAt(0).toLowerCase() + job.slice(1)}`.replace(/^(\w+) (\w)/, (_, r: string, c: string) => `${r} ${c.toUpperCase()}`) : job;
+}
+
+/** Buys staff monkey `index` its next level, up to its raises' cap. */
 export function buyLevel(state: GameState, index: number): boolean {
   const m = state.monkeys[index];
   if (!m || !hasStaffLevel(m) || m.level >= levelCap(m) || state.currency < levelCost(m)) return false;
@@ -253,10 +272,10 @@ export function buyLevel(state: GameState, index: number): boolean {
   return true;
 }
 
-/** Promotes staff monkey `index`: another levelsPerPromotion levels it can reach. */
+/** Promotes monkey `index` once it has the raises (Justin, 2026-12-03): a new title, a bonus, and room for the next raises. */
 export function buyPromotion(state: GameState, index: number): boolean {
   const m = state.monkeys[index];
-  if (!m || !hasStaffLevel(m) || state.currency < promotionCost(m)) return false;
+  if (!m || !promotionDue(m) || state.currency < promotionCost(m)) return false;
   state.currency -= promotionCost(m);
   m.promotions++;
   return true;
@@ -401,7 +420,7 @@ export function speedMultiplier(state: GameState): number {
 
 /** Letters per second for a monkey, from its typing skill and act bonuses. */
 export function monkeySpeed(state: GameState, m: MonkeyState, skill = m.skill): number {
-  return lettersPerSecond(skill) * speedMultiplier(state) * (1 + wearing(m, 'speed')) * (1 + traitBonus(state, m, 'speed')) * (m.speedStat || 1) * (1 + jobBonus(m)) * (1 + roomEffect(state, m, 'speed')) * performerFactor(m) * (1 + mood(state, m));
+  return lettersPerSecond(skill) * (1 + promotionRules.typingBonus * m.promotions) * speedMultiplier(state) * (1 + wearing(m, 'speed')) * (1 + traitBonus(state, m, 'speed')) * (m.speedStat || 1) * (1 + jobBonus(m)) * (1 + roomEffect(state, m, 'speed')) * performerFactor(m) * (1 + mood(state, m));
 }
 
 /** The game clock's minute of the day (0-1439), see workday. */
@@ -703,7 +722,7 @@ export function drawAccountingTrait(rng: Rng): string {
 export function clerkDiscount(m: MonkeyState): number {
   const t = accountingTraits.find((x) => x.id === m.trait);
   const trait = t && (!t.duties || t.duties.includes(m.duty)) ? (t.discount ?? 0) : 0;
-  const d = trait + accountingRules.feelingDiscount * jobFeeling(m, accountingRules.id).bonus + staffLevels.clerkPerLevel * m.level;
+  const d = trait + accountingRules.feelingDiscount * jobFeeling(m, accountingRules.id).bonus + staffLevels.clerkPerLevel * m.level + promotionRules.clerkBonus * m.promotions;
   return Math.max(-accountingRules.maxDiscount, Math.min(accountingRules.maxDiscount, d));
 }
 
@@ -3089,7 +3108,7 @@ export function passNight(state: GameState, rng: Rng = Math.random, lettersPerSe
 /** Gives monkey `index` a raise (once a better typewriter): another set of skill levels, and more pay (see payroll). */
 export function buyTypewriter(state: GameState, index = 0): boolean {
   const m = state.monkeys[index];
-  if (!m || isTemp(m) || state.letters.length === 0) return false;
+  if (!m || isTemp(m) || state.letters.length === 0 || !raiseOpen(m)) return false;
   const cost = typewriterCost(m);
   if (state.currency < cost) return false;
   state.currency -= cost;
@@ -3109,6 +3128,7 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
   manage(state, shiftPhase('day', state.clock).kind === 'work' ? seconds : 0, rng); // managers rest on the day shift's breaks
   advanceResearch(state, seconds);
   checkLetterGifts(state);
+  assignMarketing(state);
   earn(state, royalties(state) * seconds);
   crackSafes(state, seconds, rng);
   unlockGreek(state);
@@ -3759,9 +3779,57 @@ export function marketers(state: GameState): number[] {
   return state.monkeys.flatMap((m, i) => (isMarketer(m) ? [i] : []));
 }
 
-/** Whether Marketing's office can be built on the office map: there's an HR office and no Marketing office yet. */
+/** Whether Marketing's office can be built on the office map: a Folio has been published (Justin, 2026-12-03) and there's no Marketing office yet. */
 export function canBuildMarketing(state: GameState): boolean {
-  return !marketingRoom(state) && departmentResearched(state, 'marketing');
+  return !marketingRoom(state) && state.published.length > 0;
+}
+
+/** Whether a play can be published as a Folio: every line of it written, and not published yet. */
+export function canPublish(state: GameState, id: string): boolean {
+  return state.playsDone.includes(id) && !state.published.includes(id);
+}
+
+/**
+ * Publishes a finished play as a Folio, with no reset (Justin, 2026-12-03):
+ * the first opens Marketing, and Marketing's monkeys can market it.
+ */
+export function publishFolio(state: GameState, id: string): boolean {
+  if (!canPublish(state, id)) return false;
+  state.published.push(id);
+  state.folios++;
+  if (state.published.length === 1) announce(state, `${getPlay(id)?.title ?? 'The play'} is published as a Folio. Someone should tell people about it: build a ${marketing.name} Department on the office map.`);
+  assignMarketing(state);
+  return true;
+}
+
+/** How many plays a marketer can market: playsEach, and one more for each promotion (Justin, 2026-12-03). */
+export function playsFor(m: MonkeyState): number {
+  return marketing.playsEach + m.promotions;
+}
+
+/** Published plays no marketer markets yet. */
+export function unmarketed(state: GameState): string[] {
+  const taken = new Set(marketers(state).flatMap((i) => state.monkeys[i].markets));
+  return state.published.filter((id) => !taken.has(id));
+}
+
+/** Marketers take unmarketed published plays on their own, in the order they joined, up to playsFor each; plays no longer published are dropped. */
+export function assignMarketing(state: GameState): void {
+  const seen = new Set<string>();
+  for (const i of marketers(state)) {
+    const m = state.monkeys[i];
+    m.markets = m.markets.filter((id) => state.published.includes(id) && !seen.has(id)).slice(0, playsFor(m));
+    for (const id of m.markets) seen.add(id);
+  }
+  for (const i of marketers(state)) {
+    const m = state.monkeys[i];
+    for (const id of state.published) {
+      if (m.markets.length >= playsFor(m)) break;
+      if (seen.has(id)) continue;
+      m.markets.push(id);
+      seen.add(id);
+    }
+  }
 }
 
 /** Bananas for the next marketing monkey (before HR's discount on a candidate). */
@@ -3790,23 +3858,17 @@ export function hireMarketer(state: GameState, from?: number): boolean {
   return true;
 }
 
-/** How popular your work is: the lines of every scene finished this run, and Folio pages (worth perPage / perLine lines each). */
-export function popularity(state: GameState): { lines: number; pages: number } {
-  const lines = state.scenesDone.reduce((n, key) => {
-    const [id, scene] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
-    return n + (getPlay(id)?.scenes.find((sc) => sc.key === scene)?.lines.length ?? 0);
-  }, 0);
-  return { lines, pages: state.folioPages };
+/** Bananas a second one marketer earns: royalties on the lines of every play it markets, more or less by how it feels about marketing, its trait and its level, raised by tactics; nothing away from its desk. */
+export function marketerRoyalties(state: GameState, i: number): number {
+  const m = state.monkeys[i];
+  if (!isMarketer(m) || !canReachDesk(state, m) || deskOf(state, i) === undefined) return 0;
+  const lines = m.markets.reduce((n, id) => n + (getPlay(id)?.lines.length ?? 0), 0);
+  return lines * marketing.perLine * (1 + jobBonus(m)) * (1 + traitBonus(state, m, 'speed')) * levelFactor(m) * (1 + researchBonus(state, 'marketing'));
 }
 
-/** Bananas a second Marketing earns: royalties on finished scenes and Folio pages, per marketing monkey at its desk (more or less by how it feels about marketing), raised by tactics. */
+/** Bananas a second Marketing earns: every marketer's royalties on the published plays it markets. */
 export function royalties(state: GameState): number {
-  const working = marketers(state)
-    .filter((i) => canReachDesk(state, state.monkeys[i]) && deskOf(state, i) !== undefined)
-    .reduce((n, i) => n + (1 + jobBonus(state.monkeys[i])) * (1 + traitBonus(state, state.monkeys[i], 'speed')) * levelFactor(state.monkeys[i]), 0);
-  if (working <= 0) return 0;
-  const { lines, pages } = popularity(state);
-  return working * (lines * marketing.perLine + pages * marketing.perPage) * (1 + researchBonus(state, 'marketing'));
+  return marketers(state).reduce((n, i) => n + marketerRoyalties(state, i), 0);
 }
 
 /** Whether HR's office can be built on the office map: a manager has been hired and there's no HR office yet. */

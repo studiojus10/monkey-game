@@ -352,18 +352,35 @@ describe('R&D', () => {
     expect(L.researchSecondsLeft(s, 'snacks')).toBe(Infinity);
   });
 
-  it('caps levels at intervals, and a promotion opens the next set', async () => {
+  it('caps levels at each raise, and every 5 raises a promotion: a title, a bonus, and the next raises', async () => {
     const L = await import('../src/game/logic');
+    const { promotions, typing } = await import('../src/game/config');
     const s = startedGame(0);
-    s.currency = 1e15;
+    s.currency = 1e30;
+    s.letters = ['I'];
     s.monkeys.push({ ...createMonkey(), department: research.id });
     const i = s.monkeys.length - 1;
-    for (let k = 0; k < staffLevels.levelsPerPromotion; k++) expect(L.buyLevel(s, i)).toBe(true);
-    expect(L.buyLevel(s, i)).toBe(false);
-    expect(L.buyPromotion(s, i)).toBe(true);
-    expect(L.levelCap(s.monkeys[i])).toBe(2 * staffLevels.levelsPerPromotion);
+    const m = s.monkeys[i];
+    for (let k = 0; k < typing.levelsPerTypewriter; k++) expect(L.buyLevel(s, i)).toBe(true);
+    expect(L.buyLevel(s, i)).toBe(false); // needs a raise
+    expect(L.buyTypewriter(s, i)).toBe(true);
+    expect(L.levelCap(m)).toBe(2 * typing.levelsPerTypewriter);
     expect(L.buyLevel(s, i)).toBe(true);
-    expect(L.buyLevel(s, 0)).toBe(false); // a typist has its own typing skill
+    expect(L.buyPromotion(s, i)).toBe(false); // not enough raises
+    for (let k = 1; k < promotions.raisesPer; k++) expect(L.buyTypewriter(s, i)).toBe(true);
+    expect(L.buyTypewriter(s, i)).toBe(false); // the next raise waits for a promotion
+    expect(L.jobTitle(m)).toBe('Researcher');
+    const before = L.levelFactor(m);
+    expect(L.buyPromotion(s, i)).toBe(true);
+    expect(L.jobTitle(m)).toBe('Senior Researcher');
+    expect(L.levelFactor(m)).toBeCloseTo(before * (1 + promotions.staffBonus));
+    expect(L.buyTypewriter(s, i)).toBe(true);
+    // Typists too: a promotion makes them type faster.
+    s.monkeys[0].typewriter = promotions.raisesPer;
+    const speed = L.monkeySpeed(s, s.monkeys[0]);
+    expect(L.buyPromotion(s, 0)).toBe(true);
+    expect(L.jobTitle(s.monkeys[0])).toBe('Senior Typist');
+    expect(L.monkeySpeed(s, s.monkeys[0])).toBeCloseTo(speed * (1 + promotions.typingBonus));
   });
 
   it('migrates the one project under way to its researchers', () => {
@@ -695,43 +712,61 @@ describe('temps', () => {
 });
 
 describe('Marketing', () => {
-  it('opens after HR; marketing monkeys earn royalties on finished scenes and Folio pages, raised by tactics', async () => {
-    const { marketing, research } = await import('../src/game/config');
+  it('opens with the first Folio published; each marketer markets one published play, one more per promotion', async () => {
+    const { marketing, research, promotions } = await import('../src/game/config');
     const L = await import('../src/game/logic');
     const { setPlays } = L;
-    setPlays([{ id: 'mk', title: 'Mk', genre: 'comedy', lines: [[1, 1, 'A', 'I am'], [1, 1, 'B', 'I'], [1, 2, 'A', 'Am I']] }]);
+    setPlays([
+      { id: 'mk', title: 'Mk', genre: 'comedy', lines: [[1, 1, 'A', 'I am'], [1, 1, 'B', 'I'], [1, 2, 'A', 'Am I']] },
+      { id: 'mk2', title: 'Mk2', genre: 'comedy', lines: [[1, 1, 'A', 'I']] },
+    ]);
     const s = department(managers.minDepartmentMonkeys);
-    buyRoom(s, 'office', 'comedy');
-    hireManager(s, 'comedy');
-    expect(L.canBuildMarketing(s)).toBe(false); // HR first
+    s.letters = ['I'];
+    expect(L.canBuildMarketing(s)).toBe(false);
     expect(L.projectsLeft(s).some((p) => p.needs === 'marketing')).toBe(false); // tactics hidden
-    s.researched.push('dept-hr'); // R&D opens it
-    buyRoom(s, 'hr');
+    expect(L.publishFolio(s, 'mk')).toBe(false); // not finished
+    s.playsDone = ['mk', 'mk2'];
+    expect(L.publishFolio(s, 'mk')).toBe(true); // no reset
+    expect(L.publishFolio(s, 'mk')).toBe(false); // once
+    expect(s.folios).toBe(1);
+    expect(L.canBuildMarketing(s)).toBe(true);
     expect(L.marketingBlocker(s)).toBe('Marketing Department needed');
-    s.researched.push('dept-marketing'); // R&D opens it
     expect(buyRoom(s, 'marketing')).toBe(true);
     expect(L.projectsLeft(s).some((p) => p.needs === 'marketing')).toBe(true);
-    s.scenesDone = ['mk:1.1'];
-    s.folioPages = 3;
-    expect(L.popularity(s)).toEqual({ lines: 2, pages: 3 });
     expect(L.royalties(s)).toBe(0); // nobody in Marketing yet
     expect(L.hireMarketer(s)).toBe(true);
     const i = L.marketers(s)[0];
     Object.assign(s.monkeys[i], { jobs: { ...s.monkeys[i].jobs, marketing: 'fine' }, trait: 'bookworm' });
     expect(L.isTypist(s.monkeys[i])).toBe(false);
     expect(s.furniture[deskOf(s, i)!].room).toBe(L.marketingRoom(s)!.id);
-    const per = 2 * marketing.perLine + 3 * marketing.perPage;
+    L.assignMarketing(s);
+    expect(s.monkeys[i].markets).toEqual(['mk']);
+    const per = 3 * marketing.perLine;
     expect(L.royalties(s)).toBeCloseTo(per);
+    // A second Folio waits for a marketer with room: a promotion gives one.
+    expect(L.publishFolio(s, 'mk2')).toBe(true);
+    expect(s.monkeys[i].markets).toEqual(['mk']);
+    expect(L.unmarketed(s)).toEqual(['mk2']);
+    s.monkeys[i].typewriter = promotions.raisesPer;
+    s.currency = 1e30;
+    expect(L.buyPromotion(s, i)).toBe(true);
+    L.assignMarketing(s);
+    expect(s.monkeys[i].markets).toEqual(['mk', 'mk2']);
+    const both = 4 * marketing.perLine;
+    expect(L.royalties(s)).toBeCloseTo(both);
     s.researched = research.projects.filter((p) => p.marketing).map((p) => p.id);
     const boost = research.projects.reduce((n, p) => n + (p.marketing ?? 0), 0);
-    expect(L.royalties(s)).toBeCloseTo(per * (1 + boost));
+    expect(L.royalties(s)).toBeCloseTo(both * (1 + boost));
+    s.currency = 0;
     const before = s.currency;
     L.tick(s, 10, () => 0.99);
-    expect(s.currency - before).toBeGreaterThanOrEqual(per * (1 + boost) * 10 - 1);
+    expect(s.currency - before).toBeGreaterThanOrEqual(both * (1 + boost) * 10 - 1);
     expect(L.checkAchievements(s)).toEqual([]); // already counted by tick
     expect(s.achievements).toContain('first-marketing');
     const back = deserialize(serialize(s));
     expect(L.marketers(back)).toHaveLength(1);
+    expect(back.monkeys[i].markets).toEqual(['mk', 'mk2']);
+    expect(back.published).toEqual(['mk', 'mk2']);
     expect(L.marketingRoom(back)?.kind).toBe('marketing');
   });
 });

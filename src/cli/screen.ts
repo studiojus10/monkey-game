@@ -1,5 +1,5 @@
 import { GAME_VERSION } from '../version';
-import { accounting, records, staffLevels, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
+import { accounting, records, staffLevels, promotions as promotionRules, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
 import {
   availableKeys,
   folioMultiplier,
@@ -70,6 +70,7 @@ import {
   canBuildLab,
   canBuildHR,
   canBuildMarketing,
+  canPublish,
   royalties,
   hrAtWork,
   tempPrice,
@@ -83,6 +84,8 @@ import {
   isClerk,
   hasStaffLevel,
   levelCap,
+  raiseOpen,
+  jobTitle,
   levelCost,
   promotionCost,
   researchBlocker,
@@ -631,6 +634,7 @@ function latelyLines(state: GameState, message: string, columns = 0, news = late
     ...(departmentPicks(state) > 0 && departmentGenres(state).length > 0 ? ['* You can open a new department in the Staff store.'] : []),
     ...(canBuildLab(state) ? ['* You can build an R&D lab on the office map ([o], then [n]).'] : []),
     ...(canBuildHR(state) ? [`* You can build an ${hr.name} Department on the office map ([o], then [n]).`] : []),
+    ...state.playsDone.filter((id) => canPublish(state, id)).slice(0, 1).map((id) => `* ${getPlay(id)?.title ?? id} is finished: publish it as a Folio from its script page.`),
     ...(canBuildMarketing(state) ? [`* You can build a ${marketing.name} Department on the office map ([o], then [n]).`] : []),
     ...(canBuildCodebreaking(state) ? [`* You can build a ${codebreaking.name} Department on the office map ([o], then [n]).`] : []),
     ...(canBuildRecords(state) ? [`* You can build a ${records.name} Department on the office map ([o], then [n]): it keeps the monkeys' best sentences in books.`] : []),
@@ -953,11 +957,12 @@ function levelEffect(m: MonkeyState): string {
   return `${Math.round(staffLevels.clerkPerLevel * 100)}% off its bills`;
 }
 
-/** A staff monkey's role in the Upgrades popup: HR's and Accounting's roles by name. */
-function roleName(m: MonkeyState): string {
-  if (isHR(m)) return hr.roles.find((r) => r.id === hrRole(m))?.name ?? '';
-  if (isClerk(m)) return accounting.duties.find((d) => d.id === m.duty)?.name ?? 'Clerk';
-  return '';
+/** What a monkey's next promotion does besides its title (see promotions in config.ts). */
+function promotionEffect(m: MonkeyState): string {
+  if (isMarketer(m)) return 'markets one more play';
+  if (isClerk(m)) return `${Math.round(promotionRules.clerkBonus * 100)}% more off its bills`;
+  if (hasStaffLevel(m)) return `${Math.round(promotionRules.staffBonus * 100)}% better at its job`;
+  return `types ${Math.round(promotionRules.typingBonus * 100)}% faster`;
 }
 
 /** What an Upgrades cell buys: a typist's skill or raise, a manager's bonus or word slot, a staff monkey's level or promotion; none for a temp. */
@@ -998,16 +1003,18 @@ export function upgradeCells(state: GameState, dept: string): { heading: string;
       cells.push([full ? dim(`${name}: every word slot`) : priced(`${name}: word slots ${owned} -> ${owned + 1}`, slotCost(owned), state.lines, 'Lines')]);
       who.push({ i, act: 'slot', can });
       can = false;
-    } else if (hasStaffLevel(m)) {
-      const role = roleName(m) ? ` (${roleName(m)})` : '';
-      if (m.level < levelCap(m)) cells.push([priced(`${name}${role}: level ${m.level}/${levelCap(m)}, ${levelEffect(m)}`, levelCost(m), state.currency, theme.currency)]);
-      else cells.push([priced(`${name}${role}: level ${m.level}/${levelCap(m)}, promote: cap ${levelCap(m)} -> ${levelCap(m) + staffLevels.levelsPerPromotion}`, promotionCost(m), state.currency, theme.currency)]);
-      who.push({ i, act: m.level < levelCap(m) ? 'level' : 'promotion', can });
-      can = false;
-    } else if (isTypist(m)) {
-      if (m.skill < skillCap(m)) cells.push([priced(`${name}: skill ${m.skill}/${skillCap(m)}, ${monkeySpeed(state, m).toFixed(2)} -> ${monkeySpeed(state, m, m.skill + 1).toFixed(2)}/s`, typingUpgradeCost(m.skill), state.currency, theme.currency)]);
-      else cells.push([priced(`${name}: skill ${m.skill}/${skillCap(m)}, raise: cap ${skillCap(m)} -> ${skillCap(m) + typing.levelsPerTypewriter}, pay ${raiseText(m)}`, typewriterCost(m), state.currency, theme.currency)]);
-      who.push({ i, act: m.skill < skillCap(m) ? 'skill' : 'raise', can });
+    } else if (hasStaffLevel(m) || isTypist(m)) {
+      // A level (a typist's skill) up to its raises' cap, then a raise, then after every promotions.raisesPer raises a promotion.
+      const staff = hasStaffLevel(m);
+      const level = staff ? m.level : m.skill;
+      const cap = staff ? levelCap(m) : skillCap(m);
+      const who1 = `${name} (${jobTitle(m)})`;
+      const act: UpgradeAct = level < cap ? (staff ? 'level' : 'skill') : raiseOpen(m) ? 'raise' : 'promotion';
+      if (act === 'level') cells.push([priced(`${who1}: level ${level}/${cap}, ${levelEffect(m)}`, levelCost(m), state.currency, theme.currency)]);
+      else if (act === 'skill') cells.push([priced(`${who1}: skill ${level}/${cap}, ${monkeySpeed(state, m).toFixed(2)} -> ${monkeySpeed(state, m, m.skill + 1).toFixed(2)}/s`, typingUpgradeCost(m.skill), state.currency, theme.currency)]);
+      else if (act === 'raise') cells.push([priced(`${who1}: ${staff ? 'level' : 'skill'} ${level}/${cap}, raise ${m.typewriter + 1}: cap ${cap} -> ${cap + typing.levelsPerTypewriter}, pay ${raiseText(m)}`, typewriterCost(m), state.currency, theme.currency)]);
+      else cells.push([priced(`${who1}: ${m.typewriter} raises, promote to ${jobTitle({ ...m, promotions: m.promotions + 1 })}: ${promotionEffect(m)}`, promotionCost(m), state.currency, theme.currency)]);
+      who.push({ i, act, can });
       can = false;
     }
   }
@@ -1025,8 +1032,9 @@ function cheapestUpgrade(state: GameState, dept: string): number {
     ...upgradeTeam(state, dept).map((i) => {
       const m = state.monkeys[i];
       if (isTemp(m) || m.manager) return Infinity;
-      if (hasStaffLevel(m)) return m.level < levelCap(m) ? levelCost(m) : promotionCost(m);
-      return isTypist(m) ? (m.skill < skillCap(m) ? typingUpgradeCost(m.skill) : typewriterCost(m)) : Infinity;
+      if (!hasStaffLevel(m) && !isTypist(m)) return Infinity;
+      if (hasStaffLevel(m) ? m.level < levelCap(m) : m.skill < skillCap(m)) return hasStaffLevel(m) ? levelCost(m) : typingUpgradeCost(m.skill);
+      return raiseOpen(m) ? typewriterCost(m) : promotionCost(m);
     }),
   );
 }
@@ -1276,7 +1284,14 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
         n === 0 ? { id, text, effect, blocked: 'owned' } : { id, text, effect, star: state.lines >= n, cost: [[n, 'lines']] };
       const lines = (n: number) => `${count(n)} line${n === 1 ? '' : 's'}`;
       // Nothing to buy for a text already owned (Justin, 2026-10-27).
-      if (sectionPrice(state, play) === 0) return [{ text: `You own ${play.title}.` }];
+      if (sectionPrice(state, play) === 0) {
+        // A finished play can be published as a Folio, with no reset (Justin, 2026-12-03).
+        if (state.published.includes(play.id)) return [{ text: `You own ${play.title}, published as a Folio.` }];
+        return [
+          { text: `You own ${play.title}.` },
+          ...(canPublish(state, play.id) ? [{ id: 'publish', star: true, text: 'Publish it as a Folio', effect: state.published.length === 0 ? `opens a ${marketing.name} Department to market it` : `${marketing.name} can market it` }] : []),
+        ];
+      }
       return [section('section:w', play.genre === 'sonnet' ? 'All the sonnets' : isForeign(play.genre) ? 'The whole text' : 'The whole play', sectionPrice(state, play), `${play.title}, ${lines(play.lines.length)}`)];
     }
     case 'payroll':
