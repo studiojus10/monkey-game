@@ -278,6 +278,7 @@ export interface GameState {
   accountingOpen: boolean; // Accounting is open (see accounting in config.ts; nothing opens it yet)
   bankOpen: boolean; // the Bank is open (see bank in config.ts; nothing opens it yet)
   credits: number; // currency: real-world money, from the Bank
+  interestLevel: number; // the bank's interest raises bought through the Banker (see bank.interestLevels)
   night: NightReport | null; // the last nights' report, until the player reads it
   folios: number; // Folios published (prestige resets)
   folioPages: number; // pages banked by every Folio published (Marketing's royalties count them)
@@ -476,6 +477,7 @@ export function createInitialState(now = Date.now()): GameState {
     accountingOpen: false,
     bankOpen: false,
     credits: 0,
+    interestLevel: 0,
     folios: 0,
     folioPages: 0,
     freeLetters: 0,

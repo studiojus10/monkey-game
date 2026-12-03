@@ -1018,6 +1018,9 @@ export const accounting = {
     { id: 'payroll', name: 'Payroll clerk', text: 'Signs every paycheck the moment it comes due.', bill: 'paychecks' },
     { id: 'rent', name: 'Rent clerk', text: 'Pays the rent the moment it comes due.', bill: 'rent' },
     { id: 'power', name: 'Power clerk', text: 'Pays the power bill the moment it comes due.', bill: 'power' }, // no power bill yet
+    // Justin, 2026-12-03: "another position ... for banking": puts a share of every paycheck into the bank (bank.depositShare)
+    // and lets the bank's interest be raised (bank.interestLevels). Works only once the Bank is open too.
+    { id: 'banking', name: 'Banker', text: 'Puts a share of every paycheck into the bank, and can raise its interest.', bill: '' },
   ],
   feelingDiscount: 0.5,
   maxDiscount: 0.5,
@@ -1058,6 +1061,15 @@ export const bank = {
   credits: 'Credits',
   rates: { bananas: 1_000_000, words: 100, sentences: 10, lines: 1 },
   buyBack: 0.5,
+  // Interest (Justin, 2026-12-03: "a very low level of interest to credits stored there"): credits grow by
+  // interestPerDay each game day (a day is about 24 real minutes), compounding, offline too.
+  interestPerDay: 0.0005,
+  // The Banker (an accounting duty): with every paycheck signed, it puts depositShare of the check's amount
+  // into the bank as credits (Bananas converted at the rate above). It can raise the interest: each level,
+  // bought with credits, adds perLevel of the base rate, while a Banker works. A good Banker (its accounting
+  // trait and feeling, as clerkDiscount) earns that much more interest on top.
+  depositShare: 0.1,
+  interestLevels: { perLevel: 0.25, cost: 1, costGrowth: 3 },
 };
 
 /**

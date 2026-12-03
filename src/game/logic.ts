@@ -64,7 +64,9 @@ import {
   sellBack,
   type Hat,
   type Unlock,
+  bank as bankRules,
 } from './config';
+import { sellToBank } from './bank';
 import { allGenres, buildPlay, departmentOf, genres, greekLetters, isForeign, playGenres, type Genre, type Play, type PlayData, type Scene } from './plays';
 import { createMonkey, emptyWeek, type PayrollEvent, monkeyNameFor, rectangle, type Candidate, type Furniture, type GameState, type Room, type MonkeyState, type SafeState, type TelegramState, type Pin, type Segment, type WordSlot } from './state';
 import { Dictionary, readLetter, wordPoints, type ReadEvent } from './words';
@@ -438,6 +440,7 @@ export function signCheck(state: GameState, index: number, discount = 0): boolea
   if (!m || m.owed <= 0 || state.currency < price) return false;
   state.currency -= price;
   state.stats.paid += price;
+  deposit(state, price);
   if (state.rent.firstPaidAt < 0) state.rent.firstPaidAt = state.clock;
   m.owed = 0;
   m.owedSince = -1;
@@ -511,11 +514,51 @@ function advanceClock(state: GameState, minutes: number, rng: Rng): void {
     state.stored.furniture[rentRules.gift] = (state.stored.furniture[rentRules.gift] ?? 0) + 1;
   }
   runAccounting(state);
+  earnInterest(state, minutes);
 }
 
 /** The Accounting clerk doing a duty (an accounting.duties id), if any. */
 export function clerkFor(state: GameState, duty: string): MonkeyState | undefined {
   return state.monkeys.find((m) => isClerk(m) && m.duty === duty);
+}
+
+/** The Banker at work, if Accounting and the Bank are both open (see bank in config.ts). */
+export function banker(state: GameState): MonkeyState | undefined {
+  return state.accountingOpen && state.bankOpen ? clerkFor(state, 'banking') : undefined;
+}
+
+/** The Banker's deposit with a paycheck of `paid` Bananas: bank.depositShare of it into credits, if there are the Bananas left. */
+function deposit(state: GameState, paid: number): void {
+  if (!banker(state)) return;
+  const amount = Math.min(state.currency, paid * bankRules.depositShare);
+  if (amount > 0) sellToBank(state, 'bananas', amount);
+}
+
+/** The bank's interest a game day (0.0005 = 0.05%): its base, raised by the Banker's levels and by how good a Banker it is. */
+export function interestRate(state: GameState): number {
+  const b = banker(state);
+  if (!b) return bankRules.interestPerDay;
+  return bankRules.interestPerDay * (1 + bankRules.interestLevels.perLevel * state.interestLevel) * (1 + Math.max(0, clerkDiscount(b)));
+}
+
+/** Credits for the next interest raise. */
+export function interestRaiseCost(state: GameState): number {
+  return bankRules.interestLevels.cost * Math.pow(bankRules.interestLevels.costGrowth, state.interestLevel);
+}
+
+/** Buys an interest raise with credits: needs a Banker at work. */
+export function raiseInterest(state: GameState): boolean {
+  const cost = interestRaiseCost(state);
+  if (!banker(state) || state.credits < cost) return false;
+  state.credits -= cost;
+  state.interestLevel++;
+  return true;
+}
+
+/** Interest on the credits in the bank over `minutes` of game time, compounding (offline too). */
+export function earnInterest(state: GameState, minutes: number): void {
+  if (!state.bankOpen || state.credits <= 0 || minutes <= 0) return;
+  state.credits *= Math.pow(1 + interestRate(state), minutes / 1440);
 }
 
 /** Accounting's room, if built. */
@@ -637,7 +680,7 @@ export function runAccounting(state: GameState): number {
   }
   const rentClerk = clerkFor(state, 'rent');
   if (rentClerk && state.rent.owed > 0 && payRent(state, clerkDiscount(rentClerk))) paid++;
-  // 'power': no power bill yet, so its clerk has nothing to pay.
+  // 'power': no power bill yet, so its clerk has nothing to pay. 'banking': deposits with each paycheck (see deposit).
   return paid;
 }
 

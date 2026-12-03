@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accounting, accountingTraits, bank } from '../src/game/config';
-import { accountingRoom, assignClerk, buyRoom, canBuildAccounting, clerks, clerkDiscount, deskOf, giveDuties, hireFor, posts, workRoom, clerkFor, isClerk, isTypist, jobOf, openDuties, runAccounting, traitOf } from '../src/game/logic';
+import { earnInterest, interestRaiseCost, interestRate, raiseInterest, signCheck, accountingRoom, assignClerk, buyRoom, canBuildAccounting, clerks, clerkDiscount, deskOf, giveDuties, hireFor, posts, workRoom, clerkFor, isClerk, isTypist, jobOf, openDuties, runAccounting, traitOf } from '../src/game/logic';
 import { boughtFor, buyFromBank, creditsFor, sellToBank } from '../src/game/bank';
 import { deserialize, serialize } from '../src/game/save';
 import { createMonkey } from '../src/game/state';
@@ -144,5 +144,36 @@ describe('Bank (prepared, not reachable yet)', () => {
     expect(s.words).toBe(Math.floor(bank.rates.words * bank.buyBack));
     expect(s.credits).toBeCloseTo(before - 1);
     expect(deserialize(serialize(s)).credits).toBeCloseTo(s.credits);
+  });
+
+  it('pays a little interest on credits, compounding by the game day', () => {
+    const s = startedGame();
+    s.credits = 100;
+    earnInterest(s, 1440);
+    expect(s.credits).toBe(100); // closed
+    s.bankOpen = true;
+    earnInterest(s, 1440);
+    expect(s.credits).toBeCloseTo(100 * (1 + bank.interestPerDay));
+  });
+
+  it('the Banker banks a share of every paycheck and can raise the interest', () => {
+    const s = withAccounting();
+    s.bankOpen = true;
+    assignClerk(s, 1, 'banking', () => 0.5);
+    s.monkeys[1].trait = '';
+    Object.assign(s.monkeys[0], { owed: 100, owedSince: 0 });
+    s.currency = 1000;
+    expect(signCheck(s, 0)).toBe(true);
+    expect(s.currency).toBeCloseTo(1000 - 100 - 100 * bank.depositShare);
+    expect(s.credits).toBeCloseTo((100 * bank.depositShare) / bank.rates.bananas);
+    expect(interestRate(s)).toBeCloseTo(bank.interestPerDay);
+    s.credits = 100;
+    const cost = interestRaiseCost(s);
+    expect(raiseInterest(s)).toBe(true);
+    expect(s.credits).toBeCloseTo(100 - cost);
+    expect(interestRate(s)).toBeCloseTo(bank.interestPerDay * (1 + bank.interestLevels.perLevel));
+    s.monkeys[1].department = ''; // no Banker: the base rate, and no raises
+    expect(interestRate(s)).toBeCloseTo(bank.interestPerDay);
+    expect(raiseInterest(s)).toBe(false);
   });
 });
