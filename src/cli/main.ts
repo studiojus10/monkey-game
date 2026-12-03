@@ -106,8 +106,6 @@ import {
   slotsWanted,
   chooseStarterPlay,
   chooseFirstLetter,
-  letterCost,
-  lettersHeld,
   bankLetter,
   poke,
   playerPress,
@@ -558,8 +556,8 @@ function buyItem(id: string): void {
       pickingLetter = 'free';
       letterCursor = 0;
       message = '';
-    } else if (state.currency < letterCost(lettersHeld(state))) {
-      message = `Not enough ${theme.currency}.`;
+    } else if (!canAffordLetter(state)) {
+      message = 'Not enough Words.';
     }
   } else if (id === 'hire') {
     startHire();

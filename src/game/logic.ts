@@ -1412,30 +1412,55 @@ export function chooseFirstLetter(state: GameState, letter: string): boolean {
   return true;
 }
 
-/** Cost of the next letter, given how many you own. */
-export function letterCost(owned: number): number {
-  return Math.ceil(letterShop.baseCost * Math.pow(letterShop.costGrowth, Math.max(0, owned - 1)));
+let shortWordCache = { key: '', count: 0 };
+
+/** Words of letterShop.shortWordLength letters or fewer that `letters` spell (one-letter runs like AA aside). */
+export function shortWords(letters: readonly string[]): number {
+  const key = [...letters].sort().join('');
+  if (shortWordCache.key !== key) {
+    const have = new Set(letters);
+    const count = new Set(wordList.filter((w) => w.length <= letterShop.shortWordLength && !isOneLetterRun(w) && [...w].every((c) => have.has(c)))).size;
+    shortWordCache = { key, count };
+  }
+  return shortWordCache.count;
 }
 
-/** Letters you own plus the ones saved to choose later (state.freeLetters): what the next letter's price counts. */
+/** Words owning these letters costs in all (letterShop): wordShare of their short words. */
+export function lettersWorth(letters: readonly string[]): number {
+  return Math.ceil(letterShop.wordShare * shortWords(letters));
+}
+
+/** Words spent on letters so far; a save from before Words prices counts its letters but the last as paid for. */
+export function lettersSpent(state: GameState): number {
+  return state.letterWords >= 0 ? state.letterWords : lettersWorth(state.letters.slice(0, -1));
+}
+
+/** Cost in Words of the next letter: what your letters are worth, less what you've paid (never below 0). */
+export function letterCost(state: GameState): number {
+  return Math.max(0, lettersWorth(state.letters) - lettersSpent(state));
+}
+
+/** Letters you own plus the ones saved to choose later (state.freeLetters). */
 export function lettersHeld(state: GameState): number {
   return state.letters.length + state.freeLetters;
 }
 
-/** Whether you have the points for your next letter. */
+/** Whether you have the Words for your next letter. */
 export function canAffordLetter(state: GameState): boolean {
-  const held = lettersHeld(state);
-  return state.currency >= letterCost(held);
+  return state.words >= letterCost(state);
 }
 
 /**
  * Buys a letter key without choosing it yet: pays for it and saves it with the
- * free letters (state.freeLetters), to be chosen now or any time later.
+ * free letters (state.freeLetters), to be chosen now or any time later. Not
+ * while a saved letter waits: its price comes from the letters you own, so
+ * choose those first.
  */
 export function bankLetter(state: GameState): boolean {
-  const held = lettersHeld(state);
-  if (state.letters.length === 0 || held >= alphabetSize || !canAffordLetter(state)) return false;
-  state.currency -= letterCost(held);
+  if (state.letters.length === 0 || state.freeLetters > 0 || lettersHeld(state) >= alphabetSize || !canAffordLetter(state)) return false;
+  const cost = letterCost(state);
+  state.letterWords = lettersSpent(state) + cost;
+  state.words -= cost;
   state.freeLetters++;
   state.letterGiftFor = '';
   return true;

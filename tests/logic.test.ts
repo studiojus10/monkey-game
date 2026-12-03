@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, letterShop, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll, rent } from '../src/game/config';
+import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll, rent } from '../src/game/config';
 import {
   applyOfflineProgress,
   moveRoomBy,
@@ -118,6 +118,8 @@ import {
   comboMultiplier,
   monkeyCost,
   letterCost,
+  lettersSpent,
+  shortWords,
   setPlays,
   setWordList,
   chooseFirstLetter,
@@ -383,22 +385,19 @@ describe('typing', () => {
 });
 
 describe('saving letters for later', () => {
-  it('buys a letter now and lets it be chosen later, at the price of the letters held', () => {
+  it('buys a letter now to choose later, one at a time, at the price of the letters owned', () => {
     const s = startedGame(0);
     chooseFirstLetter(s, 'i');
-    const owned = s.letters.length;
-    s.currency = letterCost(owned) + letterCost(owned + 1);
-    s.words = 1e9;
-    const first = s.currency;
+    s.words = 10;
+    expect(letterCost(s)).toBe(1); // 90% of the one short word, I, rounded up
     expect(bankLetter(s)).toBe(true);
     expect(s.freeLetters).toBe(1);
-    expect(s.letters.length).toBe(owned); // not chosen yet
-    expect(first - s.currency).toBe(letterCost(owned));
-    const second = s.currency;
-    expect(bankLetter(s)).toBe(true); // a saved letter counts toward the next one's price
-    expect(second - s.currency).toBe(letterCost(owned + 1));
-    expect(s.currency).toBe(0);
+    expect(s.letters).toEqual(['I']); // not chosen yet
+    expect(s.words).toBe(9);
+    expect(bankLetter(s)).toBe(false); // choose the saved one first
     expect(buyLetter(s, 'z', true)).toBe(true);
+    expect(letterCost(s)).toBe(0); // Z spells nothing new: the next letter is free
+    expect(bankLetter(s)).toBe(true);
     expect(buyLetter(s, 'q', true)).toBe(true);
     expect(s.freeLetters).toBe(0);
     s.freeLetters = 26 - s.letters.length;
@@ -448,24 +447,42 @@ describe('faster typing', () => {
 });
 
 describe('buying letters', () => {
-  it('costs more points for each letter you own, and no Words', () => {
-    expect(letterCost(1)).toBe(letterShop.baseCost);
-    expect(letterCost(2)).toBe(letterShop.baseCost * letterShop.costGrowth);
+  it('costs Words: most of the short words your letters spell, less what letters cost so far', () => {
+    setWordList(['AN', 'NA', 'NAN', 'NANA', 'ANNA', 'ANT', 'TAN', 'TANNA', 'NAAN']);
+    try {
+      const s = startedGame(0);
+      chooseFirstLetter(s, 'a');
+      expect(shortWords(s.letters)).toBe(1); // A
+      expect(letterCost(s)).toBe(1);
+      s.letters.push('N'); // A AN NA NAN NANA ANNA NAAN: 7 short words (I needs I)
+      expect(shortWords(s.letters)).toBe(7);
+      s.letterWords = 1;
+      expect(letterCost(s)).toBe(6); // 90% of 7 is 7 in all, 1 paid
+      s.letterWords = -1; // a save from before Words prices: the letters but the last count as paid
+      expect(lettersSpent(s)).toBe(1);
+      expect(letterCost(s)).toBe(6);
+    } finally {
+      setWordList([]);
+    }
   });
 
-  it('adds a new letter for points, once', () => {
+  it('adds a new letter for Words, once, and no Bananas', () => {
     const s = startedGame(0);
     expect(buyLetter(s, 't')).toBe(false); // no first letter yet
     chooseFirstLetter(s, 'i');
-    s.currency = letterCost(1) * 100;
     s.letters.push('A', 'N');
-    s.words = 0; // Words aren't needed (Justin, 2026-12-02)
+    s.currency = 0;
+    s.words = 0;
+    expect(letterCost(s)).toBe(2); // A and I
+    expect(buyLetter(s, 't')).toBe(false); // no Words
+    s.words = 5;
     expect(buyLetter(s, 'I')).toBe(false);
     expect(buyLetter(s, '!')).toBe(false);
     expect(buyLetter(s, 't')).toBe(true);
     expect(s.letters).toEqual(['I', 'A', 'N', 'T']);
-    expect(s.currency).toBe(letterCost(1) * 100 - letterCost(3));
-    expect(s.words).toBe(0);
+    expect(s.words).toBe(3);
+    expect(s.letterWords).toBe(2);
+    expect(s.currency).toBe(0);
     expect(buyLetter(s, 'T')).toBe(false);
   });
 

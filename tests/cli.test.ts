@@ -183,13 +183,14 @@ describe('terminal screen', () => {
     expect(shop).toContain(' hello'); // messages still show
     // Upgrades: a row per department, its monkeys in a popup (Justin, 2026-12-03).
     expect(squash(renderScreen(s, '', 'upgrades'))).toContain('[1] Comedies 1 monkey * 10 Bananas\n');
-    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): skill 0/10, 0.50 -> 0.63/s  10 Bananas']);
-    s.monkeys[0].skill = 10;
-    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): skill 10/10, raise 1: cap 10 -> 20, pay 5% -> 7%  1,000 Bananas']);
+    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): skill 0/5, 0.50 -> 0.63/s  10 Bananas']);
+    s.monkeys[0].skill = 5;
+    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): skill 5/5, raise 1: cap 5 -> 10, pay 5% -> 6%  1,000 Bananas']);
     s.monkeys[0].skill = 0;
-    expect(tools).toContain('[1] Buy a letter key you choose it (25 left) * 25 Bananas\n'); // the 2nd letter costs no Words
+    expect(tools).toContain('[1] Buy a letter key you choose it (25 left) 1 Words\n'); // letters cost Words only
     s.letters.push('A');
-    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) * 85 Bananas\n');
+    s.words = 2;
+    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) * 2 Words\n');
     expect(shop).toContain('[1] Hire a monkey random stats and trait, you have 1 1,000,000 Bananas\n');
     expect(shop).toContain('[2] Starting combo x1.0 -> x1.1 1 Sentences\n');
   });
@@ -243,7 +244,8 @@ describe('terminal screen', () => {
     expect(renderScreen(s, '', 'staff', 0, 0)).toMatch(/\x1b\[48;5;236m \[1\] Hire a monkey/); // the cursor's item
     expect(renderScreen(s, '', 'staff')).not.toContain(highlight(' [1]'));
     expect(renderScreen(s, '', 'staff')).toContain(bold(inverse(' Staff '))); // the open store
-    s.currency = 30; // enough for Faster typing and a letter key: a * on those stores
+    s.currency = 30; // enough for Faster typing, and a Word for a letter key: a * on those stores
+    s.words = 1;
     expect(plain(renderScreen(s, '', 'hats'))).toContain('\n Typewriters*  Upgrades*  Staff   Hats   Payroll \n');
   });
 
@@ -1690,7 +1692,7 @@ describe('upgrade popups', () => {
     expect(typists.monkeys).toEqual([[0, 1], [2]]);
     const box = columnBox('Faster typing for which monkey?', typists.cols, { col: 1, row: 0 }, '[esc] done', 100).map(plain);
     expect(box[3]).toMatch(/Comedies +Tragedies/);
-    expect(box[4]).toMatch(/Clown +skill 0\/10 +10 Bananas +Mourner/);
+    expect(box[4]).toMatch(/Clown +skill 0\/5 +10 Bananas +Mourner/);
     expect(box[5]).toContain('Fool');
     expect(columnBox('x', typists.cols, { col: 1, row: 0 }, '', 100).join('\n')).toContain(`\x1b[48;5;236m${typists.cols[1].cells[0][0]}`); // the chosen monkey
     const managers = upgradeColumns(s, 'manager');
