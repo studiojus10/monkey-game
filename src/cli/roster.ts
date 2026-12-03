@@ -1,4 +1,4 @@
-import { accounting, hatColors, hats, marketing, codebreaking, records, research, hr, monkeyStats, workday } from '../game/config';
+import { accounting, hatColors, hats, marketing, codebreaking, records, research, hr, workday } from '../game/config';
 import {
   monkeyPhase,
   nightShiftOpen,
@@ -24,6 +24,13 @@ import {
   payShare,
   managerSpeed,
   slotDelay,
+  jobsInGame,
+  jobTitle,
+  getPlay,
+  playsFor,
+  hasStaffLevel,
+  levelCap,
+  projectOf,
 } from '../game/logic';
 import type { GameState, MonkeyState } from '../game/state';
 import { bySeniority, codebreakingStatus, recordsStatus, departmentName as deptName, dyed, hatEffect, staffViews, iconOf, speedText, traitNow } from './screen';
@@ -154,8 +161,10 @@ function detailsOf(state: GameState, i: number, exact = true): string[] {
     ? []
     : [
         ` ${bold(`${iconOf(m)} ${monkeyName(state, i)}`)}${dim(`   hired #${i + 1}`)}`,
-        `${label('Job')} ${m.manager ? `Manager of ${departmentName(state, i)} (level ${m.managerLevel})` : isResearcher(m) ? `Researcher in ${research.name}` : isHR(m) ? `Works in ${hr.name}: keeps the monkeys happy` : isMarketer(m) ? `Works in ${marketing.name}: earns royalties` : isCodebreaker(m) ? `Works in ${codebreaking.name}: ${codebreakingStatus(state)}` : isRecorder(m) ? `Works in ${records.name}: ${recordsStatus(state)}` : isClerk(m) ? `Works in ${accounting.name}: ${accounting.duties.find((d) => d.id === m.duty)?.name ?? 'no duty yet'}` : `Types for ${departmentName(state, i)}`}`,
+        `${label('Job')} ${m.manager ? `Manager of ${departmentName(state, i)} (level ${m.managerLevel})` : isResearcher(m) ? `${jobTitle(m)} in ${research.name}` : isHR(m) ? `${jobTitle(m)} in ${hr.name}` : isMarketer(m) ? `${jobTitle(m)} in ${marketing.name}: ${m.markets.length > 0 ? `markets ${m.markets.map((id) => getPlay(id)?.title ?? id).join(', ')}` : 'no published play to market'} (${m.markets.length}/${playsFor(m)})` : isCodebreaker(m) ? `Works in ${codebreaking.name}: ${codebreakingStatus(state)}` : isRecorder(m) ? `Works in ${records.name}: ${recordsStatus(state)}` : isClerk(m) ? `Works in ${accounting.name}: ${accounting.duties.find((d) => d.id === m.duty)?.name ?? 'no duty yet'}` : `${jobTitle(m)} for ${departmentName(state, i)}`}`,
         ...(m.manager ? [`${label('Slots')} changes one every ${exact ? slotDelay(state, m).toFixed(1) : '999.9'}s (x${exact ? managerSpeed(state, m).toFixed(2) : '99.99'} speed: upgrades, office furniture${state.fengShuiBook ? ', chi' : ''})`] : []),
+        ...(hasStaffLevel(m) ? [`${label('Level')} ${m.level}/${levelCap(m)}${isResearcher(m) && m.project in state.researching ? `, on ${projectOf(m.project)?.name}` : ''}`] : []),
+        ...(m.promotions > 0 ? [`${label('Promoted')} ${m.promotions} time${m.promotions === 1 ? '' : 's'}`] : []),
         `${label('Worked')} ${formatDuration(m.worked)} at the company`,
         ...(isTemp(m) ? [] : [`${label('Pay')} ${Math.round(payShare(m) * 100)}% of what it earns${m.typewriter > 0 ? ` (${m.typewriter} raise${m.typewriter === 1 ? '' : 's'})` : ''}${m.owed > 0 ? `, ${formatPrice(m.owed)} Bananas owed` : ''}`]),
         ...(isTemp(m) ? [`${label('Temp')} leaves in ${formatDuration(m.tempLeft)}; temps can't be upgraded`] : []),
@@ -172,7 +181,7 @@ function detailsOf(state: GameState, i: number, exact = true): string[] {
         ...(statsShown(state)
           ? [
               `${label('Stats')} speed ${statText(m.speedStat)}   stamina ${statText(m.stamina)}`,
-              `${label('Jobs')} ${monkeyStats.jobs
+              `${label('Jobs')} ${jobsInGame()
                 .map((j) => {
                   const f = jobFeeling(m, j.id);
                   const text = `${j.name} ${f.name}`;

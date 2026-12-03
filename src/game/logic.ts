@@ -42,6 +42,8 @@ import {
   managerBook,
   traits,
   accounting as accountingRules,
+  staffLevels,
+  promotions as promotionRules,
   accountingTraits,
   traitRules,
   workday,
@@ -218,6 +220,67 @@ export function isStaff(m: MonkeyState): boolean {
   return isResearcher(m) || isHR(m) || isMarketer(m) || isCodebreaker(m) || isRecorder(m) || isClerk(m);
 }
 
+/** Whether a monkey can gain staff levels (see staffLevels): staff of R&D, HR, Marketing, Codebreaking or Accounting. Records is out for now. */
+export function hasStaffLevel(m: MonkeyState): boolean {
+  return isStaff(m) && !isRecorder(m) && !m.manager && !isTemp(m);
+}
+
+/** The highest level a staff monkey's raises allow, as a typist's skill (see skillCap). */
+export function levelCap(m: MonkeyState): number {
+  return (m.typewriter + 1) * typing.levelsPerTypewriter;
+}
+
+/** Bananas for a staff monkey's next level. */
+export function levelCost(m: MonkeyState): number {
+  return Math.ceil(staffLevels.baseCost * Math.pow(staffLevels.costGrowth, m.level));
+}
+
+/** Whether a monkey can get another raise before its next promotion (promotions.raisesPer raises each). */
+export function raiseOpen(m: MonkeyState): boolean {
+  return m.typewriter < (m.promotions + 1) * promotionRules.raisesPer;
+}
+
+/** Whether a monkey has had the raises for its next promotion (not to manager; managers and temps get none). */
+export function promotionDue(m: MonkeyState): boolean {
+  return !m.manager && !isTemp(m) && !raiseOpen(m);
+}
+
+/** Bananas for a monkey's next promotion. */
+export function promotionCost(m: MonkeyState): number {
+  return Math.ceil(promotionRules.baseCost * Math.pow(promotionRules.costGrowth, m.promotions));
+}
+
+/** How much better a staff monkey is at its job: perLevel per level, and staffBonus per promotion (a marketer's promotions market more plays instead). */
+export function levelFactor(m: MonkeyState): number {
+  return (1 + staffLevels.perLevel * m.level) * (isMarketer(m) || isClerk(m) ? 1 : 1 + promotionRules.staffBonus * m.promotions);
+}
+
+/** A monkey's title: its rank (one per promotion) and its job (Senior Typist, Lead Researcher, Head Recruiter...). */
+export function jobTitle(m: MonkeyState): string {
+  if (m.manager) return 'Manager';
+  const job = isResearcher(m) ? 'Researcher' : isHR(m) ? (hr.roles.find((r) => r.id === hrRole(m))?.name ?? 'Recruiter') : isMarketer(m) ? 'Marketer' : isCodebreaker(m) ? 'Codebreaker' : isClerk(m) ? (accountingRules.duties.find((d) => d.id === m.duty)?.name ?? 'Clerk') : isRecorder(m) ? 'Records clerk' : 'Typist';
+  const rank = promotionRules.ranks[Math.min(m.promotions, promotionRules.ranks.length - 1)];
+  return rank ? `${rank} ${job.charAt(0).toLowerCase() === job.charAt(0) ? job : job.charAt(0).toLowerCase() + job.slice(1)}`.replace(/^(\w+) (\w)/, (_, r: string, c: string) => `${r} ${c.toUpperCase()}`) : job;
+}
+
+/** Buys staff monkey `index` its next level, up to its raises' cap. */
+export function buyLevel(state: GameState, index: number): boolean {
+  const m = state.monkeys[index];
+  if (!m || !hasStaffLevel(m) || m.level >= levelCap(m) || state.currency < levelCost(m)) return false;
+  state.currency -= levelCost(m);
+  m.level++;
+  return true;
+}
+
+/** Promotes monkey `index` once it has the raises (Justin, 2026-12-03): a new title, a bonus, and room for the next raises. */
+export function buyPromotion(state: GameState, index: number): boolean {
+  const m = state.monkeys[index];
+  if (!m || !promotionDue(m) || state.currency < promotionCost(m)) return false;
+  state.currency -= promotionCost(m);
+  m.promotions++;
+  return true;
+}
+
 /** Whether a monkey works in Accounting (see accounting in config.ts). */
 export function isClerk(m: MonkeyState): boolean {
   return m.department === accountingRules.id;
@@ -357,7 +420,7 @@ export function speedMultiplier(state: GameState): number {
 
 /** Letters per second for a monkey, from its typing skill and act bonuses. */
 export function monkeySpeed(state: GameState, m: MonkeyState, skill = m.skill): number {
-  return lettersPerSecond(skill) * speedMultiplier(state) * (1 + wearing(m, 'speed')) * (1 + traitBonus(state, m, 'speed')) * (m.speedStat || 1) * (1 + jobBonus(m)) * (1 + roomEffect(state, m, 'speed')) * performerFactor(m) * (1 + mood(state, m));
+  return lettersPerSecond(skill) * (1 + promotionRules.typingBonus * m.promotions) * speedMultiplier(state) * (1 + wearing(m, 'speed')) * (1 + traitBonus(state, m, 'speed')) * (m.speedStat || 1) * (1 + jobBonus(m)) * (1 + roomEffect(state, m, 'speed')) * performerFactor(m) * (1 + mood(state, m));
 }
 
 /** The game clock's minute of the day (0-1439), see workday. */
@@ -422,7 +485,7 @@ export function paycheckLate(state: GameState, m: MonkeyState): boolean {
 
 /** A monkey's share of what it earns, paid each week: more for each raise. */
 export function payShare(m: MonkeyState): number {
-  return payrollRules.baseShare + payrollRules.perRaise * m.typewriter;
+  return (payrollRules.baseShare + payrollRules.perRaise * m.typewriter) * (1 - m.payCut);
 }
 
 /** Monkeys with a paycheck to sign, by index. */
@@ -659,7 +722,7 @@ export function drawAccountingTrait(rng: Rng): string {
 export function clerkDiscount(m: MonkeyState): number {
   const t = accountingTraits.find((x) => x.id === m.trait);
   const trait = t && (!t.duties || t.duties.includes(m.duty)) ? (t.discount ?? 0) : 0;
-  const d = trait + accountingRules.feelingDiscount * jobFeeling(m, accountingRules.id).bonus;
+  const d = trait + accountingRules.feelingDiscount * jobFeeling(m, accountingRules.id).bonus + staffLevels.clerkPerLevel * m.level + promotionRules.clerkBonus * m.promotions;
   return Math.max(-accountingRules.maxDiscount, Math.min(accountingRules.maxDiscount, d));
 }
 
@@ -781,6 +844,12 @@ export function traitOf(m: MonkeyState): Trait | undefined {
   return traits.find((t) => t.id === m.trait) ?? accountingTraits.find((t) => t.id === m.trait);
 }
 
+/** A random trait from the usual draw, leaving out `not`. */
+function pickTrait(rng: Rng, not: string[] = []): string {
+  const list = traits.filter((t) => !not.includes(t.id));
+  return list[Math.min(list.length - 1, Math.floor(rng() * list.length))].id;
+}
+
 /** Gives every monkey without a trait a random one, and without hidden stats random ones. They work from then on, seen or not. */
 export function giveTraits(state: GameState, rng: Rng): void {
   for (const m of state.monkeys) {
@@ -799,6 +868,11 @@ export function giveTraits(state: GameState, rng: Rng): void {
       m.performer = r < payrollRules.performers.chance ? 'over' : r < 2 * payrollRules.performers.chance ? 'under' : 'none';
     }
   }
+}
+
+/** The jobs a monkey can feel about that are in the game: Records is out for now (records.playable). */
+export function jobsInGame(): typeof monkeyStats.jobs {
+  return monkeyStats.jobs.filter((j) => j.id !== records.id || records.playable);
 }
 
 /** The job a monkey does: managing, research, hr or typing (a monkeyStats.jobs id). */
@@ -821,13 +895,19 @@ export function statsShown(state: GameState): boolean {
   return hrAtWork(state);
 }
 
+/** Whether candidates' traits show: with the manager's book read, or a Recruiter at work (Justin, 2026-12-03). */
+export function traitsShown(state: GameState): boolean {
+  return state.managerBook || hrAtWork(state);
+}
+
 /**
- * Whether HR is at work: at least one HR monkey at a desk it can reach.
+ * Whether HR's Recruiters are at work: at least one at a desk it can reach,
+ * so there are candidates to pick from, with their stats and traits.
  * Justin, 2026-11-27: no department works without monkeys in it, built or
  * not, so an empty HR Department shows no stats and no candidates.
  */
 export function hrAtWork(state: GameState): boolean {
-  return hrWorking(state) > 0;
+  return hrWorking(state, 'recruiter') > 0;
 }
 
 /** The room a monkey works in: a manager's office, else its department's room. */
@@ -2913,7 +2993,7 @@ export function manage(state: GameState, seconds = 0, rng: Rng = Math.random): v
       const asked = slotsWanted(state, genre) > 0;
       boss.target = managerLine(state, genre, rng);
       const wanted = slotsWanted(state, genre);
-      if (wanted > 0 && !asked) announce(state, `${boss.name ? `${boss.name}, the manager,` : 'A manager'} asks for ${wanted} more word slot${wanted === 1 ? '' : 's'} to steer a longer line (Upgrade a manager, in the shop).`);
+      if (wanted > 0 && !asked) announce(state, `${boss.name ? `${boss.name}, the manager,` : 'A manager'} asks for ${wanted} more word slot${wanted === 1 ? '' : 's'} to steer a longer line (Upgrades, in the shop).`);
       if (boss.target && state.pinned.length < maxPinnedLines && !state.pinned.some((p) => samePin(p, boss.target!))) {
         state.pinned.push(boss.target);
       }
@@ -3053,7 +3133,7 @@ export function passNight(state: GameState, rng: Rng = Math.random, lettersPerSe
 /** Gives monkey `index` a raise (once a better typewriter): another set of skill levels, and more pay (see payroll). */
 export function buyTypewriter(state: GameState, index = 0): boolean {
   const m = state.monkeys[index];
-  if (!m || isTemp(m) || state.letters.length === 0) return false;
+  if (!m || isTemp(m) || state.letters.length === 0 || !raiseOpen(m)) return false;
   const cost = typewriterCost(m);
   if (state.currency < cost) return false;
   state.currency -= cost;
@@ -3073,6 +3153,7 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
   manage(state, shiftPhase('day', state.clock).kind === 'work' ? seconds : 0, rng); // managers rest on the day shift's breaks
   advanceResearch(state, seconds);
   checkLetterGifts(state);
+  assignMarketing(state);
   earn(state, royalties(state) * seconds);
   crackSafes(state, seconds, rng);
   unlockGreek(state);
@@ -3274,6 +3355,7 @@ export function departmentResearched(state: GameState, dept: NonNullable<Researc
 
 /** Whether a project's needs are met, so it can be listed. */
 function projectNeedsMet(state: GameState, p: ResearchProject): boolean {
+  if (p.opens === 'records' && !records.playable) return false;
   switch (p.needs) {
     case 'marketing': return !!marketingRoom(state);
     case 'telegram': return state.telegrams.length > 0;
@@ -3368,50 +3450,108 @@ export function researchList(state: GameState): ResearchProject[] {
 }
 
 export function projectsLeft(state: GameState): ResearchProject[] {
-  return research.projects.filter((p) => !state.researched.includes(p.id) && (state.researching === p.id || (projectNeedsMet(state, p) && (!p.after || state.researched.includes(p.after)))));
+  return research.projects.filter((p) => !state.researched.includes(p.id) && (p.id in state.researching || (projectNeedsMet(state, p) && (!p.after || state.researched.includes(p.after)))));
 }
 
-/** Starts a project, paying its price. One at a time. */
+/** The researchers a project needs at once (ResearchProject.team). */
+export function teamNeeded(p: ResearchProject): number {
+  return p.team ?? 1;
+}
+
+/** Researchers on a project, by index. */
+export function researchTeam(state: GameState, id: string): number[] {
+  return researchers(state).filter((i) => state.monkeys[i].project === id);
+}
+
+/** Researchers on no project under way, by index. */
+export function freeResearchers(state: GameState): number[] {
+  return researchers(state).filter((i) => !(state.monkeys[i].project in state.researching));
+}
+
+/** Free researchers good enough for a project (at least its level), lowest level first so the best stay free for harder work. */
+export function qualifiedResearchers(state: GameState, p: ResearchProject): number[] {
+  return freeResearchers(state)
+    .filter((i) => state.monkeys[i].level >= (p.level ?? 0))
+    .sort((a, b) => state.monkeys[a].level - state.monkeys[b].level);
+}
+
+/** Why a project can't start now, money aside ('' if it can): a researcher's level, or not enough free researchers. */
+export function researchBlocker(state: GameState, p: ResearchProject): string {
+  if (state.researched.includes(p.id)) return 'done';
+  if (p.id in state.researching) return 'under way';
+  const need = teamNeeded(p);
+  const ok = qualifiedResearchers(state, p).length;
+  if (ok >= need) return '';
+  if ((p.level ?? 0) > 0 && researchers(state).every((i) => state.monkeys[i].level < (p.level ?? 0))) return `needs a level ${p.level} researcher`;
+  if (researchers(state).filter((i) => state.monkeys[i].level >= (p.level ?? 0)).length < need) return `needs ${need} researchers${(p.level ?? 0) > 0 ? ` of level ${p.level}` : ''}`;
+  return 'researchers busy';
+}
+
+/**
+ * Starts a project, paying its price, with a team of free researchers good
+ * enough for it (Justin, 2026-12-03: "each research requires a minimum level
+ * for the researcher monkey, and some of the more advanced research can only
+ * be done if multiple monkeys are assigned to it at once"): as many as it
+ * needs, the lowest levels that will do. Other teams can run other projects.
+ */
 export function startResearch(state: GameState, id: string): boolean {
   const p = projectOf(id);
-  if (!p || !state.researchOpen || state.researching || state.researched.includes(id) || state.currency < p.cost) return false;
+  if (!p || !state.researchOpen || researchBlocker(state, p) || !projectsLeft(state).includes(p) || state.currency < p.cost) return false;
   state.currency -= p.cost;
-  state.researching = id;
-  state.researchProgress = 0;
+  state.researching[id] = 0;
+  for (const i of qualifiedResearchers(state, p).slice(0, teamNeeded(p))) state.monkeys[i].project = id;
   return true;
 }
 
-/** How fast R&D works: one per researcher who can reach its desk, more or less by its trait (a researcher's speed trait speeds its research). */
-export function researchRate(state: GameState): number {
-  return researchers(state).reduce((n, i) => {
-    const m = state.monkeys[i];
-    return n + (canReachDesk(state, m) && deskOf(state, i) !== undefined ? (1 + traitBonus(state, m, 'speed')) * (1 + jobBonus(m)) : 0);
-  }, 0);
+/** Puts a free researcher good enough for it on a project under way, to speed it up. False if there's none. */
+export function addResearcher(state: GameState, id: string): boolean {
+  const p = projectOf(id);
+  const i = p && id in state.researching ? qualifiedResearchers(state, p)[0] : undefined;
+  if (i === undefined) return false;
+  state.monkeys[i].project = id;
+  return true;
 }
 
-/** Seconds of real time until the project under way is done at today's rate (Infinity with nobody working on it). */
-export function researchSecondsLeft(state: GameState): number {
-  const p = projectOf(state.researching);
-  if (!p) return 0;
-  const rate = researchRate(state);
-  return rate > 0 ? Math.max(0, p.hours * 3600 - state.researchProgress) / rate : Infinity;
+/** How fast one researcher works: 1 at its desk, more or less by its trait, its feeling about research and its level. */
+function researcherRate(state: GameState, i: number): number {
+  const m = state.monkeys[i];
+  return canReachDesk(state, m) && deskOf(state, i) !== undefined ? (1 + traitBonus(state, m, 'speed')) * (1 + jobBonus(m)) * levelFactor(m) : 0;
 }
 
-/** Share of the project under way that's done, 0 to 1. */
-export function researchShare(state: GameState): number {
-  const p = projectOf(state.researching);
-  return p ? Math.min(1, state.researchProgress / (p.hours * 3600)) : 0;
+/** How fast R&D works on a project: its team's rates added up, or every researcher's with no project given. A team smaller than the project needs (one moved away) waits. */
+export function researchRate(state: GameState, id?: string): number {
+  if (id === undefined) return researchers(state).reduce((n, i) => n + researcherRate(state, i), 0);
+  const p = projectOf(id);
+  const team = researchTeam(state, id);
+  if (!p || team.length < teamNeeded(p)) return 0;
+  return team.reduce((n, i) => n + researcherRate(state, i), 0);
 }
 
-/** Runs R&D for `seconds`: the project under way gets researchRate x seconds of work, and finishes when it has enough. */
+/** Seconds of real time until a project under way is done at today's rate (Infinity with nobody working on it). */
+export function researchSecondsLeft(state: GameState, id: string): number {
+  const p = projectOf(id);
+  if (!p || !(id in state.researching)) return 0;
+  const rate = researchRate(state, id);
+  return rate > 0 ? Math.max(0, p.hours * 3600 - state.researching[id]) / rate : Infinity;
+}
+
+/** Share of a project under way that's done, 0 to 1. */
+export function researchShare(state: GameState, id: string): number {
+  const p = projectOf(id);
+  return p && id in state.researching ? Math.min(1, state.researching[id] / (p.hours * 3600)) : 0;
+}
+
+/** Runs R&D for `seconds`: each project under way gets its team's rate x seconds of work, and finishes when it has enough, freeing its team. */
 export function advanceResearch(state: GameState, seconds: number): void {
-  const p = projectOf(state.researching);
-  if (!p || seconds <= 0) return;
-  state.researchProgress += researchRate(state) * seconds;
-  if (state.researchProgress >= p.hours * 3600) {
+  if (seconds <= 0) return;
+  for (const id of Object.keys(state.researching)) {
+    const p = projectOf(id);
+    if (!p) continue;
+    state.researching[id] += researchRate(state, id) * seconds;
+    if (state.researching[id] < p.hours * 3600) continue;
     state.researched.push(p.id);
-    state.researching = '';
-    state.researchProgress = 0;
+    delete state.researching[id];
+    for (const i of researchTeam(state, id)) state.monkeys[i].project = '';
     if (p.opens) announce(state, `R&D finished ${p.name}: build its department on the office map.`);
   }
 }
@@ -3567,7 +3707,7 @@ export function hireCodebreaker(state: GameState, from?: number): boolean {
 export function codebreakingRate(state: GameState): number {
   return codebreakers(state).reduce((n, i) => {
     const m = state.monkeys[i];
-    return n + (canReachDesk(state, m) && deskOf(state, i) !== undefined ? codebreaking.triesPerSecond * (1 + traitBonus(state, m, 'speed')) * (1 + jobBonus(m)) : 0);
+    return n + (canReachDesk(state, m) && deskOf(state, i) !== undefined ? codebreaking.triesPerSecond * (1 + traitBonus(state, m, 'speed')) * (1 + jobBonus(m)) * levelFactor(m) : 0);
   }, 0);
 }
 
@@ -3664,9 +3804,57 @@ export function marketers(state: GameState): number[] {
   return state.monkeys.flatMap((m, i) => (isMarketer(m) ? [i] : []));
 }
 
-/** Whether Marketing's office can be built on the office map: there's an HR office and no Marketing office yet. */
+/** Whether Marketing's office can be built on the office map: a Folio has been published (Justin, 2026-12-03) and there's no Marketing office yet. */
 export function canBuildMarketing(state: GameState): boolean {
-  return !marketingRoom(state) && departmentResearched(state, 'marketing');
+  return !marketingRoom(state) && state.published.length > 0;
+}
+
+/** Whether a play can be published as a Folio: every line of it written, and not published yet. */
+export function canPublish(state: GameState, id: string): boolean {
+  return state.playsDone.includes(id) && !state.published.includes(id);
+}
+
+/**
+ * Publishes a finished play as a Folio, with no reset (Justin, 2026-12-03):
+ * the first opens Marketing, and Marketing's monkeys can market it.
+ */
+export function publishFolio(state: GameState, id: string): boolean {
+  if (!canPublish(state, id)) return false;
+  state.published.push(id);
+  state.folios++;
+  if (state.published.length === 1) announce(state, `${getPlay(id)?.title ?? 'The play'} is published as a Folio. Someone should tell people about it: build a ${marketing.name} Department on the office map.`);
+  assignMarketing(state);
+  return true;
+}
+
+/** How many plays a marketer can market: playsEach, and one more for each promotion (Justin, 2026-12-03). */
+export function playsFor(m: MonkeyState): number {
+  return marketing.playsEach + m.promotions;
+}
+
+/** Published plays no marketer markets yet. */
+export function unmarketed(state: GameState): string[] {
+  const taken = new Set(marketers(state).flatMap((i) => state.monkeys[i].markets));
+  return state.published.filter((id) => !taken.has(id));
+}
+
+/** Marketers take unmarketed published plays on their own, in the order they joined, up to playsFor each; plays no longer published are dropped. */
+export function assignMarketing(state: GameState): void {
+  const seen = new Set<string>();
+  for (const i of marketers(state)) {
+    const m = state.monkeys[i];
+    m.markets = m.markets.filter((id) => state.published.includes(id) && !seen.has(id)).slice(0, playsFor(m));
+    for (const id of m.markets) seen.add(id);
+  }
+  for (const i of marketers(state)) {
+    const m = state.monkeys[i];
+    for (const id of state.published) {
+      if (m.markets.length >= playsFor(m)) break;
+      if (seen.has(id)) continue;
+      m.markets.push(id);
+      seen.add(id);
+    }
+  }
 }
 
 /** Bananas for the next marketing monkey (before HR's discount on a candidate). */
@@ -3695,23 +3883,17 @@ export function hireMarketer(state: GameState, from?: number): boolean {
   return true;
 }
 
-/** How popular your work is: the lines of every scene finished this run, and Folio pages (worth perPage / perLine lines each). */
-export function popularity(state: GameState): { lines: number; pages: number } {
-  const lines = state.scenesDone.reduce((n, key) => {
-    const [id, scene] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
-    return n + (getPlay(id)?.scenes.find((sc) => sc.key === scene)?.lines.length ?? 0);
-  }, 0);
-  return { lines, pages: state.folioPages };
+/** Bananas a second one marketer earns: royalties on the lines of every play it markets, more or less by how it feels about marketing, its trait and its level, raised by tactics; nothing away from its desk. */
+export function marketerRoyalties(state: GameState, i: number): number {
+  const m = state.monkeys[i];
+  if (!isMarketer(m) || !canReachDesk(state, m) || deskOf(state, i) === undefined) return 0;
+  const lines = m.markets.reduce((n, id) => n + (getPlay(id)?.lines.length ?? 0), 0);
+  return lines * marketing.perLine * (1 + jobBonus(m)) * (1 + traitBonus(state, m, 'speed')) * levelFactor(m) * (1 + researchBonus(state, 'marketing'));
 }
 
-/** Bananas a second Marketing earns: royalties on finished scenes and Folio pages, per marketing monkey at its desk (more or less by how it feels about marketing), raised by tactics. */
+/** Bananas a second Marketing earns: every marketer's royalties on the published plays it markets. */
 export function royalties(state: GameState): number {
-  const working = marketers(state)
-    .filter((i) => canReachDesk(state, state.monkeys[i]) && deskOf(state, i) !== undefined)
-    .reduce((n, i) => n + (1 + jobBonus(state.monkeys[i])) * (1 + traitBonus(state, state.monkeys[i], 'speed')), 0);
-  if (working <= 0) return 0;
-  const { lines, pages } = popularity(state);
-  return working * (lines * marketing.perLine + pages * marketing.perPage) * (1 + researchBonus(state, 'marketing'));
+  return marketers(state).reduce((n, i) => n + marketerRoyalties(state, i), 0);
 }
 
 /** Whether HR's office can be built on the office map: a manager has been hired and there's no HR office yet. */
@@ -3733,33 +3915,65 @@ export function hrBlocker(state: GameState): string {
 }
 
 /** Hires an HR monkey into HR's office, with a desk. */
-export function hireHR(state: GameState, from?: number): boolean {
+export function hireHR(state: GameState, from?: number, role = 'recruiter'): boolean {
   const cost = hirePrice(state, hrCost(state), 'hr', from);
   if (hrBlocker(state) || state.currency < cost) return false;
   state.currency -= cost;
   state.monkeysBought[hr.id] = (state.monkeysBought[hr.id] ?? 0) + 1;
-  addMonkey(state, { ...takeCandidate(state, from), department: hr.id });
+  addMonkey(state, { ...takeCandidate(state, from), department: hr.id, duty: hr.roles.some((r) => r.id === role) ? role : 'recruiter' });
   const room = hrRoom(state)!;
   const square = bestSquares(state, room, true)[0];
   state.furniture.push({ kind: desk.id, room: room.id, x: square[0], y: square[1] });
   return true;
 }
 
-/** HR monkeys at work (those who can reach their desks), each counted more or less by how it feels about HR. */
-export function hrWorking(state: GameState): number {
-  return hrStaff(state)
-    .filter((i) => canReachDesk(state, state.monkeys[i]) && deskOf(state, i) !== undefined)
-    .reduce((n, i) => n + 1 + jobBonus(state.monkeys[i]), 0);
+/** An HR monkey's role (an hr.roles id): a Recruiter unless it was made a Negotiator. */
+export function hrRole(m: MonkeyState): string {
+  return hr.roles.some((r) => r.id === m.duty) ? m.duty : 'recruiter';
 }
 
-/** Happiness HR adds to every typing monkey. */
+/** HR monkeys in a role, by index. */
+export function hrInRole(state: GameState, role: string): number[] {
+  return hrStaff(state).filter((i) => hrRole(state.monkeys[i]) === role);
+}
+
+/**
+ * HR monkeys at work (those who can reach their desks), each counted more or
+ * less by how it feels about HR; with a role given, only that role's, each
+ * counted for its level too.
+ */
+export function hrWorking(state: GameState, role?: string): number {
+  return (role ? hrInRole(state, role) : hrStaff(state))
+    .filter((i) => canReachDesk(state, state.monkeys[i]) && deskOf(state, i) !== undefined)
+    .reduce((n, i) => n + (1 + jobBonus(state.monkeys[i])) * (role ? levelFactor(state.monkeys[i]) : 1), 0);
+}
+
+/** Happiness HR adds to every typing monkey: every HR monkey, whatever its role. */
 export function hrHappiness(state: GameState): number {
   return hrWorking(state) * hr.happierEach;
 }
 
-/** How much cheaper HR makes new typing monkeys (0.1 = 10%). */
+/** How much cheaper HR's Negotiators make new monkeys (0.1 = 10%). */
 export function hrDiscount(state: GameState): number {
-  return Math.min(0.9, hrWorking(state) * hr.discountEach);
+  return Math.min(0.9, hrWorking(state, 'negotiator') * hr.discountEach);
+}
+
+/** How much lower HR's Negotiators talk a new monkey's starting pay (0.1 = paid 10% less), for good. */
+export function hrPayCut(state: GameState): number {
+  return Math.min(hr.maxPayCut, hrWorking(state, 'negotiator') * hr.payCutEach);
+}
+
+/** How much better the Recruiters' candidates are: the Recruiters' levels at work, added up (each counted by how it feels about HR). */
+function recruiterLevels(state: GameState): number {
+  return hrInRole(state, 'recruiter')
+    .filter((i) => canReachDesk(state, state.monkeys[i]) && deskOf(state, i) !== undefined)
+    .reduce((n, i) => n + state.monkeys[i].level * (1 + jobBonus(state.monkeys[i])), 0);
+}
+
+/** The Recruiters' pull on new candidates: speed and stamina added to each, and the chance of a bad trait or feeling drawn again. */
+export function recruiting(state: GameState): { stat: number; better: number } {
+  const levels = recruiterLevels(state);
+  return { stat: levels * hr.statPerLevel, better: Math.min(hr.maxBetter, levels * hr.betterPerLevel) };
 }
 
 /**
@@ -3791,13 +4005,23 @@ export function flipChance(state: GameState): number {
 
 /** How many candidates HR shows: candidatesBase plus one per HR monkey, up to maxCandidates. */
 export function candidateCount(state: GameState): number {
-  return Math.min(hr.maxCandidates, hr.candidatesBase + hrStaff(state).length);
+  return Math.min(hr.maxCandidates, hr.candidatesBase + hrInRole(state, 'recruiter').length);
 }
 
 /** `n` new monkeys to choose from, with their hidden stats and trait (none of them temps). */
 export function newCandidates(state: GameState, n: number, rng: Rng): Candidate[] {
   const pool = { ...state, monkeys: Array.from({ length: n }, createMonkey) };
   giveTraits(pool, rng);
+  // Recruiters' levels draw better candidates (Justin, 2026-12-03): more speed and stamina, and fewer bad traits and feelings.
+  const { stat, better } = recruiting(state);
+  const bad = new Set(monkeyStats.feelings.filter((f) => f.bonus < 0).map((f) => f.id));
+  const top = hr.tempStats.max; // no better than a temp, so saves keep it
+  for (const m of pool.monkeys) {
+    m.speedStat = Math.round(Math.min(top, m.speedStat + stat) * 100) / 100;
+    m.stamina = Math.round(Math.min(top, m.stamina + stat) * 100) / 100;
+    if (hr.badTraits.includes(m.trait) && rng() < better) m.trait = pickTrait(rng, hr.badTraits);
+    for (const [job, f] of Object.entries(m.jobs)) if (bad.has(f) && rng() < better) m.jobs = { ...m.jobs, [job]: 'fine' };
+  }
   return pool.monkeys.map(({ trait, speedStat, stamina, jobs }) => ({ trait, speedStat, stamina, jobs, tempLeft: 0 }));
 }
 
@@ -3955,12 +4179,13 @@ export function posts(state: GameState, managing = true): Post[] {
         .map((g) => ({ id: `boss:${g}`, job: 'managing', genre: g, have: managerOf(state, g) ? 1 : 0, max: 1, blocked: managerOf(state, g) ? 'full' : managerBlocker(state, g) }));
   const staff: Post[] = [
     ...(state.researchOpen ? [{ id: research.id, job: 'research' as Job, have: researchers(state).length, max: research.maxResearchers, room: labRoom(state), name: 'lab needed' }] : []),
-    ...(hrRoom(state) ? [{ id: hr.id, job: 'hr' as Job, have: hrStaff(state).length, max: hr.maxStaff, room: hrRoom(state), name: `${hr.name} Department needed` }] : []),
+    // HR's roles (Justin, 2026-12-03), each its own post, sharing HR's seats: have counts the role, full counts them all.
+    ...(hrRoom(state) ? hr.roles.map((r) => ({ id: `${hr.id}:${r.id}`, job: 'hr' as Job, have: hrInRole(state, r.id).length, max: hr.maxStaff, full: hrStaff(state).length >= hr.maxStaff, room: hrRoom(state), name: `${hr.name} Department needed` })) : []),
     ...(marketingRoom(state) ? [{ id: marketing.id, job: 'marketing' as Job, have: marketers(state).length, max: marketing.maxStaff, room: marketingRoom(state), name: `${marketing.name} Department needed` }] : []),
     ...(codebreakingRoom(state) ? [{ id: codebreaking.id, job: 'codebreaking' as Job, have: codebreakers(state).length, max: codebreaking.maxStaff, room: codebreakingRoom(state), name: `${codebreaking.name} Department needed` }] : []),
     ...(recordsRoom(state) ? [{ id: records.id, job: 'records' as Job, have: recorders(state).length, max: records.maxStaff, room: recordsRoom(state), name: `${records.name} Department needed` }] : []),
     ...(accountingRoom(state) ? [{ id: accountingRules.id, job: 'accounting' as Job, have: clerks(state).length, max: accountingRules.duties.length, room: accountingRoom(state), name: `${accountingRules.name} Department needed` }] : []),
-  ].map(({ room, name, ...p }) => ({ ...p, blocked: staffBlocker(room, p.have, p.max, state, name) }));
+  ].map(({ room, name, full, ...p }: Omit<Post, 'blocked'> & { room?: Room; name: string; full?: boolean }) => ({ ...p, blocked: staffBlocker(room, full ? p.max : p.have, p.max, state, name) }));
   return inRevealOrder(state, [...typing, ...bosses, ...staff], (p) => `post:${p.id}`);
 }
 
@@ -3980,7 +4205,7 @@ export function postCost(state: GameState, post: Post): number {
 export function hireFor(state: GameState, post: Post, from?: number): boolean {
   if (post.job === 'managing') return hireManager(state, post.genre, from);
   if (post.job === 'research') return hireResearcher(state, from);
-  if (post.job === 'hr') return hireHR(state, from);
+  if (post.job === 'hr') return hireHR(state, from, post.id.split(':')[1]);
   if (post.job === 'marketing') return hireMarketer(state, from);
   if (post.job === 'codebreaking') return hireCodebreaker(state, from);
   if (post.job === 'records') return hireRecorder(state, from);
@@ -3995,6 +4220,7 @@ function staffRoom(state: GameState, id: string): Room | undefined {
 
 /** The post a monkey works at now, by its id (as in posts). */
 export function postOf(state: GameState, m: MonkeyState): string {
+  if (isHR(m)) return `${hr.id}:${hrRole(m)}`;
   if (isStaff(m)) return m.department;
   const g = monkeyGenre(state, m) ?? '';
   return m.manager ? `boss:${g}` : g;
@@ -4008,13 +4234,17 @@ export function postOf(state: GameState, m: MonkeyState): string {
 export function moveMonkeyTo(state: GameState, index: number, postId: string): boolean {
   const m = state.monkeys[index];
   const post = posts(state, false).find((p) => p.id === postId);
-  if (!m || !post || post.blocked || postOf(state, m) === postId) return false;
+  if (!m || !post || (post.blocked && !(post.job === 'hr' && isHR(m) && post.blocked === 'full')) || postOf(state, m) === postId) return false;
   noteManagerChairs(state); // the chair stays open after the department shrinks
+  const [dept, role] = post.id.split(':');
+  const sameRoom = post.job === 'hr' && isHR(m); // an HR monkey changing roles keeps its desk
   // Its desk moves with it (a manager's desk stays in its office).
-  removeDesk(state, index);
+  if (!sameRoom) removeDesk(state, index);
   if (m.manager) stepDown(state, m);
-  m.department = post.id;
-  seatAtNewDesk(state, index, post.job === 'typing' ? departmentRoom(state, post.genre) : staffRoom(state, post.id));
+  m.department = post.job === 'hr' ? dept : post.id;
+  if (post.job === 'hr') m.duty = role;
+  m.project = '';
+  if (!sameRoom) seatAtNewDesk(state, index, post.job === 'typing' ? departmentRoom(state, post.genre) : staffRoom(state, m.department));
   return true;
 }
 
@@ -4122,9 +4352,10 @@ export function giveHireLetter(state: GameState): boolean {
 /** Takes a candidate off the list, for a hire (every hire for Bananas goes through here): its trait and stats (nothing for an unseen hire). */
 function takeCandidate(state: GameState, from?: number): Partial<MonkeyState> {
   giveHireLetter(state);
-  if (from === undefined || !state.candidates[from]) return {};
+  const payCut = hrPayCut(state); // HR's Negotiators talk its starting pay down
+  if (from === undefined || !state.candidates[from]) return { payCut };
   const { luck: _, ...c } = state.candidates.splice(from, 1)[0];
-  return c;
+  return { ...c, payCut };
 }
 
 /**
@@ -4365,7 +4596,7 @@ export function recorders(state: GameState): number[] {
 
 /** Whether Records' office can be built on the office map: the Library stands and there's no Records office yet. */
 export function canBuildRecords(state: GameState): boolean {
-  return !recordsRoom(state) && departmentResearched(state, 'records');
+  return records.playable && !recordsRoom(state) && departmentResearched(state, 'records');
 }
 
 /** Bananas for the next records clerk (before HR's discount on a candidate). */

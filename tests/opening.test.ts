@@ -69,22 +69,22 @@ describe('the opening', () => {
     for (let i = 0; i < opening.newspaperAfter; i++) playerPress(s, rng);
     hireApplicant(s, 0);
     s.departments = ['comedy'];
-    expect(openStores(s)).toEqual(['typewriters', 'staff']);
+    expect(openStores(s)).toEqual(['typewriters', 'upgrades']);
     expect(ids(s, 'typewriters')).toEqual(['letter']);
-    expect(ids(s, 'staff')).toEqual(['train']);
+    expect(ids(s, 'upgrades')).toEqual(['upgrades:comedy']); // Faster typing, in the Upgrades store (Justin, 2026-12-03)
     // The hire item once bananas near its price; it stays when they're spent.
     s.currency = nextMonkeyCost(s) * 0.3;
     noteRevealed(s, shopRevealsNow(s));
     s.currency = 0;
-    expect(ids(s, 'staff')).toEqual(['train', 'hire']);
+    expect(ids(s, 'staff')).toEqual(['hire']);
     // A raise once the monkey reaches its skill cap.
     s.monkeys[0].skill = typing.levelsPerTypewriter;
     expect(ids(s, 'typewriters')).toEqual(['letter']);
-    expect(ids(s, 'payroll')).toEqual(['typewriter', 'signall', 'sign:0']); // raises are in Payroll (Justin, 2026-12-02)
+    expect(ids(s, 'payroll')).toEqual(['signall', 'sign:0']); // raises are in the Upgrades store (Justin, 2026-12-03)
     // Sentences bring the starting combo and the hats.
     s.sentences = 1;
-    expect(ids(s, 'staff')).toEqual(['train', 'hire', 'combo']);
-    expect(openStores(s)).toEqual(['typewriters', 'staff', 'hats', 'payroll']);
+    expect(ids(s, 'staff')).toEqual(['hire', 'combo']);
+    expect(openStores(s)).toEqual(['typewriters', 'upgrades', 'staff', 'hats', 'payroll']);
   });
 
   it('shows everything in the shop for a save from before the opening', () => {

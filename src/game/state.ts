@@ -95,6 +95,11 @@ export interface MonkeyState {
   worked: number; // seconds it has worked at the company, offline time included
   number: number; // its M-number, kept for good (0: not given yet; then it goes by its place in the list)
   jobs: Record<string, string>; // hidden: its feeling (monkeyStats.feelings id) about each job id; empty until picked
+  level: number; // a staff monkey's level (see staffLevels): better at its job with each
+  promotions: number; // promotions (not to manager): one every promotions.raisesPer raises, a title and a bonus each
+  markets: string[]; // a marketer's plays (published Folios) that it markets
+  payCut: number; // its starting pay talked down by HR's Negotiators when it was hired (0.1 = paid 10% less), for good
+  project: string; // a researcher's project (a research.projects id), '' for none
   duty: string; // an Accounting clerk's duty (an accounting.duties id), '' for none
 }
 
@@ -226,8 +231,7 @@ export interface GameState {
   codebreakFocus: string; // what Codebreaking works on: a safe's genre, 'telegram', or '' for nothing
   telegrams: TelegramState[]; // telegrams in Enigma that have come, oldest first
   telegramWait: number; // seconds until the next telegram comes, once the last is read
-  researching: string; // the project under way ('' for none)
-  researchProgress: number; // researcher-seconds of work done on it
+  researching: Record<string, number>; // the projects under way, each with the researcher-seconds of work done on it
   researched: string[]; // finished projects
   researchersHired: number; // researchers hired, for their price
   candidates: Candidate[]; // monkeys HR could hire now (see hr in config.ts)
@@ -281,6 +285,7 @@ export interface GameState {
   interestLevel: number; // the bank's interest raises bought through the Banker (see bank.interestLevels)
   night: NightReport | null; // the last nights' report, until the player reads it
   folios: number; // Folios published (prestige resets)
+  published: string[]; // plays published as Folios (no reset), which Marketing can market
   folioPages: number; // pages banked by every Folio published (Marketing's royalties count them)
   freeLetters: number; // letters you can take for free (letterGifts)
   letterWords: number; // Words spent on letters (letterCost); -1 in a save from before letters cost Words
@@ -344,7 +349,7 @@ export function createStats(): Stats {
 }
 
 export function createMonkey(): MonkeyState {
-  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, performer: '', week: emptyWeek(), lastWeek: emptyWeek(), owed: 0, owedSince: -1, event: '', eventUntil: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0, duty: '' };
+  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, performer: '', week: emptyWeek(), lastWeek: emptyWeek(), owed: 0, owedSince: -1, event: '', eventUntil: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0, duty: '', level: 0, promotions: 0, markets: [], payCut: 0, project: '' };
 }
 
 /** A name with the sounds before each word's first vowel swapped for `onset` (King Kong -> Bing Bong); words without a vowel stay. */
@@ -425,8 +430,7 @@ export function createInitialState(now = Date.now()): GameState {
     codebreakFocus: '',
     telegrams: [],
     telegramWait: 0,
-    researching: '',
-    researchProgress: 0,
+    researching: {},
     researched: [],
     researchersHired: 0,
     candidates: [],
@@ -480,6 +484,7 @@ export function createInitialState(now = Date.now()): GameState {
     credits: 0,
     interestLevel: 0,
     folios: 0,
+    published: [],
     folioPages: 0,
     freeLetters: 0,
     letterWords: 0,

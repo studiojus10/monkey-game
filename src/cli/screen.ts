@@ -1,5 +1,5 @@
 import { GAME_VERSION } from '../version';
-import { accounting, records, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
+import { accounting, records, staffLevels, promotions as promotionRules, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
 import {
   availableKeys,
   folioMultiplier,
@@ -69,6 +69,7 @@ import {
   canBuildLab,
   canBuildHR,
   canBuildMarketing,
+  canPublish,
   royalties,
   hrAtWork,
   tempPrice,
@@ -76,6 +77,21 @@ import {
   projectOf,
   projectsLeft,
   researchRate,
+  isHR,
+  hrRole,
+  isMarketer,
+  isClerk,
+  hasStaffLevel,
+  levelCap,
+  raiseOpen,
+  jobTitle,
+  levelCost,
+  promotionCost,
+  researchBlocker,
+  researchers,
+  researchTeam,
+  qualifiedResearchers,
+  teamNeeded,
   researchSecondsLeft,
   researchShare,
   managerSpeed,
@@ -354,7 +370,7 @@ export function eventText(state: GameState, e: PayrollEvent): string {
  * the week's events, monkeys that stand out), raises, signing every check, then a row
  * for each monkey (not temps): its week and its check, signed with [enter].
  */
-function payrollItems(state: GameState, raise: ShopItem): ShopItem[] {
+function payrollItems(state: GameState): ShopItem[] {
   const team = state.monkeys.flatMap((m, i) => (isTemp(m) ? [] : [i]));
   const total = team.reduce((n, i) => n + state.monkeys[i].lastWeek.letters, 0);
   const due = unpaid(state);
@@ -369,7 +385,6 @@ function payrollItems(state: GameState, raise: ShopItem): ShopItem[] {
     report > 0 ? { text: `${reportName(report)} report: ${formatNumber(total)} letters typed.` } : { text: `The first report comes with the first paychecks, every ${payroll.periodWeeks} weeks.` },
     ...(report > 0 ? (state.payroll.events.length > 0 ? state.payroll.events.map((e) => ({ text: `* ${eventText(state, e)}` })) : [{ text: 'A quiet week.' }]) : []),
     ...standouts,
-    ...(raiseShown(state) ? [raise] : []),
     due.length > 0
       ? { id: 'signall', star: state.currency >= owed, text: 'Sign every check', effect: `${due.length} check${due.length === 1 ? '' : 's'}; a check left a week makes its monkey slower`, cost: [[owed, 'currency']] as [number, Currency][] }
       : { id: 'signall', text: 'Sign every check', effect: 'every check is signed' },
@@ -476,12 +491,16 @@ export function homeChosen(state: GameState, cursor: number): number {
   return shown.length === 0 ? -1 : shown[Math.max(0, Math.min(cursor, shown.length - 1))];
 }
 
-/** What R&D is up to, in a line: the project under way with how far along and how long it has left. */
+/** What R&D is up to, in a line: each project under way with how far along and how long it has left. */
 export function researchStatus(state: GameState): string {
-  const p = projectOf(state.researching);
-  if (!p) return projectsLeft(state).length > 0 ? 'No project under way: start one on the Research page ([tab] menu).' : 'Every project is done.';
-  const left = researchSecondsLeft(state);
-  return `Researching ${p.name}: ${Math.floor(researchShare(state) * 100)}%, ${Number.isFinite(left) ? `${formatDuration(left)} left` : 'nobody working on it'}`;
+  const ids = Object.keys(state.researching);
+  if (ids.length === 0) return projectsLeft(state).length > 0 ? 'No project under way: start one on the Research page ([tab] menu).' : 'Every project is done.';
+  return `Researching ${ids
+    .map((id) => {
+      const left = researchSecondsLeft(state, id);
+      return `${projectOf(id)?.name}: ${Math.floor(researchShare(state, id) * 100)}%, ${Number.isFinite(left) ? `${formatDuration(left)} left` : 'waiting for its team'}`;
+    })
+    .join('; ')}`;
 }
 
 /** The monkey table's column headings. */
@@ -508,7 +527,7 @@ function monkeyRow(state: GameState, i: number, room: number, chosen = false): s
   const speed = !isTypist(m) ? dim('-'.padStart(col.speed)) : speedText(currentSpeed(state, m)).padStart(col.speed);
   const combo = !isTypist(m) ? dim('-'.padStart(col.combo)) : `x${comboMultiplier(state, m).toFixed(1)}`.padStart(col.combo);
   const trait = hasTraitColumn(state) ? `${traitText(state, m)}  ` : '';
-  return ` ${dyed(m, iconOf(m))} ${dept}${name}  ${trait}${speed}  ${energyText(state, m)}  ${combo}  ${m.manager ? managerLine(m) : isResearcher(m) ? researcherLine(state) : isCodebreaker(m) ? codebreakingStatus(state).toUpperCase() : isRecorder(m) ? recordsStatus(state).toUpperCase() : renderLine(m, room)}`;
+  return ` ${dyed(m, iconOf(m))} ${dept}${name}  ${trait}${speed}  ${energyText(state, m)}  ${combo}  ${m.manager ? managerLine(m) : isResearcher(m) ? researcherLine(state, m) : isCodebreaker(m) ? codebreakingStatus(state).toUpperCase() : isRecorder(m) ? recordsStatus(state).toUpperCase() : renderLine(m, room)}`;
 }
 
 /** What Records has written down: sentences, and how full the book under way is. */
@@ -535,9 +554,9 @@ export function codebreakingStatus(state: GameState): string {
   return `cracking the ${departmentName(state, state.codebreakFocus as Genre) ?? ''} safe: ${formatNumber(Math.floor(s.tries))} combinations tried`;
 }
 
-function researcherLine(state: GameState): string {
-  const p = projectOf(state.researching);
-  return p ? `RESEARCHING ${p.name.toUpperCase()} ${Math.floor(researchShare(state) * 100)}%` : dim('RESEARCHING nothing yet');
+function researcherLine(state: GameState, m: MonkeyState): string {
+  const p = m.project in state.researching ? projectOf(m.project) : undefined;
+  return p ? `RESEARCHING ${p.name.toUpperCase()} ${Math.floor(researchShare(state, p.id) * 100)}%` : dim('RESEARCHING nothing yet');
 }
 
 /** What Codebreaking can turn to, by name: a department's safe, or the scroll. */
@@ -614,6 +633,7 @@ function latelyLines(state: GameState, message: string, columns = 0, news = late
     ...(departmentPicks(state) > 0 && departmentGenres(state).length > 0 ? ['* You can open a new department in the Staff store.'] : []),
     ...(canBuildLab(state) ? ['* You can build an R&D lab on the office map ([o], then [n]).'] : []),
     ...(canBuildHR(state) ? [`* You can build an ${hr.name} Department on the office map ([o], then [n]).`] : []),
+    ...state.playsDone.filter((id) => canPublish(state, id)).slice(0, 1).map((id) => `* ${getPlay(id)?.title ?? id} is finished: publish it as a Folio from its script page.`),
     ...(canBuildMarketing(state) ? [`* You can build a ${marketing.name} Department on the office map ([o], then [n]).`] : []),
     ...(canBuildCodebreaking(state) ? [`* You can build a ${codebreaking.name} Department on the office map ([o], then [n]).`] : []),
     ...(canBuildRecords(state) ? [`* You can build a ${records.name} Department on the office map ([o], then [n]): it keeps the monkeys' best sentences in books.`] : []),
@@ -843,61 +863,8 @@ function raiseText(m: MonkeyState): string {
   return `${Math.round(payShare(m) * 100)}% -> ${Math.round((payShare(m) + payroll.perRaise) * 100)}%`;
 }
 
-/**
- * Shop items for typing skill and raises: spelled out for one monkey, the cheapest for several.
- * A raise (Justin, 2026-12-02: "instead of upgrading the monkey's typewriter to increase their skill
- * potential, you can give them a raise") lifts the skill cap as a typewriter did, at its price, and
- * raises the monkey's weekly pay.
- */
-function typingItems(state: GameState): { skill: ShopItem; typewriter: ShopItem } {
-  const team = trainees(state);
-  const can = (n: number) => state.currency >= n;
-  const trainable = team.filter((i) => state.monkeys[i].skill < skillCap(state.monkeys[i]));
-  const cheapestSkill = Math.min(...trainable.map((i) => typingUpgradeCost(state.monkeys[i].skill)));
-  const cheapestWriter = Math.min(...team.map((i) => typewriterCost(state.monkeys[i])));
-  if (team.length === 1) {
-    const m = state.monkeys[team[0]];
-    const name = monkeyName(state, team[0]);
-    const cost = typingUpgradeCost(m.skill);
-    const writer = typewriterCost(m);
-    return {
-      skill:
-        m.skill < skillCap(m)
-          ? {
-              id: 'train',
-              star: can(cost),
-              text: 'Faster typing',
-              effect: `${name}: ${monkeySpeed(state, m).toFixed(2)} -> ${monkeySpeed(state, m, m.skill + 1).toFixed(2)}/s, skill ${m.skill}/${skillCap(m)}`,
-              cost: [[cost, 'currency']],
-            }
-          : { id: 'train', text: 'Faster typing', effect: `${name}: skill ${m.skill}/${skillCap(m)}, needs a raise` },
-      typewriter: {
-        id: 'typewriter',
-        star: can(writer),
-        text: 'Give a raise',
-        effect: `${name}: skill cap ${skillCap(m)} -> ${skillCap(m) + typing.levelsPerTypewriter}, pay ${raiseText(m)}`,
-        cost: [[writer, 'currency']],
-      },
-    };
-  }
-  return {
-    skill:
-      trainable.length > 0
-        ? { id: 'train', star: can(cheapestSkill), text: 'Faster typing', effect: '+1 skill for a monkey', cost: [[cheapestSkill, 'currency']], costFrom: true }
-        : { id: 'train', text: 'Faster typing', effect: 'every monkey needs a raise' },
-    typewriter: {
-      id: 'typewriter',
-      star: can(cheapestWriter),
-      text: 'Give a raise',
-      effect: `skill cap +${typing.levelsPerTypewriter}, pay +${Math.round(payroll.perRaise * 100)}% for a monkey`,
-      cost: [[cheapestWriter, 'currency']],
-      costFrom: true,
-    },
-  };
-}
-
 /** Who an upgrade popup offers: Faster typing or a raise for a typist, a manager's upgrade, or a typist to promote to manager. */
-export type UpgradeKind = 'skill' | 'typewriter' | 'manager' | 'promote';
+export type UpgradeKind = 'skill' | 'typewriter' | 'manager' | 'promote' | 'dept';
 
 /**
  * An upgrade popup's columns, one per department (Justin, 2026-10-21: the
@@ -960,8 +927,119 @@ export function upgradeColumns(state: GameState, kind: UpgradeKind): { cols: { h
   return { cols, monkeys };
 }
 
+/**
+ * The departments the Upgrades store lists (Justin, 2026-12-03: "one tab in
+ * the shop for upgrading monkeys ... an entry for each department"): each
+ * typing department, then each staff department with monkeys in it (Records
+ * aside: out of the game for now). '' is the office's typists before the first
+ * department opens.
+ */
+export function upgradeDepartments(state: GameState): string[] {
+  const typing = departmentGenres(state).length > 0 ? departmentGenres(state) : state.monkeys.some((m) => !isStaff(m)) ? [''] : [];
+  const staff = [research.id, hr.id, marketing.id, codebreaking.id, accounting.id].filter((id) => state.monkeys.some((m) => m.department === id));
+  return [...typing.filter((g) => state.monkeys.some((m) => !isStaff(m) && (monkeyGenre(state, m) ?? '') === g)), ...staff];
+}
+
+/** The monkeys of an Upgrades department, managers first, then by seniority. */
+export function upgradeTeam(state: GameState, dept: string): number[] {
+  const staff = [research.id, hr.id, marketing.id, codebreaking.id, accounting.id].includes(dept);
+  return bySeniority(state, state.monkeys.flatMap((m, i) => ((staff ? m.department === dept : !isStaff(m) && (monkeyGenre(state, m) ?? '') === dept) ? [i] : [])));
+}
+
+/** What a staff monkey's next level does, in a few words. */
+function levelEffect(m: MonkeyState): string {
+  const up = `+${Math.round(staffLevels.perLevel * 100)}%`;
+  if (isResearcher(m)) return `${up} research speed`;
+  if (isHR(m)) return hrRole(m) === 'negotiator' ? `${up} hiring discount and pay cut` : `better candidates`;
+  if (isMarketer(m)) return `${up} royalties`;
+  if (isCodebreaker(m)) return `${up} combinations tried`;
+  return `${Math.round(staffLevels.clerkPerLevel * 100)}% off its bills`;
+}
+
+/** What a monkey's next promotion does besides its title (see promotions in config.ts). */
+function promotionEffect(m: MonkeyState): string {
+  if (isMarketer(m)) return 'markets one more play';
+  if (isClerk(m)) return `${Math.round(promotionRules.clerkBonus * 100)}% more off its bills`;
+  if (hasStaffLevel(m)) return `${Math.round(promotionRules.staffBonus * 100)}% better at its job`;
+  return `types ${Math.round(promotionRules.typingBonus * 100)}% faster`;
+}
+
+/** What an Upgrades cell buys: a typist's skill or raise, a manager's bonus or word slot, a staff monkey's level or promotion; none for a temp. */
+export type UpgradeAct = 'skill' | 'raise' | 'manager' | 'slot' | 'level' | 'promotion' | 'none';
+
+/**
+ * The Upgrades popup for one department: a cell for each monkey (two for a
+ * manager: its bonus and a word slot) saying what it gets and the price,
+ * green when you can buy it. At its level cap a monkey's cell is its raise or
+ * promotion instead (Justin, 2026-12-03: "levels should be capped at intervals
+ * with promotions allowing for further upgrades").
+ */
+export function upgradeCells(state: GameState, dept: string): { heading: string; cells: string[][]; who: { i: number; act: UpgradeAct; can: boolean }[] } {
+  const cells: string[][] = [];
+  const who: { i: number; act: UpgradeAct; can: boolean }[] = [];
+  let can = false;
+  const priced = (text: string, cost: number, money: number, unit: string) => {
+    const cell = `${text}  ${formatPrice(cost)} ${unit}`;
+    can = money >= cost;
+    return can ? affordable(cell) : cell;
+  };
+  for (const i of upgradeTeam(state, dept)) {
+    const m = state.monkeys[i];
+    const name = monkeyName(state, i);
+    if (isTemp(m)) {
+      cells.push([dim(`${name}  temp, can't be upgraded`)]);
+      who.push({ i, act: 'none', can });
+      can = false;
+    } else if (m.manager) {
+      const g = monkeyGenre(state, m)!;
+      const now = 1 + managers.bonusPerLevel * m.managerLevel;
+      const cost = managerUpgradeCost(state, m);
+      cells.push([priced(`${name} (manager): bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}, quicker slots`, cost, state.sentences, 'Sentences')]);
+      who.push({ i, act: 'manager', can });
+      can = false;
+      const owned = departmentSlots(state, g).length;
+      const full = owned >= wordSlots.maxSlots;
+      cells.push([full ? dim(`${name}: every word slot`) : priced(`${name}: word slots ${owned} -> ${owned + 1}`, slotCost(owned), state.lines, 'Lines')]);
+      who.push({ i, act: 'slot', can });
+      can = false;
+    } else if (hasStaffLevel(m) || isTypist(m)) {
+      // A level (a typist's skill) up to its raises' cap, then a raise, then after every promotions.raisesPer raises a promotion.
+      const staff = hasStaffLevel(m);
+      const level = staff ? m.level : m.skill;
+      const cap = staff ? levelCap(m) : skillCap(m);
+      const who1 = `${name} (${jobTitle(m)})`;
+      const act: UpgradeAct = level < cap ? (staff ? 'level' : 'skill') : raiseOpen(m) ? 'raise' : 'promotion';
+      if (act === 'level') cells.push([priced(`${who1}: level ${level}/${cap}, ${levelEffect(m)}`, levelCost(m), state.currency, theme.currency)]);
+      else if (act === 'skill') cells.push([priced(`${who1}: skill ${level}/${cap}, ${monkeySpeed(state, m).toFixed(2)} -> ${monkeySpeed(state, m, m.skill + 1).toFixed(2)}/s`, typingUpgradeCost(m.skill), state.currency, theme.currency)]);
+      else if (act === 'raise') cells.push([priced(`${who1}: ${staff ? 'level' : 'skill'} ${level}/${cap}, raise ${m.typewriter + 1}: cap ${cap} -> ${cap + typing.levelsPerTypewriter}, pay ${raiseText(m)}`, typewriterCost(m), state.currency, theme.currency)]);
+      else cells.push([priced(`${who1}: ${m.typewriter} raises, promote to ${jobTitle({ ...m, promotions: m.promotions + 1 })}: ${promotionEffect(m)}`, promotionCost(m), state.currency, theme.currency)]);
+      who.push({ i, act, can });
+      can = false;
+    }
+  }
+  return { heading: upgradeDeptName(state, dept), cells, who };
+}
+
+/** An Upgrades department's name. */
+export function upgradeDeptName(state: GameState, dept: string): string {
+  return dept === '' ? 'Typists' : viewName(state, dept);
+}
+
+/** The cheapest Bananas upgrade in a department, for its row in the store (Infinity if none). */
+function cheapestUpgrade(state: GameState, dept: string): number {
+  return Math.min(
+    ...upgradeTeam(state, dept).map((i) => {
+      const m = state.monkeys[i];
+      if (isTemp(m) || m.manager) return Infinity;
+      if (!hasStaffLevel(m) && !isTypist(m)) return Infinity;
+      if (hasStaffLevel(m) ? m.level < levelCap(m) : m.skill < skillCap(m)) return hasStaffLevel(m) ? levelCost(m) : typingUpgradeCost(m.skill);
+      return raiseOpen(m) ? typewriterCost(m) : promotionCost(m);
+    }),
+  );
+}
+
 /** The main shop's stores, shown as tabs; [ ] (or left and right) switch between them. Furniture is sold on the office map, research on its own page. */
-export const stores = ['typewriters', 'staff', 'hats', 'payroll'] as const;
+export const stores = ['typewriters', 'upgrades', 'staff', 'hats', 'payroll'] as const;
 /** The office map's own shop: one store of every piece of furniture (Justin, 2026-10-21: "combine the furniture store into one large store"). */
 export const officeStores = ['furniture'] as const;
 /** The script page's own shop: the scene, act and play under the cursor. */
@@ -983,6 +1061,7 @@ export function openStores(state: GameState, store: Store = 'typewriters', onMap
 }
 export const storeNames: Record<Store, string> = {
   typewriters: 'Typewriters',
+  upgrades: 'Upgrades',
   staff: 'Staff',
   script: 'Script',
   research: 'Research',
@@ -1026,7 +1105,6 @@ function lockedNote(state: GameState, items: { name: string; unlock?: Unlock }[]
 
 /** What a store sells. Numbered items (those with an id) are bought with 1-9 in this order. */
 export function storeItems(state: GameState, store: Store, at?: ScriptSpot): ShopItem[] {
-  const typingShop = typingItems(state);
   switch (store) {
     case 'staff': {
       const nextStart = comboStartCost(state.comboStartLevel);
@@ -1072,18 +1150,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
               } as ShopItem,
             ]
           : []),
-        ...(managerChoices(state).length > 0
-          ? [
-              {
-                id: 'manager',
-                text: 'Upgrade a manager',
-                effect: `a bonus (+${managers.bonusPerLevel}x bananas and sentences, quicker slots) or a word slot`,
-                cost: [[Math.min(...managerChoices(state).map((i) => managerUpgradeCost(state, state.monkeys[i]))), 'sentences']] as [number, Currency][],
-                costFrom: true,
-                star: managerChoices(state).some((i) => state.sentences >= managerUpgradeCost(state, state.monkeys[i]) || (departmentSlots(state, monkeyGenre(state, state.monkeys[i])).length < wordSlots.maxSlots && state.lines >= slotCost(departmentSlots(state, monkeyGenre(state, state.monkeys[i])).length))),
-              },
-            ]
-          : []),
+        // Managers' upgrades are in the Upgrades store (Justin, 2026-12-03).
         ...(codebreakingRoom(state)
           ? [
               codebreakTargets(state).length > 1
@@ -1096,10 +1163,9 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
           ? [{ id: 'classical', text: `Switch Classical to ${state.classical === 'greek' ? 'Latin' : 'Greek'}`, effect: `now typing ${state.classical === 'greek' ? 'Greek' : 'Latin'}; slots start over` }]
           : []),
       ];
-      // At the start only Faster typing; the rest show up as they matter (Justin, 2026-10-26), and stay.
+      // The rest show up as they matter (Justin, 2026-10-26), and stay. Faster typing is in the Upgrades store (Justin, 2026-12-03).
       const hiring = shopRevealed(state, 'shop:hire');
       return [
-        ...(trainees(state).length > 0 ? [typingShop.skill] : []),
         ...(!hiring
           ? []
           : free.length > 0
@@ -1186,18 +1252,24 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
       ];
     }
     case 'research': {
-      const busy = !!state.researching;
       const rate = researchRate(state);
       return [
         { text: researchStatus(state) },
         // Every project stays in its place, done or under way, so new ones go at the bottom.
         ...researchList(state).map((p): ShopItem => {
-          // How long it takes: with today's researchers, or with one if there are none.
-          const time = formatDuration((p.hours * 3600) / Math.max(1, rate));
-          const item: ShopItem = { id: `research:${p.id}`, text: p.name, effect: `${p.text} ${time}` };
+          // How long it takes: with the team it needs at today's speed (one researcher's if there are none), or its team's under way.
+          const one = Math.max(1, rate / Math.max(1, researchers(state).length));
+          const needs = [(p.level ?? 0) > 0 ? `level ${p.level}` : '', teamNeeded(p) > 1 ? `${teamNeeded(p)} researchers` : ''].filter(Boolean).join(', ');
+          const time = formatDuration((p.hours * 3600) / (one * teamNeeded(p)));
+          const item: ShopItem = { id: `research:${p.id}`, text: p.name, effect: `${p.text} ${time}${needs ? `; needs ${needs}` : ''}` };
           if (state.researched.includes(p.id)) return { ...item, effect: p.text, blocked: 'done' };
-          if (state.researching === p.id) return { ...item, blocked: 'under way' };
-          return busy ? { ...item, blocked: 'one at a time' } : { ...item, star: state.currency >= p.cost, cost: [[p.cost, 'currency']] };
+          if (p.id in state.researching) {
+            const team = researchTeam(state, p.id).length;
+            const more = qualifiedResearchers(state, p).length > 0;
+            return { ...item, effect: `${Math.floor(researchShare(state, p.id) * 100)}% done, ${team} on it${more ? '; [enter] adds a free researcher' : ''}`, ...(more ? { star: true } : { blocked: 'under way' }) };
+          }
+          const why = researchBlocker(state, p);
+          return why ? { ...item, blocked: why } : { ...item, star: state.currency >= p.cost, cost: [[p.cost, 'currency']] };
         }),
         ...(rate === 0 ? [{ text: 'Nobody is researching, so no project moves: hire a researcher ([space] shop, Staff).' }] : []),
       ];
@@ -1211,11 +1283,27 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
         n === 0 ? { id, text, effect, blocked: 'owned' } : { id, text, effect, star: state.lines >= n, cost: [[n, 'lines']] };
       const lines = (n: number) => `${count(n)} line${n === 1 ? '' : 's'}`;
       // Nothing to buy for a text already owned (Justin, 2026-10-27).
-      if (sectionPrice(state, play) === 0) return [{ text: `You own ${play.title}.` }];
+      if (sectionPrice(state, play) === 0) {
+        // A finished play can be published as a Folio, with no reset (Justin, 2026-12-03).
+        if (state.published.includes(play.id)) return [{ text: `You own ${play.title}, published as a Folio.` }];
+        return [
+          { text: `You own ${play.title}.` },
+          ...(canPublish(state, play.id) ? [{ id: 'publish', star: true, text: 'Publish it as a Folio', effect: state.published.length === 0 ? `opens a ${marketing.name} Department to market it` : `${marketing.name} can market it` }] : []),
+        ];
+      }
       return [section('section:w', play.genre === 'sonnet' ? 'All the sonnets' : isForeign(play.genre) ? 'The whole text' : 'The whole play', sectionPrice(state, play), `${play.title}, ${lines(play.lines.length)}`)];
     }
     case 'payroll':
-      return payrollItems(state, typingShop.typewriter);
+      return payrollItems(state);
+    case 'upgrades':
+      // One row per department; [enter] opens its monkeys (Justin, 2026-12-03). Departments that show up later go last.
+      return inRevealOrder(state, upgradeDepartments(state), (d) => `upgrades:${d}`).map((d): ShopItem => {
+        const team = upgradeTeam(state, d);
+        const cost = cheapestUpgrade(state, d);
+        const managed = team.some((i) => state.monkeys[i].manager && !isTemp(state.monkeys[i]));
+        const item: ShopItem = { id: `upgrades:${d}`, text: upgradeDeptName(state, d), effect: `${team.length} monkey${team.length === 1 ? '' : 's'}${managed ? ', a manager' : ''}` };
+        return Number.isFinite(cost) ? { ...item, star: upgradeCells(state, d).who.some((w) => w.can), cost: [[cost, 'currency']], costFrom: team.length > 1 } : item;
+      });
     case 'hats': {
       const team = state.monkeys.map((_, i) => i).filter((i) => i < 9);
       // Dyeing first, so hats unlocked later go at the bottom.
@@ -1553,7 +1641,7 @@ export function renderSlotsMenu(
     ...(genre ? [` ${bold(`${departmentName(state, genre)} department`)}`, ''] : []),
     dim(' Each slot makes the word at its position in a chain always the same word,'),
     dim(" e.g. 3rd word: FRIEND. A department's manager sets them to the words of its"),
-    dim(' line. Give a manager slots with Upgrade a manager (Staff store).'),
+    dim(' line. Give a manager slots in the Upgrades store of the shop.'),
     '',
     ...(managed ? [] : [' This department has no manager, so no slots.', '']),
     ...(wanted > 0 ? [` ${yellow(`The manager asks for ${wanted} more slot${wanted === 1 ? '' : 's'}: its line is longer than the slots.`)}`, ''] : []),

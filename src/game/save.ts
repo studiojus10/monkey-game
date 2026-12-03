@@ -14,7 +14,7 @@ import { replacedTexts, textMap } from './replacedTexts';
  * Version 2 had one chosen play (`play`) and pins as line numbers in it; it
  * loads as owning that whole play.
  */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 interface SaveFile {
   version: number; // the save format (SAVE_VERSION)
@@ -154,6 +154,15 @@ export const migrations: Record<number, (s: RawState) => void> = {
     for (const n of Object.values(dropped)) for (let k = 0; k < n; k++) refund += slotCost(k);
     s.lines = (typeof s.lines === 'number' ? s.lines : 0) + refund;
   },
+  // Format 10 (Justin, 2026-12-03): researchers are assigned to projects, and
+  // several can run at once. The one project under way, with its progress,
+  // becomes the only entry of researching, worked on by every researcher.
+  9: (s) => {
+    const id = typeof s.researching === 'string' ? s.researching : '';
+    s.researching = id ? { [id]: typeof s.researchProgress === 'number' ? s.researchProgress : 0 } : {};
+    delete s.researchProgress;
+    for (const m of (Array.isArray(s.monkeys) ? s.monkeys : []) as { department?: unknown; project?: unknown }[]) if (m && m.department === research.id && id) m.project = id;
+  },
 };
 
 /** A save's versions (format and game), or null if it isn't a save. Saves from before game versions say ''. */
@@ -249,7 +258,12 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       tempLeft: Math.max(0, num(m?.tempLeft, 0)),
       worked: Math.max(0, num(m?.worked, 0)),
       number: Math.max(0, Math.floor(num(m?.number, 0))),
-      duty: m?.department === accounting.id && accounting.duties.some((d) => d.id === m?.duty) ? str(m?.duty) : '',
+      duty: (m?.department === accounting.id && accounting.duties.some((d) => d.id === m?.duty)) || (m?.department === hr.id && hr.roles.some((r) => r.id === m?.duty)) ? str(m?.duty) : '',
+      level: Math.max(0, Math.floor(num(m?.level, 0))),
+      promotions: Math.max(0, Math.floor(num(m?.promotions, 0))),
+      markets: m?.department === 'marketing' ? strings(m?.markets) : [],
+      payCut: Math.min(hr.maxPayCut, Math.max(0, num(m?.payCut, 0))),
+      project: m?.department === research.id && research.projects.some((p) => p.id === m?.project) ? str(m?.project) : '',
       // Feelings about each job; jobs missing (added since the save) are picked when the game runs.
       // Accounting's feeling is picked when a monkey becomes a clerk (assignClerk), so it isn't in monkeyStats.jobs.
       jobs: Object.fromEntries(
@@ -366,8 +380,11 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
         .filter((t) => t && t.key && Array.isArray(t.key.rotors) && t.key.rotors.length === 3 && t.key.rotors.every((r) => Number.isInteger(r) && r >= 0 && r < 5) && /^[A-Z]{3}$/.test(str(t.key.start)) && /^([A-Z]{2})*$/.test(str(t.key.plugs)))
         .map((t) => ({ key: { rotors: [...t.key!.rotors], start: t.key!.start, plugs: t.key!.plugs }, tested: Math.max(0, num(t.tested, 0)), keyAt: Math.max(1, num(t.keyAt, 1)), read: t.read === true })),
       telegramWait: Math.max(0, num(s.telegramWait, 0)),
-      researching: research.projects.some((p) => p.id === s.researching) ? str(s.researching) : '',
-      researchProgress: Math.max(0, num(s.researchProgress, 0)),
+      researching: Object.fromEntries(
+        Object.entries(s.researching && typeof s.researching === 'object' ? (s.researching as Record<string, unknown>) : {})
+          .filter(([id]) => research.projects.some((p) => p.id === id) && !strings(s.researched).includes(id))
+          .map(([id, n]) => [id, Math.max(0, num(n, 0))]),
+      ),
       // Temps once came in HR's list of candidates; now they have their own (temps).
       candidates: (Array.isArray(s.candidates) ? (s.candidates as Partial<MonkeyState>[]) : [])
         .map((c) => monkey(c))
@@ -479,6 +496,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       interestLevel: Math.max(0, Math.floor(num(s.interestLevel, 0))),
       payroll: { week: Math.max(0, Math.floor(num(s.payroll?.week, 0))), events: (Array.isArray(s.payroll?.events) ? s.payroll.events : []).filter((e) => ['sick', 'drama', 'party'].includes(e?.kind)).map((e) => ({ kind: e.kind, names: strings(e.names), genre: str(e.genre), until: num(e.until, 0) })), seen: s.payroll?.seen !== false },
       folios: Math.max(0, Math.floor(num(s.folios, 0))),
+      published: strings(s.published),
       folioPages: Math.max(0, Math.floor(num(s.folioPages, 0))),
       // Saves from before Folios multiplied each other: all pages in one.
       freeLetters: Math.max(0, Math.floor(num(s.freeLetters, 0))),

@@ -226,6 +226,45 @@ export const typewriterKeys = {
 };
 
 /**
+ * Staff levels (Justin, 2026-12-03: "monkeys in all roles in all departments
+ * should be able to be upgraded"): every staff monkey (R&D, HR, Marketing,
+ * Codebreaking, Accounting) has a level, bought with Bananas one at a time.
+ * Like a typist's skill, its raises cap it (typing.levelsPerTypewriter levels
+ * a raise; see promotions). Each level makes it perLevel better at its job:
+ * research speed, royalties, combinations tried, HR's effects; a clerk saves
+ * clerkPerLevel more on its bills. Some research needs a researcher's level
+ * (ResearchProject.level). Placeholders.
+ */
+export const staffLevels = {
+  baseCost: 100_000,
+  costGrowth: 2,
+  perLevel: 0.1,
+  clerkPerLevel: 0.02,
+};
+
+/**
+ * Promotions (Justin, 2026-12-03: "every 5 pay raises you can promote them.
+ * this is not the same as promoting to manager of a department, these
+ * promotions will come with a slightly larger stat bonus or special effect
+ * and a title change"). Every monkey but managers and temps: after
+ * raisesPer raises it can be promoted (Bananas), and it needs that promotion
+ * before its next raise. Each promotion puts the next of `ranks` before its
+ * job's title (Senior Typist, Lead Researcher...; the last one stays) and
+ * makes it better at its job: a typist types typingBonus faster, staff work
+ * staffBonus better, a clerk saves clerkBonus more; a marketer instead
+ * markets one more play (see marketing.playsEach). Placeholders.
+ */
+export const promotions = {
+  raisesPer: 5,
+  baseCost: 100_000_000,
+  costGrowth: 30,
+  ranks: ['', 'Senior', 'Lead', 'Head', 'Chief'],
+  typingBonus: 0.5,
+  staffBonus: 0.25,
+  clerkBonus: 0.05,
+};
+
+/**
  * Each monkey has its own typing skill, trained one level at a time with
  * points. Its pay grade caps the skill at levelsPerTypewriter levels per
  * grade; a raise (also points, Justin 2026-12-02: raises replace better
@@ -543,9 +582,12 @@ export const traits: Trait[] = [
  * the first manager (Justin, 2026-11-25: R&D comes first, and its research
  * opens the other staff departments), needs a lab (a room bought on the
  * office map) and researchers, monkeys hired into it with a
- * desk each, up to maxResearchers. One project runs at a time: it costs
- * bananas to start and takes `hours` of one researcher's work in real time,
- * so two researchers take half as long; it carries on while you're away.
+ * desk each, up to maxResearchers. A project costs bananas to start and
+ * takes `hours` of one researcher's work in real time, so two researchers
+ * take half as long; it carries on while you're away. Researchers are
+ * assigned to a project (Justin, 2026-12-03): a project needs `team`
+ * researchers at least (1 if not given), each at least `level` (see
+ * staffLevels), and different teams run different projects at once.
  * Researchers don't type or tire. Effects add up over finished projects:
  * points and speed (0.1 = +10%), drain (tire slower), rest (faster breaks),
  * combo (combo cap), squares (room squares cost less). Placeholders.
@@ -567,6 +609,8 @@ export interface ResearchProject {
   needs?: 'marketing' | 'telegram' | 'hr' | 'safe' | 'library'; // listed only once there's a Marketing office, a telegram has come, there's an HR office, a safe has been found, or there's a Library
   opens?: 'hr' | 'marketing' | 'codebreaking' | 'records'; // finishing it lets that department's room be built on the office map
   after?: string; // listed only once this project is done
+  level?: number; // the lowest staff level a researcher on it can have (0 if not given)
+  team?: number; // researchers it needs at once (1 if not given)
 }
 
 export const research = {
@@ -582,25 +626,25 @@ export const research = {
     // manager; every other staff department's unlock makes its research
     // project show up, and finishing that lets its room be built.
     { id: 'dept-hr', name: 'Human resources', text: 'Opens the HR Department.', hours: 8, cost: 10_000_000, opens: 'hr' },
-    { id: 'dept-marketing', name: 'Marketing', text: 'Opens the Marketing Department.', hours: 24, cost: 1e11, opens: 'marketing', needs: 'hr' },
-    { id: 'dept-codebreaking', name: 'Codebreaking', text: 'Opens the Codebreaking Department.', hours: 12, cost: 1e10, opens: 'codebreaking', needs: 'safe' },
-    { id: 'dept-records', name: 'Records', text: 'Opens the Records Department.', hours: 24, cost: 1e12, opens: 'records', needs: 'library' },
+    // Marketing opens with the first Folio published, not research (Justin, 2026-12-03).
+    { id: 'dept-codebreaking', name: 'Codebreaking', text: 'Opens the Codebreaking Department.', hours: 12, cost: 1e10, opens: 'codebreaking', needs: 'safe', level: 2 },
+    { id: 'dept-records', name: 'Records', text: 'Opens the Records Department.', hours: 24, cost: 1e12, opens: 'records', needs: 'library', level: 5, team: 2 },
     { id: 'chairs', name: 'Ergonomic chairs', text: 'Monkeys tire 10% slower.', hours: 1, cost: 10_000, drain: 0.1 },
-    { id: 'snacks', name: 'Banana snacks', text: 'Recovers 20% faster.', hours: 3, cost: 100_000, rest: 0.2 },
-    { id: 'spelling', name: 'Spelling theory', text: '+10% bananas.', hours: 8, cost: 1_000_000, points: 0.1 },
-    { id: 'ribbons', name: 'Carbon ribbons', text: 'Monkeys type 10% faster.', hours: 16, cost: 10_000_000, speed: 0.1 },
-    { id: 'floorplans', name: 'Open floor plans', text: 'Room squares cost 25% less.', hours: 24, cost: 100_000_000, squares: 0.25 },
-    { id: 'rhythm', name: 'Typing rhythm', text: 'Combo cap +1.', hours: 48, cost: 1_000_000_000, combo: 1 },
-    { id: 'tenfinger', name: 'Ten-finger typing', text: 'Monkeys type 20% faster.', hours: 72, cost: 1e10, speed: 0.2 },
+    { id: 'snacks', name: 'Banana snacks', text: 'Recovers 20% faster.', hours: 3, cost: 100_000, rest: 0.2, level: 1 },
+    { id: 'spelling', name: 'Spelling theory', text: '+10% bananas.', hours: 8, cost: 1_000_000, points: 0.1, level: 2 },
+    { id: 'ribbons', name: 'Carbon ribbons', text: 'Monkeys type 10% faster.', hours: 16, cost: 10_000_000, speed: 0.1, level: 3 },
+    { id: 'floorplans', name: 'Open floor plans', text: 'Room squares cost 25% less.', hours: 24, cost: 100_000_000, squares: 0.25, level: 4 },
+    { id: 'rhythm', name: 'Typing rhythm', text: 'Combo cap +1.', hours: 48, cost: 1_000_000_000, combo: 1, level: 5, team: 2 },
+    { id: 'tenfinger', name: 'Ten-finger typing', text: 'Monkeys type 20% faster.', hours: 72, cost: 1e10, speed: 0.2, level: 6, team: 2 },
     // Marketing tactics (Justin, 2026-10-14: "marketing tactics researched in R&D boost it").
-    { id: 'posters', name: 'Posters', text: 'Royalties +50%.', hours: 4, cost: 10_000_000, marketing: 0.5, needs: 'marketing' },
-    { id: 'radio', name: 'Radio ads', text: 'Royalties +100%.', hours: 24, cost: 1_000_000_000, marketing: 1, needs: 'marketing' },
-    { id: 'booktour', name: 'Book tour', text: 'Royalties +200%.', hours: 72, cost: 1e11, marketing: 2, needs: 'marketing' },
+    { id: 'posters', name: 'Posters', text: 'Royalties +50%.', hours: 4, cost: 10_000_000, marketing: 0.5, needs: 'marketing', level: 2 },
+    { id: 'radio', name: 'Radio ads', text: 'Royalties +100%.', hours: 24, cost: 1_000_000_000, marketing: 1, needs: 'marketing', level: 4 },
+    { id: 'booktour', name: 'Book tour', text: 'Royalties +200%.', hours: 72, cost: 1e11, marketing: 2, needs: 'marketing', level: 6, team: 2 },
     // The Bombe, once a telegram has come (see enigma).
-    { id: 'cribs', name: 'Study the telegram', text: 'Finds cribs, words it likely holds: the way in.', hours: 24, cost: 1e12, needs: 'telegram' },
-    { id: 'bombe', name: 'Build the Bombe', text: 'Codebreaking can test Enigma settings on a telegram.', hours: 72, cost: 1e13, needs: 'telegram', after: 'cribs' },
-    { id: 'bombe2', name: 'Perfect the Bombe', text: 'Tests settings twice as fast.', hours: 96, cost: 1e14, bombe: 1, needs: 'telegram', after: 'bombe' },
-    { id: 'bombe3', name: 'More Bombes', text: 'Tests settings +200% faster.', hours: 168, cost: 1e15, bombe: 2, needs: 'telegram', after: 'bombe2' },
+    { id: 'cribs', name: 'Study the telegram', text: 'Finds cribs, words it likely holds: the way in.', hours: 24, cost: 1e12, needs: 'telegram', level: 3 },
+    { id: 'bombe', name: 'Build the Bombe', text: 'Codebreaking can test Enigma settings on a telegram.', hours: 72, cost: 1e13, needs: 'telegram', after: 'cribs', level: 5, team: 2 },
+    { id: 'bombe2', name: 'Perfect the Bombe', text: 'Tests settings twice as fast.', hours: 96, cost: 1e14, bombe: 1, needs: 'telegram', after: 'bombe', level: 7, team: 3 },
+    { id: 'bombe3', name: 'More Bombes', text: 'Tests settings +200% faster.', hours: 168, cost: 1e15, bombe: 2, needs: 'telegram', after: 'bombe2', level: 9, team: 3 },
   ] as ResearchProject[],
 };
 
@@ -616,8 +660,23 @@ export const hr = {
   id: 'hr', // an HR monkey's department
   name: 'HR',
   maxStaff: 5,
-  happierEach: 0.02,
+  happierEach: 0.02, // every HR monkey, whatever its role
+  // Roles (Justin, 2026-12-03: "HR can have a few different roles"), chosen when hired or moved in (MonkeyState.duty):
+  // a Recruiter shows candidates' stats and traits (only while one works), adds a candidate to the list, and its
+  // levels draw better candidates: statPerLevel more speed and stamina each, and betterPerLevel chance each of a
+  // bad trait or job feeling drawn again. A Negotiator makes hires discountEach cheaper and new monkeys' starting
+  // pay payCutEach lower (kept for good), each x (1 + staffLevels.perLevel x its level). An old HR monkey is a Recruiter.
+  roles: [
+    { id: 'recruiter', name: 'Recruiter', text: 'Shows candidates\' stats and traits; its levels draw better candidates.' },
+    { id: 'negotiator', name: 'Negotiator', text: 'Talks hiring prices and starting pay down; more with each level.' },
+  ],
+  statPerLevel: 0.01,
+  betterPerLevel: 0.05,
+  maxBetter: 0.75,
+  badTraits: ['grump'],
   discountEach: 0.05,
+  payCutEach: 0.05,
+  maxPayCut: 0.5,
   // Hiring through HR (step 3): with an HR office, hiring shows a list of
   // candidates whose stats you can see, priced by them (see candidateFactor).
   // The list holds candidatesBase plus one per HR monkey (up to 9), and is
@@ -649,16 +708,6 @@ export const hr = {
   tempSecondTypewriter: 0.8,
 };
 
-/**
- * Marketing (Justin, 2026-10-14: "Marketing earns bananas from published
- * Folios by count and popularity"): a department that doesn't type, opened by
- * building its office on the office map once there's an HR office. Marketing
- * monkeys are hired into it with a desk each, up to maxStaff. Each one at its
- * desk earns royalties every second (offline too): perLine for every line of
- * every scene finished this run, and perPage for every page of every Folio
- * published (they stay popular for good). Marketing tactics researched in R&D
- * raise royalties. Placeholders.
- */
 /**
  * Safes (Justin, 2026-10-17: "a 5 digit combination safe as an item for the
  * managers office"). You can buy one for each manager's office (see `safe`).
@@ -742,6 +791,9 @@ export const library = {
 export const records = {
   id: 'records', // a records clerk's department
   name: 'Records',
+  // Out of the playable game for now (Justin, 2026-12-03: "remove this department from the playable game for now with the
+  // intention to add it back later"): its research never shows, so its room can't be built. An old save's Records stays.
+  playable: false,
   maxStaff: 5,
   catchEach: 0.2,
   bookSize: 100,
@@ -804,13 +856,25 @@ export const enigma = {
   ],
 };
 
-
+/**
+ * Marketing (Justin, 2026-10-14: "Marketing earns bananas from published
+ * Folios by count and popularity"): a department that doesn't type. Publishing
+ * the first Folio opens it (Justin, 2026-12-03: "the unlock condition for the
+ * marketing department be publishing the first play"): its office is built on
+ * the office map, and marketing monkeys hired into it with a desk each, up to
+ * maxStaff. Each marketer markets published Folios, playsEach of them, one
+ * more with each promotion; each play is marketed by one marketer at most,
+ * and marketers take the unmarketed ones on their own. A marketer at its desk
+ * earns royalties every second (offline too): perLine for every line of
+ * every play it markets. Marketing tactics researched in R&D raise royalties.
+ * Placeholders.
+ */
 export const marketing = {
   id: 'marketing', // a marketing monkey's department
   name: 'Marketing',
   maxStaff: 5,
   perLine: 10,
-  perPage: 100,
+  playsEach: 1,
 };
 
 /**
@@ -1106,8 +1170,9 @@ export const petting = {
 /**
  * Folios: publishing one was the prestige reset (start over, bananas x
  * (1 + pages x bonusPerPage) for good, Folios multiplying each other).
- * Justin took publishing and its reset out on 2026-12-02, to come back later
- * in another form; saves that published Folios keep their bonus.
+ * Justin took the reset out on 2026-12-02; saves that published Folios keep
+ * their bonus. Since 2026-12-03 (Justin) a finished play is published as a
+ * Folio with no reset: the first opens Marketing, whose monkeys market them.
  */
 export const folio = {
   bonusPerPage: 0.001, // +0.1% points a page (still read by save.ts for old saves)
