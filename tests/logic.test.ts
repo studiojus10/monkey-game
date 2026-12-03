@@ -1577,7 +1577,7 @@ describe('manager line choice', () => {
       s.monkeys[0].target = null;
       manage(s, 0, () => 0);
       expect(slotsWanted(s, 'comedy')).toBe(2);
-      expect(s.lately.news.map((n) => n.text)).toEqual(['Bing Bong, the manager, asks for 2 more word slots to steer a longer line (Upgrade a manager, in the shop).']);
+      expect(s.lately.news.map((n) => n.text)).toEqual(['Bing Bong, the manager, asks for 2 more word slots to steer a longer line (Upgrades, in the shop).']);
       s.completed.p = [0];
       manage(s, 0, () => 0); // the next line is too long as well: no second request
       expect(s.monkeys[0].target).toEqual({ play: 'p', index: 1 });

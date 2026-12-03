@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hats, hr, managerDesk, managers, traits } from '../src/game/config';
+import { hats, hr, managerDesk, managers, research, staffLevels, traits } from '../src/game/config';
 import {
   buyFurniture,
   buyRoom,
@@ -322,22 +322,61 @@ describe('R&D', () => {
     expect(L.monkeyGenre(s, s.monkeys[r[0]])).toBeUndefined();
     const p = research.projects.find((q) => q.id === 'chairs')!;
     expect(L.startResearch(s, p.id)).toBe(true);
-    expect(L.startResearch(s, 'snacks')).toBe(false); // one at a time
-    expect(L.researchSecondsLeft(s)).toBeCloseTo((p.hours * 3600) / 2);
+    expect(L.researchTeam(s, p.id)).toHaveLength(1); // the team it needs, no more
+    const snacks = research.projects.find((q) => q.id === 'snacks')!;
+    expect(L.researchBlocker(s, snacks)).toBe(`needs a level ${snacks.level} researcher`);
+    expect(L.startResearch(s, 'snacks')).toBe(false);
+    expect(L.addResearcher(s, p.id)).toBe(true); // the free one joins
+    expect(L.researchSecondsLeft(s, p.id)).toBeCloseTo((p.hours * 3600) / 2);
     L.advanceResearch(s, (p.hours * 3600) / 2);
     expect(s.researched).toEqual([p.id]);
-    expect(s.researching).toBe('');
+    expect(s.researching).toEqual({});
+    expect(r.every((i) => s.monkeys[i].project === '')).toBe(true); // the team is free again
     expect(L.researchBonus(s, 'drain')).toBeCloseTo(p.drain!);
     const back = deserialize(serialize(s));
     expect(back.researched).toEqual([p.id]);
     expect(back.researchOpen).toBe(true);
     expect(L.researchers(back)).toHaveLength(2);
+    // A level opens harder research; projects run side by side, each with its own team.
+    s.currency = 1e15;
+    expect(L.buyLevel(s, r[0])).toBe(true);
+    expect(s.monkeys[r[0]].level).toBe(1);
+    expect(L.startResearch(s, 'snacks')).toBe(true);
+    expect(L.researchTeam(s, 'snacks')).toEqual([r[0]]);
+    expect(L.startResearch(s, 'spelling')).toBe(false); // level 2
+    expect(L.researchRate(s, 'snacks')).toBeCloseTo(1 + staffLevels.perLevel);
     // No researchers, no progress.
     s.monkeys = s.monkeys.filter((m) => !L.isResearcher(m));
-    expect(L.startResearch(s, 'snacks')).toBe(true);
     L.advanceResearch(s, 3600);
-    expect(s.researchProgress).toBe(0);
-    expect(L.researchSecondsLeft(s)).toBe(Infinity);
+    expect(s.researching.snacks).toBe(0);
+    expect(L.researchSecondsLeft(s, 'snacks')).toBe(Infinity);
+  });
+
+  it('caps levels at intervals, and a promotion opens the next set', async () => {
+    const L = await import('../src/game/logic');
+    const s = startedGame(0);
+    s.currency = 1e15;
+    s.monkeys.push({ ...createMonkey(), department: research.id });
+    const i = s.monkeys.length - 1;
+    for (let k = 0; k < staffLevels.levelsPerPromotion; k++) expect(L.buyLevel(s, i)).toBe(true);
+    expect(L.buyLevel(s, i)).toBe(false);
+    expect(L.buyPromotion(s, i)).toBe(true);
+    expect(L.levelCap(s.monkeys[i])).toBe(2 * staffLevels.levelsPerPromotion);
+    expect(L.buyLevel(s, i)).toBe(true);
+    expect(L.buyLevel(s, 0)).toBe(false); // a typist has its own typing skill
+  });
+
+  it('migrates the one project under way to its researchers', () => {
+    const s = startedGame(0);
+    s.monkeys.push({ ...createMonkey(), department: research.id });
+    const old = JSON.parse(serialize(s));
+    old.version = 9;
+    old.state.researching = 'chairs';
+    old.state.researchProgress = 100;
+    for (const m of old.state.monkeys) delete m.project;
+    const back = deserialize(JSON.stringify(old));
+    expect(back.researching).toEqual({ chairs: 100 });
+    expect(back.monkeys[back.monkeys.length - 1].project).toBe('chairs');
   });
 });
 
@@ -355,15 +394,28 @@ describe('HR', () => {
     s.researched.push('dept-hr'); // R&D opens it
     expect(buyRoom(s, 'hr')).toBe(true);
     expect(buyRoom(s, 'hr')).toBe(false); // one HR Department
-    expect(L.hireHR(s)).toBe(true);
-    expect(L.hireHR(s)).toBe(true);
+    expect(L.hireHR(s)).toBe(true); // a Recruiter
+    expect(L.hireHR(s, undefined, 'negotiator')).toBe(true);
     const staff = L.hrStaff(s);
+    expect(staff.map((i) => L.hrRole(s.monkeys[i]))).toEqual(['recruiter', 'negotiator']);
     expect(staff).toHaveLength(2);
     expect(L.isTypist(s.monkeys[staff[0]])).toBe(false);
     expect(L.monkeyGenre(s, s.monkeys[staff[0]])).toBeUndefined();
     expect(s.furniture[deskOf(s, staff[1])!].room).toBe(L.hrRoom(s)!.id);
     expect(L.happiness(s, 'comedy')).toBeCloseTo(happy + 2 * hr.happierEach);
-    expect(L.nextMonkeyCost(s, 'comedy')).toBe(Math.ceil(L.monkeyCost(L.hiresSoFar(s)) * (1 - 2 * hr.discountEach))); // the HR hires count too
+    expect(L.nextMonkeyCost(s, 'comedy')).toBe(Math.ceil(L.monkeyCost(L.hiresSoFar(s)) * (1 - hr.discountEach))); // only the Negotiator talks prices down; the HR hires count too
+    expect(L.hrPayCut(s)).toBeCloseTo(hr.payCutEach);
+    s.currency = 1e15;
+    expect(L.buyLevel(s, staff[1])).toBe(true); // a level makes it a better Negotiator
+    expect(L.hrPayCut(s)).toBeCloseTo(hr.payCutEach * 1.1);
+    expect(L.buyLevel(s, staff[0])).toBe(true); // and the Recruiter's candidates better
+    expect(L.recruiting(s).stat).toBeCloseTo(hr.statPerLevel);
+    // Changing roles keeps the desk.
+    const desk = deskOf(s, staff[0]);
+    expect(L.moveMonkeyTo(s, staff[0], 'hr:negotiator')).toBe(true);
+    expect(L.hrRole(s.monkeys[staff[0]])).toBe('negotiator');
+    expect(deskOf(s, staff[0])).toBe(desk);
+    expect(L.statsShown(s)).toBe(false); // no Recruiter, no stats
     while (L.hrStaff(s).length < hr.maxStaff && L.hireHR(s));
     expect(L.hrBlocker(s)).toMatch(/HR full|desk needed/);
     const back = deserialize(serialize(s));

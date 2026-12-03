@@ -15,6 +15,11 @@ import {
   readManagerBook,
   officelessDepartments,
   startResearch,
+  buyLevel,
+  buyPromotion,
+  levelCap,
+  addResearcher,
+  researchBlocker,
   projectOf,
   canBuildLab,
   canBuildHR,
@@ -156,6 +161,8 @@ import {
   departmentName,
   departmentPrompt,
   upgradeColumns,
+  upgradeCells,
+  type UpgradeAct,
   type UpgradeKind,
   renderKeysMenu,
   renderScreen,
@@ -355,7 +362,7 @@ let showingSlots = false;
 let selectedSlot = 0; // index into state.slots
 let slotDept = 0; // index into departmentGenres(state)
 let slotWordDraft: string | null = null;
-let upgrading: { kind: UpgradeKind; col: number; row: number } | null = null; // the upgrade popup: Faster typing, a typewriter or a manager, by department
+let upgrading: { kind: UpgradeKind; col: number; row: number; dept?: string } | null = null; // the upgrade popups: a promotion to manager, or the Upgrades store's monkeys of one department
 let readingBook = false; // the feng shui book, open from the office map
 let readingManagerBook = false; // the manager's book, open from the office map
 let officeHelp = false; // the office map's [/] page: how rooms and lounges work
@@ -576,7 +583,9 @@ function buyItem(id: string): void {
   } else if (id.startsWith('research:')) {
     const p = projectOf(id.slice('research:'.length));
     if (!p) return;
-    if (state.researching) message = `${research.name} works on one project at a time.`;
+    const why = researchBlocker(state, p);
+    if (p.id in state.researching) message = addResearcher(state, p.id) ? `Another researcher joins ${p.name}.` : `No free researcher of level ${p.level ?? 0} or more to add.`;
+    else if (why) message = `${p.name}: ${why}.`;
     else if (state.currency < p.cost) message = `Not enough ${theme.currency}.`;
     else if (startResearch(state, p.id)) message = `${research.name} is researching ${p.name}.`;
   } else if (id === 'combo') {
@@ -593,6 +602,9 @@ function buyItem(id: string): void {
   } else if (id === 'department') {
     pickingDepartment = true;
     message = departmentPrompt(state);
+  } else if (id.startsWith('upgrades:')) {
+    upgrading = { kind: 'dept', col: 0, row: 0, dept: id.slice('upgrades:'.length) };
+    message = '';
   } else if (id === 'manager') {
     upgrading = { kind: 'manager', col: 0, row: 0 };
     message = '';
@@ -733,7 +745,7 @@ function newRoomMessage(room: Room): string {
     ...(lounge ? [`Its lounge is the ${roomName(state, lounge)}.`] : []),
     ...(room.kind === 'office' ? ["It comes with a manager's desk. Hire a manager in the Staff store."] : []),
     ...(room.kind === 'lab' ? ['Hire researchers for it in the Staff store.'] : []),
-    ...(room.kind === 'hr' ? ['Hire HR monkeys for it in the Staff store.'] : []),
+    ...(room.kind === 'hr' ? ['Hire HR monkeys for it in the Staff store: Recruiters show and improve candidates, Negotiators talk prices and pay down.'] : []),
     ...(room.kind === 'marketing' ? ['Hire marketing monkeys for it in the Staff store: they earn royalties on finished scenes and Folios.'] : []),
     ...(room.kind === 'library' ? [`Every finished play, text and Folio is shelved here. [i] on it to go in.${latinUnlocked(state) ? ' A book in Latin waits on its first shelf, and the Greek department is now the Classical department.' : ''}`] : []),
     ...(room.kind === 'codebreaking' ? ['Hire codebreakers for it in the Staff store: they try combinations on a safe you found.'] : []),
@@ -883,13 +895,39 @@ function buyScriptText(): void {
 }
 
 /** Buys a skill level or a typewriter for monkey `i`; returns the message to show. */
+/** Buys one upgrade from the Upgrades popup (see UpgradeAct), with what happened in a message ('' for a plain level). */
+function buyUpgrade(i: number, act: UpgradeAct): string {
+  const m = state.monkeys[i];
+  const name = monkeyName(state, i);
+  if (!m) return '';
+  switch (act) {
+    case 'skill':
+      return buyTyping(i, 'skill');
+    case 'raise':
+      return buyTyping(i, 'typewriter');
+    case 'manager':
+      return upgradeManager(state, i) ? `${name}'s department works harder.` : 'Not enough Sentences.';
+    case 'slot': {
+      const g = monkeyGenre(state, m);
+      if (departmentSlots(state, g).length >= wordSlots.maxSlots) return 'It has every slot.';
+      return buySlot(state, g) ? `${name} has ${departmentSlots(state, g).length} word slots now.` : 'Not enough Lines. Lines come from writing lines of the texts.';
+    }
+    case 'level':
+      return buyLevel(state, i) ? '' : `Not enough ${theme.currency}.`;
+    case 'promotion':
+      return buyPromotion(state, i) ? `${name} is promoted: it can reach level ${levelCap(m)}.` : `Not enough ${theme.currency}.`;
+    default:
+      return 'Temps can\'t be upgraded.';
+  }
+}
+
 function buyTyping(i: number, what: 'skill' | 'typewriter'): string {
   const m = state.monkeys[i];
   const name = monkeyName(state, i);
   if (what === 'typewriter') {
     return buyTypewriter(state, i) ? `${name} got a raise: skill cap ${skillCap(m)}, paid ${Math.round(payShare(m) * 100)}% of what it earns.` : `Not enough ${theme.currency}.`;
   }
-  if (m.skill >= skillCap(m)) return `${name} won't learn more without a raise (Payroll in the shop).`;
+  if (m.skill >= skillCap(m)) return `${name} won't learn more without a raise.`;
   return buyFasterTyping(state, i) ? '' : `Not enough ${theme.currency}.`;
 }
 
@@ -1086,8 +1124,9 @@ function draw() {
   // The navigation bar, right under the title bar, on every page.
   const withNav = page ? ((lines) => [lines[0], ...nav, ...lines.slice(1)].join('\n'))(under.split('\n')) : under;
   // The department popup over whatever screen it was opened from, with any message under it.
-  const upgrade = upgrading && upgradeColumns(state, upgrading.kind);
-  const upgradeTitle = upgrading?.kind === 'promote' ? 'Promote which monkey to manager?' : upgrading?.kind === 'manager' ? 'Upgrade which manager?' : upgrading?.kind === 'typewriter' ? 'Give a raise to which monkey?' : 'Faster typing for which monkey?';
+  const deptCells = upgrading?.kind === 'dept' ? upgradeCells(state, upgrading.dept ?? '') : null;
+  const upgrade = upgrading && (deptCells ? { cols: [{ heading: deptCells.heading, cells: deptCells.cells }] } : upgradeColumns(state, upgrading.kind));
+  const upgradeTitle = deptCells ? 'Upgrade which monkey?' : upgrading?.kind === 'promote' ? 'Promote which monkey to manager?' : upgrading?.kind === 'manager' ? 'Upgrade which manager?' : upgrading?.kind === 'typewriter' ? 'Give a raise to which monkey?' : 'Faster typing for which monkey?';
   // The newspaper covers everything until a monkey is hired from it.
   const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : bossMenu >= 0 ? menuBox('Promote or hire a manager', bossChoices(), bossMenu) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
   // The popup's message wraps inside the popup's indent (see overlay).
@@ -1542,6 +1581,21 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
   }
 
   // The upgrade popup: arrows choose a monkey (up and down in a department, left and right between them), enter buys and it stays open; any other key closes it.
+  // The Upgrades store's popup for one department: up and down choose a monkey, enter buys its next upgrade and it stays open; any other key closes it.
+  if (upgrading?.kind === 'dept') {
+    const { who } = upgradeCells(state, upgrading.dept ?? '');
+    const u = upgrading;
+    if (key.name === 'up' || key.name === 'down') {
+      if (who.length > 0) u.row = (Math.min(u.row, who.length - 1) + (key.name === 'up' ? who.length - 1 : 1)) % who.length;
+    } else if (key.name === 'return' || key.name === 'enter') {
+      const w = who[u.row];
+      if (w) message = buyUpgrade(w.i, w.act);
+    } else {
+      upgrading = null;
+      message = '';
+    }
+    return draw();
+  }
   if (upgrading) {
     const { monkeys } = upgradeColumns(state, upgrading.kind);
     const u = upgrading;
@@ -1570,7 +1624,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
           const g = monkeyGenre(state, state.monkeys[i]);
           message = buySlot(state, g) ? `${monkeyName(state, i)} has ${departmentSlots(state, g).length} word slot${departmentSlots(state, g).length === 1 ? '' : 's'} now.` : departmentSlots(state, g).length >= wordSlots.maxSlots ? 'It has every slot.' : 'Not enough Lines. Lines come from writing lines of the texts.';
         } else if (u.kind === 'manager') message = upgradeManager(state, i) ? `${monkeyName(state, i)}'s department works harder.` : 'Not enough Sentences.';
-        else message = buyTyping(i, u.kind) || (u.kind === 'skill' ? `${monkeyName(state, i)} types faster.` : '');
+        else message = buyTyping(i, u.kind === 'typewriter' ? 'typewriter' : 'skill') || (u.kind === 'skill' ? `${monkeyName(state, i)} types faster.` : '');
       }
     } else {
       upgrading = null;

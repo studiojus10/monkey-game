@@ -1,5 +1,5 @@
 import { hr, monkeyStats, opening, theme } from '../game/config';
-import { applicantJob, jobsInGame, getPlay, hirePrice, tempEarnings, tempMonkey, tempPrice, skillCap, jobFeeling, postCost, posts, traitOf, type Post } from '../game/logic';
+import { applicantJob, traitsShown, jobsInGame, getPlay, hirePrice, tempEarnings, tempMonkey, tempPrice, skillCap, jobFeeling, postCost, posts, traitOf, type Post } from '../game/logic';
 import { createMonkey, type GameState } from '../game/state';
 import { formatDuration, formatPrice } from '../format';
 import { lettersTyped, priceNamed, promptChoices, typeOut, viewName, wrapWords } from './screen';
@@ -35,7 +35,7 @@ export function renderCandidates(state: GameState, message = '', columns = 0, cu
     const monkey = { ...createMonkey(), ...c };
     const best = jobsInGame().map((j) => ({ j, f: jobFeeling(monkey, j.id) })).sort((a, b) => b.f.bonus - a.f.bonus)[0];
     const likes = best.f.bonus > 0 ? green(`${best.f.name} ${best.j.name.toLowerCase()}`) : 'nothing much';
-    const trait = state.managerBook ? (traitOf(monkey)?.name ?? '?') : dim('?');
+    const trait = traitsShown(state) ? (traitOf(monkey)?.name ?? '?') : dim('?');
     const price = cheapestHire(state, i, managers);
     return [
       ` [${i + 1}]`,
@@ -80,7 +80,7 @@ export function renderApplicants(state: GameState, cursor = -1): string[] {
     const job = monkeyStats.jobs.find((j) => j.id === applicantJob(state.applicantsFor)) ?? monkeyStats.jobs[0];
     const feeling = jobFeeling(monkey, job.id);
     const trait = traitOf(monkey)?.name ?? '?';
-    return [`speed ${padVisible(percent(c.speedStat), 4)}`, `stamina ${padVisible(percent(c.stamina), 4)}`, `${job.name.toLowerCase()} ${padVisible(feeling.name, 8)}`, ...(state.managerBook ? [`trait ${padVisible(trait, 10)}`] : []), `likes ${likes}`].join(' ');
+    return [`speed ${padVisible(percent(c.speedStat), 4)}`, `stamina ${padVisible(percent(c.stamina), 4)}`, `${job.name.toLowerCase()} ${padVisible(feeling.name, 8)}`, ...(traitsShown(state) ? [`trait ${padVisible(trait, 10)}`] : []), `likes ${likes}`].join(' ');
   });
   const where = viewName(state, state.applicantsFor);
   return menuBox(`The new ${where ? `${where} department` : 'department'} comes with a free monkey. Who gets the job?`, rows, cursor).map((line) => line.replace('   [esc] cancel', ' '.repeat(15))); // no way out: someone gets the job
@@ -94,7 +94,7 @@ export function renderApplicants(state: GameState, cursor = -1): string[] {
 export function renderTemps(state: GameState, message = '', columns = 0, cursor = -1): string {
   const rows = state.temps.map((c, i) => {
     const m = tempMonkey(state, i);
-    const trait = state.managerBook ? (traitOf({ ...createMonkey(), ...c })?.name ?? '?') : dim('?');
+    const trait = traitsShown(state) ? (traitOf({ ...createMonkey(), ...c })?.name ?? '?') : dim('?');
     const price = tempPrice(state, i);
     return [
       ` [${i + 1}]`,
@@ -143,6 +143,7 @@ export function confirmBox(question: string, yes: string, cursor = -1): string[]
 
 /** A post's name in the department popup: its department, or "<department> manager". */
 export function postName(state: GameState, p: Post): string {
+  if (p.job === 'hr') return `${hr.name} ${hr.roles.find((r) => `${hr.id}:${r.id}` === p.id)?.name ?? ''}`.trim();
   return p.job === 'managing' ? `${viewName(state, p.genre!)} manager` : viewName(state, p.genre ?? p.id) || 'The office';
 }
 
