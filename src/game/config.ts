@@ -118,11 +118,18 @@ export const greekLetterValues: Record<string, number> = {
  * Monkeys start slow; each "Faster typing" level multiplies their speed.
  * Level n costs upgradeBaseCost x upgradeCostGrowth^n.
  */
-/** The n-th letter you buy (after your free first one) costs baseCost x costGrowth^(n-1). */
+/**
+ * Letters cost Words only (Justin, 2026-12-03), priced from the letters you
+ * own so no pick can leave you stuck: owning a set of letters costs, in all,
+ * wordShare of the words of shortWordLength letters or fewer they spell
+ * (monkeys find nearly all of those within the first hour; longer ones are
+ * rare). The next letter costs that total for your letters now, less the
+ * Words already spent on letters, so a letter that adds few words (Q, J, X)
+ * makes the next one cheap or free.
+ */
 export const letterShop = {
-  baseCost: 25,
-  costGrowth: 3.4, // with monkeyShop: the first play takes about a week (2026-10-20 sims)
-  // Letters cost no Words (Justin, 2026-12-02): after a Folio the Words cost locked players out.
+  wordShare: 0.9, // placeholder (2026-12-03 sim: 8 letters ~22 min, 10 ~33 min, 13 ~2h15m; Bananas had 8 ~52 min, 12 ~3h20m)
+  shortWordLength: 4,
 };
 
 /**
