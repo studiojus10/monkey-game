@@ -74,7 +74,7 @@ describe('save/load', () => {
       delete m.typewriter;
     }
     const loaded = deserialize(JSON.stringify(raw));
-    expect(loaded.monkeys.map((m) => [m.skill, m.typewriter])).toEqual([[23, 2], [23, 2]]);
+    expect(loaded.monkeys.map((m) => [m.skill, m.typewriter])).toEqual([[23, 4], [23, 4]]);
   });
 
   it('fills in missing fields', () => {

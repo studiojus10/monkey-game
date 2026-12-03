@@ -180,11 +180,12 @@ describe('terminal screen', () => {
     expect(shop.split('\n')[0]).toContain(' INFINITE MONKEYS ');
     expect(shop).toContain('\n ====');
     expect(shop).toContain(' hello'); // messages still show
-    expect(shop).toContain('[1] Faster typing M-1: 0.50 -> 0.63/s, skill 0/10 * 10 Bananas\n');
-    expect(squash(renderScreen(s, '', 'payroll'))).toContain('[1] Give a raise M-1: skill cap 10 -> 20, pay 5% -> 7% * 1,000 Bananas\n');
-    expect(tools).toContain('[1] Buy a letter key you choose it (25 left) * 25 Bananas\n'); // the 2nd letter costs no Words
+    expect(shop).toContain('[1] Faster typing M-1: 0.50 -> 0.63/s, skill 0/5 * 10 Bananas\n');
+    expect(squash(renderScreen(s, '', 'payroll'))).toContain('[1] Give a raise M-1: skill cap 5 -> 10, pay 5% -> 6% * 1,000 Bananas\n');
+    expect(tools).toContain('[1] Buy a letter key you choose it (25 left) 1 Words\n'); // letters cost Words only
     s.letters.push('A');
-    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) * 85 Bananas\n');
+    s.words = 2;
+    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) * 2 Words\n');
     expect(shop).toContain('[2] Hire a monkey random stats and trait, you have 1 1,000,000 Bananas\n');
     expect(shop).toContain('[3] Starting combo x1.0 -> x1.1 1 Sentences\n');
   });
@@ -238,7 +239,8 @@ describe('terminal screen', () => {
     expect(renderScreen(s, '', 'staff', 0, 0)).toMatch(/\x1b\[48;5;236m \[1\] Faster typing/); // the cursor's item
     expect(renderScreen(s, '', 'staff')).not.toContain(highlight(' [1]'));
     expect(renderScreen(s, '', 'staff')).toContain(bold(inverse(' Staff '))); // the open store
-    s.currency = 30; // enough for Faster typing and a letter key: a * on those stores
+    s.currency = 30; // enough for Faster typing, and a Word for a letter key: a * on those stores
+    s.words = 1;
     expect(plain(renderScreen(s, '', 'hats'))).toContain('\n Typewriters*  Staff*  Hats   Payroll \n');
   });
 
@@ -1685,7 +1687,7 @@ describe('upgrade popups', () => {
     expect(typists.monkeys).toEqual([[0, 1], [2]]);
     const box = columnBox('Faster typing for which monkey?', typists.cols, { col: 1, row: 0 }, '[esc] done', 100).map(plain);
     expect(box[3]).toMatch(/Comedies +Tragedies/);
-    expect(box[4]).toMatch(/Clown +skill 0\/10 +10 Bananas +Mourner/);
+    expect(box[4]).toMatch(/Clown +skill 0\/5 +10 Bananas +Mourner/);
     expect(box[5]).toContain('Fool');
     expect(columnBox('x', typists.cols, { col: 1, row: 0 }, '', 100).join('\n')).toContain(`\x1b[48;5;236m${typists.cols[1].cells[0][0]}`); // the chosen monkey
     const managers = upgradeColumns(s, 'manager');
