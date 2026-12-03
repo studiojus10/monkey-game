@@ -518,6 +518,65 @@ export function clerkFor(state: GameState, duty: string): MonkeyState | undefine
   return state.monkeys.find((m) => isClerk(m) && m.duty === duty);
 }
 
+/** Accounting's room, if built. */
+export function accountingRoom(state: GameState): Room | undefined {
+  return state.office.find((r) => r.kind === 'accounting');
+}
+
+/** Accounting clerks, by index. */
+export function clerks(state: GameState): number[] {
+  return state.monkeys.flatMap((m, i) => (isClerk(m) ? [i] : []));
+}
+
+/** Whether Accounting's room can be built on the office map: Accounting is open and there's no room for it yet. */
+export function canBuildAccounting(state: GameState): boolean {
+  return state.accountingOpen && !accountingRoom(state);
+}
+
+/** Bananas for the next clerk (before HR's discount on a candidate): the one hire price, as every staff department's. */
+export function clerkCost(state: GameState): number {
+  return nextMonkeyCost(state);
+}
+
+/**
+ * Hires a clerk into Accounting's room, with a desk, for the first duty with
+ * nobody on it (one clerk per duty, so at most accounting.duties of them). A
+ * clerk draws an accounting trait (accountingTraits) instead of its usual one.
+ */
+export function hireClerk(state: GameState, from?: number, rng: Rng = Math.random): boolean {
+  const room = accountingRoom(state);
+  const cost = hirePrice(state, clerkCost(state), accountingRules.id, from);
+  const duty = openDuties(state)[0];
+  if (!room || !duty || freeSquares(state, room).length === 0 || state.currency < cost) return false;
+  state.currency -= cost;
+  state.monkeysBought[accountingRules.id] = (state.monkeysBought[accountingRules.id] ?? 0) + 1;
+  addMonkey(state, { ...takeCandidate(state, from), department: accountingRules.id, trait: drawAccountingTrait(rng) });
+  assignClerk(state, state.monkeys.length - 1, duty, rng);
+  const square = bestSquares(state, room, true)[0];
+  state.furniture.push({ kind: desk.id, room: room.id, x: square[0], y: square[1] });
+  return true;
+}
+
+/**
+ * Gives every clerk without a duty of its own (one moved or brought in as a
+ * new room's free monkey, or whose duty another clerk took first) the first
+ * free duty, in the order they joined.
+ */
+export function giveDuties(state: GameState, rng: Rng = Math.random): void {
+  const taken = new Set<string>();
+  for (const i of clerks(state)) {
+    const m = state.monkeys[i];
+    if (m.duty && !taken.has(m.duty) && accountingRules.duties.some((d) => d.id === m.duty)) taken.add(m.duty);
+    else {
+      m.duty = accountingRules.duties.find((d) => !taken.has(d.id))?.id ?? '';
+      if (m.duty) {
+        taken.add(m.duty);
+        assignClerk(state, i, m.duty, rng);
+      }
+    }
+  }
+}
+
 /** Duties with no clerk yet, while Accounting is open. */
 export function openDuties(state: GameState): string[] {
   return state.accountingOpen ? accountingRules.duties.filter((d) => !clerkFor(state, d.id)).map((d) => d.id) : [];
@@ -568,6 +627,7 @@ export function clerkDiscount(m: MonkeyState): number {
  */
 export function runAccounting(state: GameState): number {
   if (!state.accountingOpen) return 0;
+  giveDuties(state);
   let paid = 0;
   const payroll = clerkFor(state, 'payroll');
   if (payroll) {
@@ -734,6 +794,7 @@ export function workRoom(state: GameState, m: MonkeyState): Room | undefined {
   if (isMarketer(m)) return marketingRoom(state);
   if (isCodebreaker(m)) return codebreakingRoom(state);
   if (isRecorder(m)) return recordsRoom(state);
+  if (isClerk(m)) return accountingRoom(state);
   const genre = monkeyGenre(state, m);
   return (m.manager ? officeOf(state, genre) : undefined) ?? departmentRoom(state, genre);
 }
@@ -745,7 +806,7 @@ export function workRoom(state: GameState, m: MonkeyState): Room | undefined {
 export function traitMood(state: GameState, m: MonkeyState): number {
   const room = workRoom(state, m);
   const inRoom = (kinds: string[]) => !!room && state.furniture.some((f) => f.room === room.id && kinds.includes(f.kind));
-  const typists = room?.kind === 'department' ? departmentTypists(state, monkeyGenre(state, m)) : room?.kind === 'lab' ? researchers(state).length : room?.kind === 'hr' ? hrStaff(state).length : room?.kind === 'marketing' ? marketers(state).length : room?.kind === 'codebreaking' ? codebreakers(state).length : room?.kind === 'records' ? recorders(state).length : 1;
+  const typists = room?.kind === 'department' ? departmentTypists(state, monkeyGenre(state, m)) : room?.kind === 'lab' ? researchers(state).length : room?.kind === 'hr' ? hrStaff(state).length : room?.kind === 'marketing' ? marketers(state).length : room?.kind === 'codebreaking' ? codebreakers(state).length : room?.kind === 'records' ? recorders(state).length : room?.kind === 'accounting' ? clerks(state).length : 1;
   switch (m.trait) {
     case 'claustrophobic': {
       const index = state.monkeys.indexOf(m);
@@ -1426,6 +1487,10 @@ export function deskOf(state: GameState, index: number): number | undefined {
     const room = recordsRoom(state);
     return room ? roomDesks(state, room)[recorders(state).indexOf(index)] : undefined;
   }
+  if (isClerk(m)) {
+    const room = accountingRoom(state);
+    return room ? roomDesks(state, room)[clerks(state).indexOf(index)] : undefined;
+  }
   const genre = monkeyGenre(state, m);
   const office = officeOf(state, genre);
   if (m.manager && office) {
@@ -1493,6 +1558,7 @@ export function buyRoom(state: GameState, kind: Room['kind'], genre?: Genre, at?
   if (kind === 'codebreaking' && !canBuildCodebreaking(state)) return false;
   if (kind === 'library' && !canBuildLibrary(state)) return false;
   if (kind === 'records' && !canBuildRecords(state)) return false;
+  if (kind === 'accounting' && !canBuildAccounting(state)) return false;
   state.sentences -= cost;
   state.currency -= hire;
   if (kind === 'office') {
@@ -3678,7 +3744,7 @@ export function roomHireCost(state: GameState, kind: Room['kind'], genre?: strin
 }
 
 /** The staff department that works in a kind of room. */
-const roomPost: Partial<Record<Room['kind'], string>> = { lab: research.id, hr: hr.id, marketing: marketing.id, codebreaking: codebreaking.id, records: records.id };
+const roomPost: Partial<Record<Room['kind'], string>> = { lab: research.id, hr: hr.id, marketing: marketing.id, codebreaking: codebreaking.id, records: records.id, accounting: accountingRules.id };
 
 /** The job a post's applicants are for (a monkeyStats.jobs id): a staff department's own, else typing. */
 export function applicantJob(post: string): string {
@@ -3778,7 +3844,7 @@ export function hirePrice(state: GameState, base: number, job: string, from?: nu
 }
 
 /** A job a monkey can be hired for (a monkeyStats.jobs id). */
-export type Job = 'typing' | 'managing' | 'research' | 'hr' | 'marketing' | 'codebreaking' | 'records';
+export type Job = 'typing' | 'managing' | 'research' | 'hr' | 'marketing' | 'codebreaking' | 'records' | 'accounting';
 
 /**
  * A place a monkey can work: typing for a department, its manager's chair,
@@ -3825,6 +3891,7 @@ export function posts(state: GameState, managing = true): Post[] {
     ...(marketingRoom(state) ? [{ id: marketing.id, job: 'marketing' as Job, have: marketers(state).length, max: marketing.maxStaff, room: marketingRoom(state), name: `${marketing.name} Department needed` }] : []),
     ...(codebreakingRoom(state) ? [{ id: codebreaking.id, job: 'codebreaking' as Job, have: codebreakers(state).length, max: codebreaking.maxStaff, room: codebreakingRoom(state), name: `${codebreaking.name} Department needed` }] : []),
     ...(recordsRoom(state) ? [{ id: records.id, job: 'records' as Job, have: recorders(state).length, max: records.maxStaff, room: recordsRoom(state), name: `${records.name} Department needed` }] : []),
+    ...(accountingRoom(state) ? [{ id: accountingRules.id, job: 'accounting' as Job, have: clerks(state).length, max: accountingRules.duties.length, room: accountingRoom(state), name: `${accountingRules.name} Department needed` }] : []),
   ].map(({ room, name, ...p }) => ({ ...p, blocked: staffBlocker(room, p.have, p.max, state, name) }));
   return inRevealOrder(state, [...typing, ...bosses, ...staff], (p) => `post:${p.id}`);
 }
@@ -3837,6 +3904,7 @@ export function postCost(state: GameState, post: Post): number {
   if (post.job === 'marketing') return marketingCost(state);
   if (post.job === 'codebreaking') return codebreakerCost(state);
   if (post.job === 'records') return recorderCost(state);
+  if (post.job === 'accounting') return clerkCost(state);
   return nextMonkeyCost(state, post.genre);
 }
 
@@ -3848,12 +3916,13 @@ export function hireFor(state: GameState, post: Post, from?: number): boolean {
   if (post.job === 'marketing') return hireMarketer(state, from);
   if (post.job === 'codebreaking') return hireCodebreaker(state, from);
   if (post.job === 'records') return hireRecorder(state, from);
+  if (post.job === 'accounting') return hireClerk(state, from);
   return buyMonkey(state, post.genre, from);
 }
 
 /** The room a staff department works in, by its id. */
 function staffRoom(state: GameState, id: string): Room | undefined {
-  return id === research.id ? labRoom(state) : id === hr.id ? hrRoom(state) : id === marketing.id ? marketingRoom(state) : id === codebreaking.id ? codebreakingRoom(state) : id === records.id ? recordsRoom(state) : undefined;
+  return id === research.id ? labRoom(state) : id === hr.id ? hrRoom(state) : id === marketing.id ? marketingRoom(state) : id === codebreaking.id ? codebreakingRoom(state) : id === records.id ? recordsRoom(state) : id === accountingRules.id ? accountingRoom(state) : undefined;
 }
 
 /** The post a monkey works at now, by its id (as in posts). */

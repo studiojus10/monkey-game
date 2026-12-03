@@ -323,6 +323,7 @@ export const office = {
     codebreaking: 24,
     records: 24,
     library: 24,
+    accounting: 24,
   } as Record<RoomKind, number>,
 };
 
@@ -359,7 +360,7 @@ export interface FurnitureKind {
 }
 
 /** The kinds of room: a department's room (its monkeys' desks), a break room, or a department's manager's office. */
-export type RoomKind = 'department' | 'break' | 'office' | 'lab' | 'hr' | 'marketing' | 'codebreaking' | 'library' | 'records';
+export type RoomKind = 'department' | 'break' | 'office' | 'lab' | 'hr' | 'marketing' | 'codebreaking' | 'library' | 'records' | 'accounting';
 
 /** The five feng shui elements. A room with all five is balanced. */
 export type Element = 'wood' | 'fire' | 'earth' | 'metal' | 'water';
@@ -997,8 +998,11 @@ export const rent = {
  * Accounting (Justin, 2026-12-03): a department that automates paying for
  * things: "paying monkey salary/signing checks, paying for rent, paying for
  * power, etc.". PREPARED ONLY: nothing opens it yet (state.accountingOpen
- * stays false until Justin picks how it unlocks), so it isn't in the shop,
- * the hire popup or any page. Each duty needs one dedicated monkey (Justin:
+ * stays false until Justin picks how it unlocks). Once open it works like the
+ * other staff departments (Justin, 2026-12-03: "accountant should get its own
+ * room and hire like other staff departments"): its room is built on the
+ * office map, and clerks are hired into it with a desk each, one for each
+ * duty. Each duty needs one dedicated monkey (Justin:
  * "each function of the accounting department requires one dedicated
  * monkey"), its clerk, who pays that bill the moment it comes due, if there
  * are the Bananas. A clerk can pay less than the bill (its savings): its
@@ -1045,7 +1049,9 @@ export const accountingTraits: Trait[] = [
  * many of it for one credit); credits buy any currency back at a loss
  * (Justin: "at a loss compared to converting other currencies into
  * credits"): a credit buys only buyBack of what it took to make one. Credits
- * will have other uses later. Rates are placeholders.
+ * will have other uses later. The bank and credits are a late-game addition
+ * (Justin, 2026-12-03): rates will be balanced around late-game earnings once
+ * that's settled. Rates are placeholders.
  */
 export const bank = {
   name: 'Bank',

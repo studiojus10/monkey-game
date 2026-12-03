@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { accounting, bank } from '../src/game/config';
-import { assignClerk, clerkDiscount, clerkFor, isClerk, isTypist, jobOf, openDuties, runAccounting, traitOf } from '../src/game/logic';
+import { accounting, accountingTraits, bank } from '../src/game/config';
+import { accountingRoom, assignClerk, buyRoom, canBuildAccounting, clerks, clerkDiscount, deskOf, giveDuties, hireFor, posts, workRoom, clerkFor, isClerk, isTypist, jobOf, openDuties, runAccounting, traitOf } from '../src/game/logic';
 import { boughtFor, buyFromBank, creditsFor, sellToBank } from '../src/game/bank';
 import { deserialize, serialize } from '../src/game/save';
 import { createMonkey } from '../src/game/state';
@@ -65,6 +65,41 @@ describe('Accounting (prepared, not reachable yet)', () => {
     expect(runAccounting(s)).toBe(1);
     expect(s.rent.owed).toBe(0);
     expect(s.currency).toBeCloseTo(1000 - 100 * (1 - 0.3));
+  });
+
+  it('gets its own room and hires like the other staff departments: one clerk per duty', () => {
+    const s = startedGame(0);
+    s.sentences = s.currency = 1e15;
+    expect(canBuildAccounting(s)).toBe(false); // closed: nothing opens it yet
+    expect(buyRoom(s, 'accounting')).toBe(false);
+    expect(posts(s).some((p) => p.id === accounting.id)).toBe(false);
+    s.accountingOpen = true;
+    expect(canBuildAccounting(s)).toBe(true);
+    expect(buyRoom(s, 'accounting', undefined, undefined, () => 0)).toBe(true);
+    expect(canBuildAccounting(s)).toBe(false);
+    s.applicants = [];
+    const post = () => posts(s).find((p) => p.id === accounting.id)!;
+    expect(post().max).toBe(accounting.duties.length);
+    for (const d of accounting.duties) {
+      expect(hireFor(s, post())).toBe(true);
+      const i = s.monkeys.length - 1;
+      expect(s.monkeys[i].duty).toBe(d.id);
+      expect(accountingTraits.some((t) => t.id === s.monkeys[i].trait)).toBe(true);
+      expect(workRoom(s, s.monkeys[i])).toBe(accountingRoom(s));
+      expect(deskOf(s, i)).toBeDefined();
+    }
+    expect(post().blocked).toBe('full');
+    expect(hireFor(s, post())).toBe(false);
+    expect(clerks(s)).toHaveLength(accounting.duties.length);
+  });
+
+  it('a clerk moved in without a duty gets the first free one', () => {
+    const s = withAccounting();
+    assignClerk(s, 1, 'payroll', () => 0.5);
+    s.monkeys.push({ ...createMonkey(), number: 3, performer: 'none', department: accounting.id, duty: 'payroll' });
+    giveDuties(s, () => 0.5);
+    expect(s.monkeys[2].duty).toBe('rent');
+    expect(s.monkeys[2].jobs.accounting).toBe('fine');
   });
 
   it('a clerk and its duty survive a save', () => {
