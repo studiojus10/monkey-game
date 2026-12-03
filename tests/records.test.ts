@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hr, managers, records } from '../src/game/config';
 import { isGrammatical, sentencesIn, setLexicon } from '../src/game/grammar';
 import {
@@ -41,6 +41,15 @@ describe('the grammar check', () => {
 });
 
 describe('the Records department', () => {
+  it('is out of the playable game for now: its research never shows', () => {
+    const s = startedGame(0);
+    s.playsDone = ['p'];
+    s.researched.push('dept-records');
+    expect(canBuildRecords(s)).toBe(false);
+  });
+  describe('once back in the game', () => {
+  beforeAll(() => { records.playable = true; });
+  afterAll(() => { records.playable = false; });
   const play = { id: 'p', title: 'P', lines: [[1, 1, 'A', 'The cat sat on a mat.'] as [number, number, string, string]] };
   function withRecords() {
     setPlays([play]);
@@ -89,6 +98,7 @@ describe('the Records department', () => {
     const loaded = deserialize(serialize(s))!;
     expect(loaded.recordBooks).toEqual(s.recordBooks);
   });
+});
 });
 
 describe('temps', () => {

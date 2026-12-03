@@ -1,4 +1,4 @@
-import { accounting, hatColors, hats, marketing, codebreaking, records, research, hr, monkeyStats, workday } from '../game/config';
+import { accounting, hatColors, hats, marketing, codebreaking, records, research, hr, workday } from '../game/config';
 import {
   monkeyPhase,
   nightShiftOpen,
@@ -24,6 +24,7 @@ import {
   payShare,
   managerSpeed,
   slotDelay,
+  jobsInGame,
 } from '../game/logic';
 import type { GameState, MonkeyState } from '../game/state';
 import { bySeniority, codebreakingStatus, recordsStatus, departmentName as deptName, dyed, hatEffect, staffViews, iconOf, speedText, traitNow } from './screen';
@@ -172,7 +173,7 @@ function detailsOf(state: GameState, i: number, exact = true): string[] {
         ...(statsShown(state)
           ? [
               `${label('Stats')} speed ${statText(m.speedStat)}   stamina ${statText(m.stamina)}`,
-              `${label('Jobs')} ${monkeyStats.jobs
+              `${label('Jobs')} ${jobsInGame()
                 .map((j) => {
                   const f = jobFeeling(m, j.id);
                   const text = `${j.name} ${f.name}`;

@@ -801,6 +801,11 @@ export function giveTraits(state: GameState, rng: Rng): void {
   }
 }
 
+/** The jobs a monkey can feel about that are in the game: Records is out for now (records.playable). */
+export function jobsInGame(): typeof monkeyStats.jobs {
+  return monkeyStats.jobs.filter((j) => j.id !== records.id || records.playable);
+}
+
 /** The job a monkey does: managing, research, hr or typing (a monkeyStats.jobs id). */
 export function jobOf(m: MonkeyState): string {
   return m.manager ? 'managing' : isResearcher(m) ? 'research' : isHR(m) ? 'hr' : isMarketer(m) ? 'marketing' : isCodebreaker(m) ? 'codebreaking' : isRecorder(m) ? 'records' : isClerk(m) ? 'accounting' : 'typing';
@@ -3249,6 +3254,7 @@ export function departmentResearched(state: GameState, dept: NonNullable<Researc
 
 /** Whether a project's needs are met, so it can be listed. */
 function projectNeedsMet(state: GameState, p: ResearchProject): boolean {
+  if (p.opens === 'records' && !records.playable) return false;
   switch (p.needs) {
     case 'marketing': return !!marketingRoom(state);
     case 'telegram': return state.telegrams.length > 0;
@@ -4340,7 +4346,7 @@ export function recorders(state: GameState): number[] {
 
 /** Whether Records' office can be built on the office map: the Library stands and there's no Records office yet. */
 export function canBuildRecords(state: GameState): boolean {
-  return !recordsRoom(state) && departmentResearched(state, 'records');
+  return records.playable && !recordsRoom(state) && departmentResearched(state, 'records');
 }
 
 /** Bananas for the next records clerk (before HR's discount on a candidate). */

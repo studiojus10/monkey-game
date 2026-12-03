@@ -1,5 +1,5 @@
 import { hr, monkeyStats, opening, theme } from '../game/config';
-import { applicantJob, getPlay, hirePrice, tempEarnings, tempMonkey, tempPrice, skillCap, jobFeeling, postCost, posts, traitOf, type Post } from '../game/logic';
+import { applicantJob, jobsInGame, getPlay, hirePrice, tempEarnings, tempMonkey, tempPrice, skillCap, jobFeeling, postCost, posts, traitOf, type Post } from '../game/logic';
 import { createMonkey, type GameState } from '../game/state';
 import { formatDuration, formatPrice } from '../format';
 import { lettersTyped, priceNamed, promptChoices, typeOut, viewName, wrapWords } from './screen';
@@ -33,7 +33,7 @@ export function cheapestHire(state: GameState, from?: number, managers = false):
 export function renderCandidates(state: GameState, message = '', columns = 0, cursor = -1, managers = false): string {
   const rows = state.candidates.map((c, i) => {
     const monkey = { ...createMonkey(), ...c };
-    const best = monkeyStats.jobs.map((j) => ({ j, f: jobFeeling(monkey, j.id) })).sort((a, b) => b.f.bonus - a.f.bonus)[0];
+    const best = jobsInGame().map((j) => ({ j, f: jobFeeling(monkey, j.id) })).sort((a, b) => b.f.bonus - a.f.bonus)[0];
     const likes = best.f.bonus > 0 ? green(`${best.f.name} ${best.j.name.toLowerCase()}`) : 'nothing much';
     const trait = state.managerBook ? (traitOf(monkey)?.name ?? '?') : dim('?');
     const price = cheapestHire(state, i, managers);
@@ -75,7 +75,7 @@ export function renderCandidates(state: GameState, message = '', columns = 0, cu
 export function renderApplicants(state: GameState, cursor = -1): string[] {
   const rows = state.applicants.map((c) => {
     const monkey = { ...createMonkey(), ...c };
-    const best = monkeyStats.jobs.map((j) => ({ j, f: jobFeeling(monkey, j.id) })).sort((a, b) => b.f.bonus - a.f.bonus)[0];
+    const best = jobsInGame().map((j) => ({ j, f: jobFeeling(monkey, j.id) })).sort((a, b) => b.f.bonus - a.f.bonus)[0];
     const likes = best.f.bonus > 0 ? green(`${best.f.name} ${best.j.name.toLowerCase()}`) : 'nothing much';
     const job = monkeyStats.jobs.find((j) => j.id === applicantJob(state.applicantsFor)) ?? monkeyStats.jobs[0];
     const feeling = jobFeeling(monkey, job.id);

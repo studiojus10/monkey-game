@@ -735,6 +735,9 @@ export const library = {
 export const records = {
   id: 'records', // a records clerk's department
   name: 'Records',
+  // Out of the playable game for now (Justin, 2026-12-03: "remove this department from the playable game for now with the
+  // intention to add it back later"): its research never shows, so its room can't be built. An old save's Records stays.
+  playable: false,
   maxStaff: 5,
   catchEach: 0.2,
   bookSize: 100,
