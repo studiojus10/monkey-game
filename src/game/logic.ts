@@ -41,6 +41,8 @@ import {
   managerOffice,
   managerBook,
   traits,
+  accounting as accountingRules,
+  accountingTraits,
   traitRules,
   workday,
   payroll as payrollRules,
@@ -211,7 +213,12 @@ export function isMarketer(m: MonkeyState): boolean {
 
 /** Whether a monkey works outside the play departments (R&D, HR or Marketing). */
 export function isStaff(m: MonkeyState): boolean {
-  return isResearcher(m) || isHR(m) || isMarketer(m) || isCodebreaker(m) || isRecorder(m);
+  return isResearcher(m) || isHR(m) || isMarketer(m) || isCodebreaker(m) || isRecorder(m) || isClerk(m);
+}
+
+/** Whether a monkey works in Accounting (see accounting in config.ts). */
+export function isClerk(m: MonkeyState): boolean {
+  return m.department === accountingRules.id;
 }
 
 /** Whether a monkey works in Records. */
@@ -421,12 +428,16 @@ export function unpaid(state: GameState): number[] {
   return state.monkeys.flatMap((m, i) => (m.owed > 0 ? [i] : []));
 }
 
-/** Signs monkey `index`'s paycheck, paying it in Bananas. False if there's none or not enough Bananas. */
-export function signCheck(state: GameState, index: number): boolean {
+/**
+ * Signs monkey `index`'s paycheck, paying it in Bananas. False if there's none or not enough Bananas.
+ * `discount` (an Accounting clerk's, see clerkDiscount) pays that share less (or more, below 0).
+ */
+export function signCheck(state: GameState, index: number, discount = 0): boolean {
   const m = state.monkeys[index];
-  if (!m || m.owed <= 0 || state.currency < m.owed) return false;
-  state.currency -= m.owed;
-  state.stats.paid += m.owed;
+  const price = m ? m.owed * (1 - discount) : 0;
+  if (!m || m.owed <= 0 || state.currency < price) return false;
+  state.currency -= price;
+  state.stats.paid += price;
   if (state.rent.firstPaidAt < 0) state.rent.firstPaidAt = state.clock;
   m.owed = 0;
   m.owedSince = -1;
@@ -445,11 +456,12 @@ export function rentShare(state: GameState): number {
   return Math.min(rentRules.maxShare, rentRules.baseShare + rentRules.perSquare * squares);
 }
 
-/** Pays the rent owed. False if none is owed or there aren't the Bananas. */
-export function payRent(state: GameState): boolean {
-  if (state.rent.owed <= 0 || state.currency < state.rent.owed) return false;
-  state.currency -= state.rent.owed;
-  state.stats.paid += state.rent.owed;
+/** Pays the rent owed. False if none is owed or there aren't the Bananas. `discount`: as signCheck's. */
+export function payRent(state: GameState, discount = 0): boolean {
+  const price = state.rent.owed * (1 - discount);
+  if (state.rent.owed <= 0 || state.currency < price) return false;
+  state.currency -= price;
+  state.stats.paid += price;
   state.rent.owed = 0;
   state.rent.owedSince = -1;
   state.rent.warned = 0;
@@ -498,6 +510,75 @@ function advanceClock(state: GameState, minutes: number, rng: Rng): void {
     // The package also holds a housewarming gift, in the inventory: the player is shown how to place it.
     state.stored.furniture[rentRules.gift] = (state.stored.furniture[rentRules.gift] ?? 0) + 1;
   }
+  runAccounting(state);
+}
+
+/** The Accounting clerk doing a duty (an accounting.duties id), if any. */
+export function clerkFor(state: GameState, duty: string): MonkeyState | undefined {
+  return state.monkeys.find((m) => isClerk(m) && m.duty === duty);
+}
+
+/** Duties with no clerk yet, while Accounting is open. */
+export function openDuties(state: GameState): string[] {
+  return state.accountingOpen ? accountingRules.duties.filter((d) => !clerkFor(state, d.id)).map((d) => d.id) : [];
+}
+
+/**
+ * Makes monkey `index` the clerk for `duty`: it moves to Accounting (its desk
+ * is the hiring code's job, once Accounting has a room). Its feeling about
+ * accounting is picked now if it has none. False if Accounting isn't open,
+ * the duty is unknown or taken, or the monkey is a manager or a temp.
+ * Nothing calls this yet: Accounting has no unlock (see accounting in config.ts).
+ */
+export function assignClerk(state: GameState, index: number, duty: string, rng: Rng): boolean {
+  const m = state.monkeys[index];
+  if (!state.accountingOpen || !m || m.manager || isTemp(m) || !accountingRules.duties.some((d) => d.id === duty)) return false;
+  if (clerkFor(state, duty) && clerkFor(state, duty) !== m) return false;
+  m.department = accountingRules.id;
+  m.duty = duty;
+  if (!m.jobs[accountingRules.id]) {
+    let r = rng();
+    const f = monkeyStats.feelings.find((x) => (r -= x.weight) < 0) ?? monkeyStats.feelings[monkeyStats.feelings.length - 1];
+    m.jobs = { ...m.jobs, [accountingRules.id]: f.id };
+  }
+  return true;
+}
+
+/** An accounting trait for a new clerk, at random (see accountingTraits). */
+export function drawAccountingTrait(rng: Rng): string {
+  return accountingTraits[Math.min(accountingTraits.length - 1, Math.floor(rng() * accountingTraits.length))].id;
+}
+
+/**
+ * The share a clerk saves on its duty's bills (0.1 = pays 10% less; below 0
+ * pays more): its accounting trait's discount on that duty plus its feeling
+ * about accounting, within accounting.maxDiscount either way.
+ */
+export function clerkDiscount(m: MonkeyState): number {
+  const t = accountingTraits.find((x) => x.id === m.trait);
+  const trait = t && (!t.duties || t.duties.includes(m.duty)) ? (t.discount ?? 0) : 0;
+  const d = trait + accountingRules.feelingDiscount * jobFeeling(m, accountingRules.id).bonus;
+  return Math.max(-accountingRules.maxDiscount, Math.min(accountingRules.maxDiscount, d));
+}
+
+/**
+ * Accounting at work: each clerk pays its duty's bill as soon as it is due,
+ * when there are the Bananas (paychecks oldest first). Runs as the clock
+ * moves on; does nothing while Accounting is closed. Returns how many bills were paid.
+ */
+export function runAccounting(state: GameState): number {
+  if (!state.accountingOpen) return 0;
+  let paid = 0;
+  const payroll = clerkFor(state, 'payroll');
+  if (payroll) {
+    const d = clerkDiscount(payroll);
+    const order = unpaid(state).sort((a, b) => state.monkeys[a].owedSince - state.monkeys[b].owedSince);
+    paid += order.filter((i) => signCheck(state, i, d)).length;
+  }
+  const rentClerk = clerkFor(state, 'rent');
+  if (rentClerk && state.rent.owed > 0 && payRent(state, clerkDiscount(rentClerk))) paid++;
+  // 'power': no power bill yet, so its clerk has nothing to pay.
+  return paid;
 }
 
 let atNight = false; // while a night passes (see passNight)
@@ -594,7 +675,7 @@ export function refreshBoost(state: GameState, m: MonkeyState): number {
 
 /** A monkey's trait, if it has been given one. */
 export function traitOf(m: MonkeyState): Trait | undefined {
-  return traits.find((t) => t.id === m.trait);
+  return traits.find((t) => t.id === m.trait) ?? accountingTraits.find((t) => t.id === m.trait);
 }
 
 /** Gives every monkey without a trait a random one, and without hidden stats random ones. They work from then on, seen or not. */
@@ -619,7 +700,7 @@ export function giveTraits(state: GameState, rng: Rng): void {
 
 /** The job a monkey does: managing, research, hr or typing (a monkeyStats.jobs id). */
 export function jobOf(m: MonkeyState): string {
-  return m.manager ? 'managing' : isResearcher(m) ? 'research' : isHR(m) ? 'hr' : isMarketer(m) ? 'marketing' : isCodebreaker(m) ? 'codebreaking' : isRecorder(m) ? 'records' : 'typing';
+  return m.manager ? 'managing' : isResearcher(m) ? 'research' : isHR(m) ? 'hr' : isMarketer(m) ? 'marketing' : isCodebreaker(m) ? 'codebreaking' : isRecorder(m) ? 'records' : isClerk(m) ? 'accounting' : 'typing';
 }
 
 /** How a monkey feels about a job (fine until its stats are picked). */

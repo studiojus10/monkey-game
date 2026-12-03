@@ -508,6 +508,9 @@ export interface Trait {
   rest?: [number, number];
   /** What it does to every other monkey in its room, all the time (0.05 = +5%): their happiness and their typing speed. */
   room?: { happiness?: number; speed?: number };
+  /** An accounting trait's savings on the bills its clerk pays (0.1 = 10% less; see accountingTraits), only on `duties` if given. */
+  discount?: number;
+  duties?: string[];
 }
 
 export const traits: Trait[] = [
@@ -988,6 +991,67 @@ export const rent = {
   ],
   gift: 'plant', // the furniture kind in the landlord's package (Justin, 2026-12-02)
   giftHint: 'Your office. The plant is in your inventory: press [p] to put it out in the room under the cursor (arrows move it).',
+};
+
+/**
+ * Accounting (Justin, 2026-12-03): a department that automates paying for
+ * things: "paying monkey salary/signing checks, paying for rent, paying for
+ * power, etc.". PREPARED ONLY: nothing opens it yet (state.accountingOpen
+ * stays false until Justin picks how it unlocks), so it isn't in the shop,
+ * the hire popup or any page. Each duty needs one dedicated monkey (Justin:
+ * "each function of the accounting department requires one dedicated
+ * monkey"), its clerk, who pays that bill the moment it comes due, if there
+ * are the Bananas. A clerk can pay less than the bill (its savings): its
+ * accounting trait's discount, plus feelingDiscount x its feeling about
+ * accounting (loves +0.2 -> 10% off; detests -0.4 -> pays 20% more), between
+ * -maxDiscount and maxDiscount. `bill` is what the duty pays; power has no
+ * bill yet, so its clerk waits. Placeholders.
+ */
+export const accounting = {
+  id: 'accounting', // a clerk's department
+  name: 'Accounting',
+  duties: [
+    { id: 'payroll', name: 'Payroll clerk', text: 'Signs every paycheck the moment it comes due.', bill: 'paychecks' },
+    { id: 'rent', name: 'Rent clerk', text: 'Pays the rent the moment it comes due.', bill: 'rent' },
+    { id: 'power', name: 'Power clerk', text: 'Pays the power bill the moment it comes due.', bill: 'power' }, // no power bill yet
+  ],
+  feelingDiscount: 0.5,
+  maxDiscount: 0.5,
+};
+
+/**
+ * Accounting traits (Justin, 2026-12-03: "traits and preferences for
+ * accounting ... some traits can do things like reduce the prices of things
+ * that the accounts pay automatically"). Not in the usual draw (traits): a
+ * monkey hired into Accounting will draw one of these instead, once
+ * Accounting can be opened. `discount` (0.1 = pays 10% less) applies to its
+ * duty's bill, or only to the duties listed in `duties`. Names and numbers
+ * are placeholders.
+ */
+export const accountingTraits: Trait[] = [
+  { id: 'pennypincher', name: 'Penny pincher', discount: 0.1, text: 'Pays 10% less on any bill it handles.' },
+  { id: 'haggler', name: 'Haggler', discount: 0.2, duties: ['rent'], text: 'Talks the landlord down: pays 20% less rent.' },
+  { id: 'softie', name: 'Softie', discount: -0.05, duties: ['payroll'], text: 'Rounds every paycheck up: pays 5% more in wages.' },
+  { id: 'abacus', name: 'Abacus', discount: 0.05, text: 'Never misplaces a decimal: pays 5% less on any bill it handles.' },
+  { id: 'fumbler', name: 'Fumbler', discount: -0.1, text: 'Drops the change: pays 10% more on any bill it handles.' },
+];
+
+/**
+ * The Bank (Justin, 2026-12-03). Lore: outside the monkeys' world there is
+ * real money, credits for now; the benefactor earns credits from the
+ * monkeys' work but pays them in the monkeys' own currencies. PREPARED ONLY:
+ * nothing opens it yet (state.bankOpen stays false until Justin picks the
+ * unlock). At the bank any currency converts into credits at `rates` (that
+ * many of it for one credit); credits buy any currency back at a loss
+ * (Justin: "at a loss compared to converting other currencies into
+ * credits"): a credit buys only buyBack of what it took to make one. Credits
+ * will have other uses later. Rates are placeholders.
+ */
+export const bank = {
+  name: 'Bank',
+  credits: 'Credits',
+  rates: { bananas: 1_000_000, words: 100, sentences: 10, lines: 1 },
+  buyBack: 0.5,
 };
 
 /**
