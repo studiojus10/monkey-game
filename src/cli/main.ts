@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { wordSlots, rent as rentRules, achievements, safe, research, hr, marketing, codebreaking, records, library, departmentRules, desk, furnitureKinds, type RoomKind, hatColors, hats, maxMonkeyNameLength, maxPinnedLines, opening as openingRules, startingLetters, theme } from '../game/config';
+import { accounting, wordSlots, rent as rentRules, achievements, safe, research, hr, marketing, codebreaking, records, library, departmentRules, desk, furnitureKinds, type RoomKind, hatColors, hats, maxMonkeyNameLength, maxPinnedLines, opening as openingRules, startingLetters, theme } from '../game/config';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isForeign, textToWords, type Genre, type PlayData } from '../game/plays';
@@ -129,6 +129,7 @@ import {
   findSafe,
   canBuildCodebreaking,
   canBuildRecords,
+  canBuildAccounting,
   canBuildLibrary,
   libraryGalleries,
   galleryCost,
@@ -672,6 +673,7 @@ function roomChoices(which = buyingRoom): { kind: RoomKind; genre?: Genre }[] {
       ...(canBuildMarketing(state) ? [{ kind: 'marketing' as const }] : []),
       ...(canBuildCodebreaking(state) ? [{ kind: 'codebreaking' as const }] : []),
       ...(canBuildRecords(state) ? [{ kind: 'records' as const }] : []),
+      ...(canBuildAccounting(state) ? [{ kind: 'accounting' as const }] : []),
     ];
   return [
     ...officelessDepartments(state).map((genre) => ({ kind: 'office' as const, genre })),
@@ -733,6 +735,7 @@ function newRoomMessage(room: Room): string {
     ...(room.kind === 'marketing' ? ['Hire marketing monkeys for it in the Staff store: they earn royalties on finished scenes and Folios.'] : []),
     ...(room.kind === 'library' ? [`Every finished play, text and Folio is shelved here. [i] on it to go in.${latinUnlocked(state) ? ' A book in Latin waits on its first shelf, and the Greek department is now the Classical department.' : ''}`] : []),
     ...(room.kind === 'codebreaking' ? ['Hire codebreakers for it in the Staff store: they try combinations on a safe you found.'] : []),
+    ...(room.kind === 'accounting' ? [`Hire accountants for it in the Staff store: one for each bill (${accounting.duties.map((d) => d.name.toLowerCase()).join(', ')}), each paying it the moment it comes due.`] : []),
     ...(room.kind === 'records' ? [`Hire records clerks for it in the Staff store: they write down the monkeys' grammatical sentences, ${records.bookSize} to a book, and full books go to the ${library.name}.`] : []),
   ].join(' ');
 }
@@ -2248,7 +2251,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     } else if ((str === 'r' || str === 'n') && !officeGrowing) {
       const which = str === 'r' ? 'room' : 'department';
       const withHire = (c: { kind: RoomKind; genre?: Genre }) => (roomHireCost(state, c.kind, c.genre) > 0 ? `, with its first monkey (+${formatPrice(roomHireCost(state, c.kind, c.genre))} ${theme.currency})` : '');
-      const name = (c: { kind: RoomKind; genre?: Genre }) => (c.kind === 'records' ? `the ${records.name} Department` : c.kind === 'library' ? 'a library for your books' : c.kind === 'codebreaking' ? `the ${codebreaking.name} Department` : c.kind === 'marketing' ? `the ${marketing.name} Department` : c.kind === 'hr' ? `the ${hr.name} Department` : c.kind === 'lab' ? `the ${research.name} lab` : c.kind === 'office' ? `the ${departmentName(state, c.genre!)} Office, for its manager` : `the ${departmentName(state, c.genre!)} Department`);
+      const name = (c: { kind: RoomKind; genre?: Genre }) => (c.kind === 'accounting' ? `the ${accounting.name} Department` : c.kind === 'records' ? `the ${records.name} Department` : c.kind === 'library' ? 'a library for your books' : c.kind === 'codebreaking' ? `the ${codebreaking.name} Department` : c.kind === 'marketing' ? `the ${marketing.name} Department` : c.kind === 'hr' ? `the ${hr.name} Department` : c.kind === 'lab' ? `the ${research.name} lab` : c.kind === 'office' ? `the ${departmentName(state, c.genre!)} Office, for its manager` : `the ${departmentName(state, c.genre!)} Department`);
       const choices = roomChoices(which).map((c, i) => `[${i + 1}] ${name(c)}${withHire(c)}`);
       if (which === 'department' && choices.length === 0) message = 'No department is ready to open. New ones come with more monkeys and from R&D projects.';
       else {

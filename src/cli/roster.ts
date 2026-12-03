@@ -1,4 +1,4 @@
-import { hatColors, hats, marketing, codebreaking, records, research, hr, monkeyStats, workday } from '../game/config';
+import { accounting, hatColors, hats, marketing, codebreaking, records, research, hr, monkeyStats, workday } from '../game/config';
 import {
   monkeyPhase,
   nightShiftOpen,
@@ -10,6 +10,7 @@ import {
   isMarketer,
   isCodebreaker,
   isRecorder,
+  isClerk,
   isTemp,
   isTypist,
   jobFeeling,
@@ -53,13 +54,13 @@ export const rosterPageRows = 12;
 export function rosterOrder(state: GameState): number[] {
   const viewOf = (i: number) => {
     const m = state.monkeys[i];
-    return isResearcher(m) ? research.id : isHR(m) ? hr.id : isMarketer(m) ? marketing.id : isCodebreaker(m) ? codebreaking.id : isRecorder(m) ? records.id : (monkeyGenre(state, m) ?? '');
+    return isResearcher(m) ? research.id : isHR(m) ? hr.id : isMarketer(m) ? marketing.id : isCodebreaker(m) ? codebreaking.id : isRecorder(m) ? records.id : isClerk(m) ? accounting.id : (monkeyGenre(state, m) ?? '');
   };
   const views = staffViews(state);
   const rank = (i: number) => {
     // Departments in < > order, then HR, then Marketing.
     const k = views.indexOf(viewOf(i));
-    return k >= 0 ? k : views.length + (viewOf(i) === marketing.id ? 1 : viewOf(i) === codebreaking.id ? 2 : viewOf(i) === records.id ? 3 : 0);
+    return k >= 0 ? k : views.length + (viewOf(i) === marketing.id ? 1 : viewOf(i) === codebreaking.id ? 2 : viewOf(i) === records.id ? 3 : viewOf(i) === accounting.id ? 4 : 0);
   };
   // Within a department, managers first, then by seniority (Justin, 2026-10-18).
   const senior = bySeniority(state, state.monkeys.map((_, i) => i));
@@ -74,6 +75,7 @@ function departmentName(state: GameState, i: number): string {
   if (isMarketer(m)) return marketing.name;
   if (isCodebreaker(m)) return codebreaking.name;
   if (isRecorder(m)) return records.name;
+  if (isClerk(m)) return accounting.name;
   const g = monkeyGenre(state, m);
   return g ? deptName(state, g) : 'No department yet';
 }
@@ -102,7 +104,7 @@ export function renderRoster(state: GameState, cursor: number, message = '', col
     }
     if (k < top || k >= top + pageRows) return;
     const m = state.monkeys[i];
-    const role = [m.manager ? 'manager' : isResearcher(m) ? 'researcher' : isHR(m) ? 'HR' : isMarketer(m) ? 'marketing' : isCodebreaker(m) ? 'codebreaker' : isRecorder(m) ? 'records clerk' : '', isTemp(m) ? 'temp' : ''].filter(Boolean).join(', ');
+    const role = [m.manager ? 'manager' : isResearcher(m) ? 'researcher' : isHR(m) ? 'HR' : isMarketer(m) ? 'marketing' : isCodebreaker(m) ? 'codebreaker' : isRecorder(m) ? 'records clerk' : isClerk(m) ? 'accountant' : '', isTemp(m) ? 'temp' : ''].filter(Boolean).join(', ');
     // The cursor's row is inverse; the others show the hat in its dye.
     const row = `${iconOf(m)} ${monkeyName(state, i)}${role ? `  (${role})` : ''}`;
     list.push(isCursor(k, at) ? `   ${highlight(`${row} `.padEnd(30))}` : `   ${dyed(m, iconOf(m))} ${monkeyName(state, i)}${role ? dim(`  (${role})`) : ''}`);
@@ -152,7 +154,7 @@ function detailsOf(state: GameState, i: number, exact = true): string[] {
     ? []
     : [
         ` ${bold(`${iconOf(m)} ${monkeyName(state, i)}`)}${dim(`   hired #${i + 1}`)}`,
-        `${label('Job')} ${m.manager ? `Manager of ${departmentName(state, i)} (level ${m.managerLevel})` : isResearcher(m) ? `Researcher in ${research.name}` : isHR(m) ? `Works in ${hr.name}: keeps the monkeys happy` : isMarketer(m) ? `Works in ${marketing.name}: earns royalties` : isCodebreaker(m) ? `Works in ${codebreaking.name}: ${codebreakingStatus(state)}` : isRecorder(m) ? `Works in ${records.name}: ${recordsStatus(state)}` : `Types for ${departmentName(state, i)}`}`,
+        `${label('Job')} ${m.manager ? `Manager of ${departmentName(state, i)} (level ${m.managerLevel})` : isResearcher(m) ? `Researcher in ${research.name}` : isHR(m) ? `Works in ${hr.name}: keeps the monkeys happy` : isMarketer(m) ? `Works in ${marketing.name}: earns royalties` : isCodebreaker(m) ? `Works in ${codebreaking.name}: ${codebreakingStatus(state)}` : isRecorder(m) ? `Works in ${records.name}: ${recordsStatus(state)}` : isClerk(m) ? `Works in ${accounting.name}: ${accounting.duties.find((d) => d.id === m.duty)?.name ?? 'no duty yet'}` : `Types for ${departmentName(state, i)}`}`,
         ...(m.manager ? [`${label('Slots')} changes one every ${exact ? slotDelay(state, m).toFixed(1) : '999.9'}s (x${exact ? managerSpeed(state, m).toFixed(2) : '99.99'} speed: upgrades, office furniture${state.fengShuiBook ? ', chi' : ''})`] : []),
         `${label('Worked')} ${formatDuration(m.worked)} at the company`,
         ...(isTemp(m) ? [] : [`${label('Pay')} ${Math.round(payShare(m) * 100)}% of what it earns${m.typewriter > 0 ? ` (${m.typewriter} raise${m.typewriter === 1 ? '' : 's'})` : ''}${m.owed > 0 ? `, ${formatPrice(m.owed)} Bananas owed` : ''}`]),
