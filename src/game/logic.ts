@@ -276,9 +276,20 @@ export function buyLevel(state: GameState, index: number): boolean {
 export function buyPromotion(state: GameState, index: number): boolean {
   const m = state.monkeys[index];
   if (!m || !promotionDue(m) || state.currency < promotionCost(m)) return false;
+  const hiringOpenBefore = hiringOpen(state);
   state.currency -= promotionCost(m);
   m.promotions++;
+  if (!hiringOpenBefore) announce(state, 'A promotion! Word gets around: you can hire monkeys now.');
   return true;
+}
+
+/**
+ * Hiring for Bananas opens with the first promotion (Justin, 2026-12-03):
+ * the first monkey has to earn one before a second can be hired. Games that
+ * already have more than one monkey keep hiring.
+ */
+export function hiringOpen(state: GameState): boolean {
+  return state.monkeys.length > 1 || state.monkeys.some((m) => m.promotions > 0);
 }
 
 /** Whether a monkey works in Accounting (see accounting in config.ts). */
@@ -2174,7 +2185,7 @@ function placeFor(state: GameState, genre?: Genre): string | null {
  */
 export function buyMonkey(state: GameState, genre?: Genre, from?: number): boolean {
   const dept = placeFor(state, genre);
-  if (dept === null) return false;
+  if (dept === null || !hiringOpen(state)) return false;
   const cost = hirePrice(state, nextMonkeyCost(state, (dept || undefined) as Genre | undefined), 'typing', from);
   if (state.letters.length === 0 || state.currency < cost) return false;
   state.currency -= cost;
@@ -3419,7 +3430,7 @@ export const earlyShopKeys = ['shop:typewriter', 'shop:hire', 'shop:combo', 'sho
 function shopMatters(state: GameState, key: string): boolean {
   switch (key) {
     case 'shop:typewriter': return state.monkeys.some((m) => isTypist(m) && m.skill >= skillCap(m));
-    case 'shop:hire': return state.monkeys.length > 0 && state.currency >= nextMonkeyCost(state) * shopReveals.hireShare;
+    case 'shop:hire': return state.monkeys.length > 0 && hiringOpen(state) && state.currency >= nextMonkeyCost(state) * shopReveals.hireShare;
     case 'shop:combo':
     case 'store:hats': return state.sentences > 0;
     case 'shop:keys': return keysUnlocked(state);
@@ -4203,6 +4214,7 @@ export function postCost(state: GameState, post: Post): number {
 
 /** Hires a monkey for a post: candidate `from` on HR's list, or someone unseen (random stats and trait). */
 export function hireFor(state: GameState, post: Post, from?: number): boolean {
+  if (!hiringOpen(state)) return false;
   if (post.job === 'managing') return hireManager(state, post.genre, from);
   if (post.job === 'research') return hireResearcher(state, from);
   if (post.job === 'hr') return hireHR(state, from, post.id.split(':')[1]);

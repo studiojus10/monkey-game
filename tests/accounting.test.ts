@@ -70,6 +70,7 @@ describe('Accounting (prepared, not reachable yet)', () => {
   it('gets its own room and hires like the other staff departments: one clerk per duty', () => {
     const s = startedGame(0);
     s.sentences = s.currency = 1e15;
+    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
     expect(canBuildAccounting(s)).toBe(false); // closed: nothing opens it yet
     expect(buyRoom(s, 'accounting')).toBe(false);
     expect(posts(s).some((p) => p.id === accounting.id)).toBe(false);
