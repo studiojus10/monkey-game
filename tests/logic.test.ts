@@ -459,10 +459,10 @@ describe('buying letters', () => {
       s.letters.push('N'); // A AN NA NAN NANA ANNA NAAN: 7 short words (I needs I)
       expect(shortWords(s.letters)).toBe(7);
       s.letterWords = 1;
-      expect(letterCost(s)).toBe(5); // 85% of 7 is 6 in all, 1 paid
+      expect(letterCost(s)).toBe(2); // 35% of 7 is 3 in all, 1 paid
       s.letterWords = -1; // a save from before Words prices: the letters but the last count as paid
       expect(lettersSpent(s)).toBe(1);
-      expect(letterCost(s)).toBe(5);
+      expect(letterCost(s)).toBe(2);
     } finally {
       setWordList([]);
     }
@@ -475,15 +475,15 @@ describe('buying letters', () => {
     s.letters.push('A', 'N');
     s.currency = 0;
     s.words = 0;
-    expect(letterCost(s)).toBe(2); // A and I
+    expect(letterCost(s)).toBe(1); // 35% of A and I, less the first letter's 1
     expect(buyLetter(s, 't')).toBe(false); // no Words
     s.words = 5;
     expect(buyLetter(s, 'I')).toBe(false);
     expect(buyLetter(s, '!')).toBe(false);
     expect(buyLetter(s, 't')).toBe(true);
     expect(s.letters).toEqual(['I', 'A', 'N', 'T']);
-    expect(s.words).toBe(3);
-    expect(s.letterWords).toBe(2);
+    expect(s.words).toBe(4);
+    expect(s.letterWords).toBe(1);
     expect(s.currency).toBe(0);
     expect(buyLetter(s, 'T')).toBe(false);
   });

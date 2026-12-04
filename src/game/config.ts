@@ -128,10 +128,12 @@ export const greekLetterValues: Record<string, number> = {
  * makes the next one cheap or free.
  */
 export const letterShop = {
-  // Justin 2026-12-04: "letters are coming way too fast. probably twice as fast as they should".
-  // 2026-12-04 sim (seed 1): 13 letters ~4h, 14 ~6h, 15 ~15h (was 13 ~3h, 14 ~4h, 15 ~7h).
-  wordShare: 0.85, // placeholder
-  shortWordLength: 4,
+  // Justin 2026-12-04: "letters are coming way too fast. probably twice as fast as they should";
+  // "it should take minimum 5 days to get all 26 letters", "something like 5 letters a day. more at first fewer later".
+  // 2026-12-04 sim (seed 1): 10 letters ~1h20m, 16 at day 1, 18 day 2, 20 day 3, 22 day 4-5, 26 ~5.9 days
+  // (before: 13 ~4h, 18 ~33h, 26 ~100h). A price above the short words monkeys can find stalls for days.
+  wordShare: 0.35, // placeholder
+  shortWordLength: 5,
   spellsPerWord: 2, // a word pays its Word the 2nd time it is spelled
 };
 
