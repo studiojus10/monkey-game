@@ -191,6 +191,19 @@ describe('versions', () => {
 
 
 describe('migrations', () => {
+  it('10 -> 11: promotions become seniority, managers tier 2 and everyone else tier 1', () => {
+    const s = startedGame(0);
+    const raw = JSON.parse(serialize(s));
+    raw.version = 10;
+    const m = { ...raw.state.monkeys[0] };
+    delete m.seniority;
+    delete m.tier;
+    raw.state.monkeys = [{ ...m, promotions: 2 }, { ...m, manager: true, promotions: 0 }];
+    const back = deserialize(JSON.stringify(raw));
+    expect(back.monkeys.map((x) => [x.seniority, x.tier])).toEqual([[2, 1], [0, 2]]);
+    expect('promotions' in back.monkeys[0]).toBe(false);
+  });
+
   it("5 -> 6: a manager's two upgrades become one, at the higher level", async () => {
     const s = startedGame(0);
     const raw = JSON.parse(serialize(s));

@@ -76,7 +76,7 @@ describe('the opening', () => {
     s.currency = nextMonkeyCost(s) * 0.3;
     noteRevealed(s, shopRevealsNow(s));
     expect(ids(s, 'staff')).toEqual([]);
-    s.monkeys[0].promotions = 1;
+    s.monkeys[0].seniority = 1;
     noteRevealed(s, shopRevealsNow(s));
     s.currency = 0;
     expect(ids(s, 'staff')).toEqual(['hire']);
@@ -165,7 +165,7 @@ describe('the opening', () => {
     expect(deserialize(serialize(s), 0).manuscript).toBe('h1');
     // The first monkey (hired before any department) can still be upgraded once a second is hired.
     expect(buyMonkey(s, 'history')).toBe(false); // not before the first promotion
-    s.monkeys[0].promotions = 1;
+    s.monkeys[0].seniority = 1;
     expect(buyMonkey(s, 'history')).toBe(true);
     expect(upgradeColumns(s, 'skill').monkeys).toEqual([[0, 1]]);
   });

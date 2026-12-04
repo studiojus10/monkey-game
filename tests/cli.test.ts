@@ -360,7 +360,7 @@ describe('the roster', () => {
     expect(text).not.toContain('Trait');
     s.managerBook = true;
     expect(plain(renderRoster(s, 2))).toContain('Loner');
-    expect(plain(renderRoster(s, 2))).toContain('unknown (a monkey at work in HR would find out)');
+    expect(plain(renderRoster(s, 2))).toContain('unknown (a monkey at work in Monkey Resources would find out)');
     Object.assign(s.monkeys[1], { speedStat: 1.12, stamina: 0.9, jobs: { typing: 'loves', managing: 'fine', hr: 'unsuited', research: 'detests', marketing: 'good' } });
     const hrRoom = (await import('../src/game/logic')).addRoom(s, 'hr', '', 3, 3);
     expect(plain(renderRoster(s, 2))).toContain('would find out'); // an empty HR Department finds out nothing
@@ -369,7 +369,7 @@ describe('the roster', () => {
     expect(rosterOrder(s).indexOf(1)).toBe(2);
     const shown = renderRoster(s, 2);
     expect(plain(shown)).toContain('speed 112%   stamina 90%');
-    expect(plain(shown)).toContain('Typing loves, Managing fine, HR unsuited, Marketing good, Research detests');
+    expect(plain(shown)).toContain('Typing loves, Managing fine, MR unsuited, Marketing good, Research detests');
     expect(shown).toContain(bold(green('Typing loves'))); // its own job, in bold
     expect(plain(renderHomeKeys(s))).toContain('[m]');
   });
@@ -1069,16 +1069,17 @@ describe('managers and traits on screen', () => {
     expect(office).toContain('Couch'); // one store: any piece can go in any room
   });
 
-  it("hires or promotes managers from one Staff item, and leaves managers' chairs out of Hire a monkey", () => {
+  it("promotes managers from one Staff item (no outside hires since tiers), and leaves managers' chairs out of Hire a monkey", () => {
     const s = staffed();
     s.currency = 1e30;
     const staff = () => squash(plain(renderScreen(s, '', 'staff')));
-    expect(staff()).toContain('Promote or hire a manager');
-    expect(staff()).toMatch(/Promote or hire a manager [^\n]* office needed/);
+    expect(staff()).toContain('Promote to manager');
+    expect(staff()).toMatch(/Promote to manager [^\n]* office needed/);
     expect(hirePosts(s).some((p) => p.job === 'managing')).toBe(false);
-    expect(hirePosts(s, true).map((p) => p.id)).toEqual(['boss:comedy']);
     buyRoom(s, 'office', 'comedy');
-    expect(staff()).not.toMatch(/Promote or hire a manager [^\n]* office needed/);
+    expect(staff()).toMatch(/Promote to manager [^\n]* no Senior typist/);
+    for (const m of s.monkeys) m.seniority = 1;
+    expect(staff()).not.toMatch(/Promote to manager [^\n]* (office needed|no Senior typist)/);
     const promote = upgradeColumns(s, 'promote');
     expect(promote.cols.map((c) => c.heading)).toEqual(['Comedies']);
     expect(promote.monkeys[0]).toHaveLength(5);
@@ -1087,7 +1088,7 @@ describe('managers and traits on screen', () => {
     // With a manager, promoting another typist swaps them.
     const swap = upgradeColumns(s, 'promote');
     expect(plain(swap.cols[0].cells[0][0])).toContain(`swap with ${monkeyName(s, 0)}`);
-    expect(staff()).toContain('Promote or hire a manager');
+    expect(staff()).toContain('Promote to manager');
   });
 
   it("hides the manager's book in the manager's desk; once read, traits show on the home screen, on desks and in the book", () => {

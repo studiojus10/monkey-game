@@ -70,7 +70,7 @@ describe('the Records department', () => {
 
   it('hires clerks who catch a share of the sentences, skipping repeats and lines of the texts', () => {
     const s = withRecords();
-    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
+    s.monkeys[0].seniority = 1; // hiring opens with the first seniority step
     recordChain(s, words('kings love gold'));
     expect(recordCount(s)).toBe(0); // nobody to write it down
     const post = posts(s).find((p) => p.id === records.id)!;

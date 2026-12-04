@@ -96,7 +96,8 @@ export interface MonkeyState {
   number: number; // its M-number, kept for good (0: not given yet; then it goes by its place in the list)
   jobs: Record<string, string>; // hidden: its feeling (monkeyStats.feelings id) about each job id; empty until picked
   level: number; // a staff monkey's level (see staffLevels): better at its job with each
-  promotions: number; // promotions (not to manager): one every promotions.raisesPer raises, a title and a bonus each
+  seniority: number; // seniority steps (not promotions): one every seniority.raisesPer raises, a title and a bonus each
+  tier: number; // its tier (see tiers in config.ts): 1 staff, 2 manager; it can work any job at its tier or below, and a promotion moves it up one
   markets: string[]; // a marketer's plays (published Folios) that it markets
   payCut: number; // its starting pay talked down by HR's Negotiators when it was hired (0.1 = paid 10% less), for good
   project: string; // a researcher's project (a research.projects id), '' for none
@@ -349,7 +350,7 @@ export function createStats(): Stats {
 }
 
 export function createMonkey(): MonkeyState {
-  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, performer: '', week: emptyWeek(), lastWeek: emptyWeek(), owed: 0, owedSince: -1, event: '', eventUntil: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0, duty: '', level: 0, promotions: 0, markets: [], payCut: 0, project: '' };
+  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, performer: '', week: emptyWeek(), lastWeek: emptyWeek(), owed: 0, owedSince: -1, event: '', eventUntil: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0, duty: '', level: 0, seniority: 0, tier: 1, markets: [], payCut: 0, project: '' };
 }
 
 /** A name with the sounds before each word's first vowel swapped for `onset` (King Kong -> Bing Bong); words without a vowel stay. */

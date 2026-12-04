@@ -28,8 +28,8 @@ import {
   buySection,
   buySlot,
   buyTypewriter,
-  buyPromotion,
-  promotionCost,
+  buySeniority,
+  seniorityCost,
   raiseOpen,
   signAll,
   deliverNewspaper,
@@ -150,7 +150,7 @@ function shop(): void {
     for (const i of typists) {
       const m = s.monkeys[i];
       if (m.skill < skillCap(m) && s.currency >= typingUpgradeCost(m.skill) && buyFasterTyping(s, i)) bought = true;
-      else if (m.skill >= skillCap(m) && !raiseOpen(m) && s.currency >= promotionCost(m) * 2 && buyPromotion(s, i)) bought = true;
+      else if (m.skill >= skillCap(m) && !raiseOpen(m) && s.currency >= seniorityCost(m) * 2 && buySeniority(s, i)) bought = true;
       else if (m.skill >= skillCap(m) && s.currency >= typewriterCost(m) * 2 && buyTypewriter(s, i)) bought = true;
     }
     // Departments and their rooms; the first opens with the manuscript.
@@ -246,7 +246,7 @@ while (t < end) {
   for (const w of [4, 6, 8]) if (s.stats.longestWord.length >= w) mark(`first ${w}-letter word`, t);
   if (s.monkeys.some((m) => m.typewriter > 0)) mark('first raise', t);
   if (s.monkeys.some((m) => m.typewriter >= 5)) mark('first monkey with 5 raises', t);
-  if (s.monkeys.some((m) => m.promotions > 0)) mark('first promotion', t);
+  if (s.monkeys.some((m) => m.seniority > 0)) mark('first seniority', t);
   const worn = s.monkeys.filter((m) => m.hat).length;
   for (const n of [1, 5, 10, 20, 40]) if (worn >= n) mark(`${n} hats`, t);
   if (t >= nextReport) {

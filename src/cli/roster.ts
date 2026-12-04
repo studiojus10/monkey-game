@@ -1,5 +1,6 @@
-import { accounting, hatColors, hats, marketing, codebreaking, records, research, hr, workday } from '../game/config';
+import { accounting, hatColors, hats, marketing, codebreaking, records, research, hr, workday, seniority as seniorityRules } from '../game/config';
 import {
+  tierName,
   monkeyPhase,
   nightShiftOpen,
   refreshBoost,
@@ -111,7 +112,7 @@ export function renderRoster(state: GameState, cursor: number, message = '', col
     }
     if (k < top || k >= top + pageRows) return;
     const m = state.monkeys[i];
-    const role = [m.manager ? 'manager' : isResearcher(m) ? 'researcher' : isHR(m) ? 'HR' : isMarketer(m) ? 'marketing' : isCodebreaker(m) ? 'codebreaker' : isRecorder(m) ? 'records clerk' : isClerk(m) ? 'accountant' : '', isTemp(m) ? 'temp' : ''].filter(Boolean).join(', ');
+    const role = [m.manager ? 'manager' : isResearcher(m) ? 'researcher' : isHR(m) ? hr.short : isMarketer(m) ? 'marketing' : isCodebreaker(m) ? 'codebreaker' : isRecorder(m) ? 'records clerk' : isClerk(m) ? 'accountant' : '', isTemp(m) ? 'temp' : ''].filter(Boolean).join(', ');
     // The cursor's row is inverse; the others show the hat in its dye.
     const row = `${iconOf(m)} ${monkeyName(state, i)}${role ? `  (${role})` : ''}`;
     list.push(isCursor(k, at) ? `   ${highlight(`${row} `.padEnd(30))}` : `   ${dyed(m, iconOf(m))} ${monkeyName(state, i)}${role ? dim(`  (${role})`) : ''}`);
@@ -164,7 +165,7 @@ function detailsOf(state: GameState, i: number, exact = true): string[] {
         `${label('Job')} ${m.manager ? `Manager of ${departmentName(state, i)} (level ${m.managerLevel})` : isResearcher(m) ? `${jobTitle(m)} in ${research.name}` : isHR(m) ? `${jobTitle(m)} in ${hr.name}` : isMarketer(m) ? `${jobTitle(m)} in ${marketing.name}: ${m.markets.length > 0 ? `markets ${m.markets.map((id) => getPlay(id)?.title ?? id).join(', ')}` : 'no published play to market'} (${m.markets.length}/${playsFor(m)})` : isCodebreaker(m) ? `Works in ${codebreaking.name}: ${codebreakingStatus(state)}` : isRecorder(m) ? `Works in ${records.name}: ${recordsStatus(state)}` : isClerk(m) ? `Works in ${accounting.name}: ${accounting.duties.find((d) => d.id === m.duty)?.name ?? 'no duty yet'}` : `${jobTitle(m)} for ${departmentName(state, i)}`}`,
         ...(m.manager ? [`${label('Slots')} changes one every ${exact ? slotDelay(state, m).toFixed(1) : '999.9'}s (x${exact ? managerSpeed(state, m).toFixed(2) : '99.99'} speed: upgrades, office furniture${state.fengShuiBook ? ', chi' : ''})`] : []),
         ...(hasStaffLevel(m) ? [`${label('Level')} ${m.level}/${levelCap(m)}${isResearcher(m) && m.project in state.researching ? `, on ${projectOf(m.project)?.name}` : ''}`] : []),
-        ...(m.promotions > 0 ? [`${label('Promoted')} ${m.promotions} time${m.promotions === 1 ? '' : 's'}`] : []),
+        ...(isTemp(m) ? [] : [`${label('Tier')} ${m.tier} ${tierName(m.tier)}${m.seniority > 0 ? `, seniority: ${seniorityRules.ranks[Math.min(m.seniority, seniorityRules.ranks.length - 1)]}` : ''}`]),
         `${label('Worked')} ${formatDuration(m.worked)} at the company`,
         ...(isTemp(m) ? [] : [`${label('Pay')} ${Math.round(payShare(m) * 100)}% of what it earns${m.typewriter > 0 ? ` (${m.typewriter} raise${m.typewriter === 1 ? '' : 's'})` : ''}${m.owed > 0 ? `, ${formatPrice(m.owed)} Bananas owed` : ''}`]),
         ...(isTemp(m) ? [`${label('Temp')} leaves in ${formatDuration(m.tempLeft)}; temps can't be upgraded`] : []),

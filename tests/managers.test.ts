@@ -18,6 +18,10 @@ import {
   managerChairOpen,
   noteManagerChairs,
   promoteBlocker,
+  canSwapManager,
+  swapManager,
+  tierBlocker,
+  tierName,
   promoteMonkey,
   demoteManager,
   demotePosts,
@@ -45,8 +49,9 @@ function department(typists: number): GameState {
   s.monkeys[0].department = 'comedy';
   const room = departmentRoom(s, 'comedy')!;
   room.cells.push([0, 2], [1, 2], [2, 2], [0, 3], [1, 3], [2, 3]);
+  s.monkeys[0].seniority = 1; // Senior: ready to be promoted to manager (tiers)
   while (s.monkeys.length < typists) {
-    s.monkeys.push({ ...createMonkey(), department: 'comedy' });
+    s.monkeys.push({ ...createMonkey(), department: 'comedy', seniority: 1 });
     const [x, y] = room.cells.find(([cx, cy]) => !s.furniture.some((f) => f.room === room.id && f.x === cx && f.y === cy))!;
     s.furniture.push({ kind: 'desk', room: room.id, x, y });
   }
@@ -100,6 +105,26 @@ describe('promoting a monkey to manager', () => {
     expect(roomDesks(s2, room)).toHaveLength(desks - 1); // its typing desk is free for a new hire
     expect(new Set(s2.monkeys.map((_, i) => deskOf(s2, i))).size).toBe(s2.monkeys.length);
     expect(promoteBlocker(s2, 2)).toBe('has a manager');
+  });
+
+  it('needs a Senior monkey (tier 2 asks for seniority), and a manager keeps its tier when it steps down', () => {
+    const s = department(managers.minDepartmentMonkeys + 1);
+    buyRoom(s, 'office', 'comedy');
+    for (const m of s.monkeys) m.seniority = 0;
+    expect(s.monkeys[0].tier).toBe(1);
+    expect(promoteBlocker(s, 0)).toBe('needs to be Senior first');
+    expect(promoteMonkey(s, 0)).toBe(false);
+    s.monkeys[0].seniority = 1;
+    expect(promoteMonkey(s, 0)).toBe(true);
+    expect(s.monkeys[0].tier).toBe(2);
+    expect(canSwapManager(s, 1)).toBe(false); // not Senior either
+    s.monkeys[1].seniority = 1;
+    expect(swapManager(s, 1)).toBe(true);
+    expect(s.monkeys[0]).toMatchObject({ manager: false, tier: 2 }); // stepped down, still tier 2
+    expect(tierBlocker(s.monkeys[0], 2)).toBe('');
+    s.monkeys[0].seniority = 0;
+    expect(canSwapManager(s, 0)).toBe(true); // it can come back without qualifying again
+    expect(tierName(2)).toBe('Manager');
   });
 });
 
@@ -354,7 +379,7 @@ describe('R&D', () => {
 
   it('caps levels at each raise, and every 5 raises a promotion: a title, a bonus, and the next raises', async () => {
     const L = await import('../src/game/logic');
-    const { promotions, typing } = await import('../src/game/config');
+    const { seniority, typing } = await import('../src/game/config');
     const s = startedGame(0);
     s.currency = 1e30;
     s.letters = ['I'];
@@ -366,21 +391,21 @@ describe('R&D', () => {
     expect(L.buyTypewriter(s, i)).toBe(true);
     expect(L.levelCap(m)).toBe(2 * typing.levelsPerTypewriter);
     expect(L.buyLevel(s, i)).toBe(true);
-    expect(L.buyPromotion(s, i)).toBe(false); // not enough raises
-    for (let k = 1; k < promotions.raisesPer; k++) expect(L.buyTypewriter(s, i)).toBe(true);
+    expect(L.buySeniority(s, i)).toBe(false); // not enough raises
+    for (let k = 1; k < seniority.raisesPer; k++) expect(L.buyTypewriter(s, i)).toBe(true);
     expect(L.buyTypewriter(s, i)).toBe(false); // the next raise waits for a promotion
     expect(L.jobTitle(m)).toBe('Researcher');
     const before = L.levelFactor(m);
-    expect(L.buyPromotion(s, i)).toBe(true);
+    expect(L.buySeniority(s, i)).toBe(true);
     expect(L.jobTitle(m)).toBe('Senior Researcher');
-    expect(L.levelFactor(m)).toBeCloseTo(before * (1 + promotions.staffBonus));
+    expect(L.levelFactor(m)).toBeCloseTo(before * (1 + seniority.staffBonus));
     expect(L.buyTypewriter(s, i)).toBe(true);
     // Typists too: a promotion makes them type faster.
-    s.monkeys[0].typewriter = promotions.raisesPer;
+    s.monkeys[0].typewriter = seniority.raisesPer;
     const speed = L.monkeySpeed(s, s.monkeys[0]);
-    expect(L.buyPromotion(s, 0)).toBe(true);
+    expect(L.buySeniority(s, 0)).toBe(true);
     expect(L.jobTitle(s.monkeys[0])).toBe('Senior Typist');
-    expect(L.monkeySpeed(s, s.monkeys[0])).toBeCloseTo(speed * (1 + promotions.typingBonus));
+    expect(L.monkeySpeed(s, s.monkeys[0])).toBeCloseTo(speed * (1 + seniority.typingBonus));
   });
 
   it('migrates the one project under way to its researchers', () => {
@@ -406,7 +431,7 @@ describe('HR', () => {
     expect(buyRoom(s, 'hr')).toBe(false);
     buyRoom(s, 'office', 'comedy');
     expect(hireManager(s, 'comedy')).toBe(true);
-    expect(L.hrBlocker(s)).toBe('HR Department needed');
+    expect(L.hrBlocker(s)).toBe('Monkey Resources Department needed');
     const happy = L.happiness(s, 'comedy');
     s.researched.push('dept-hr'); // R&D opens it
     expect(buyRoom(s, 'hr')).toBe(true);
@@ -434,7 +459,7 @@ describe('HR', () => {
     expect(deskOf(s, staff[0])).toBe(desk);
     expect(L.statsShown(s)).toBe(false); // no Recruiter, no stats
     while (L.hrStaff(s).length < hr.maxStaff && L.hireHR(s));
-    expect(L.hrBlocker(s)).toMatch(/HR full|desk needed/);
+    expect(L.hrBlocker(s)).toMatch(/MR full|desk needed/);
     const back = deserialize(serialize(s));
     expect(L.hrStaff(back)).toHaveLength(L.hrStaff(s).length);
     expect(L.hrRoom(back)?.kind).toBe('hr');
@@ -713,7 +738,7 @@ describe('temps', () => {
 
 describe('Marketing', () => {
   it('opens with the first Folio published; each marketer markets one published play, one more per promotion', async () => {
-    const { marketing, research, promotions } = await import('../src/game/config');
+    const { marketing, research, seniority } = await import('../src/game/config');
     const L = await import('../src/game/logic');
     const { setPlays } = L;
     setPlays([
@@ -747,9 +772,9 @@ describe('Marketing', () => {
     expect(L.publishFolio(s, 'mk2')).toBe(true);
     expect(s.monkeys[i].markets).toEqual(['mk']);
     expect(L.unmarketed(s)).toEqual(['mk2']);
-    s.monkeys[i].typewriter = promotions.raisesPer;
+    s.monkeys[i].typewriter = seniority.raisesPer;
     s.currency = 1e30;
-    expect(L.buyPromotion(s, i)).toBe(true);
+    expect(L.buySeniority(s, i)).toBe(true);
     L.assignMarketing(s);
     expect(s.monkeys[i].markets).toEqual(['mk', 'mk2']);
     const both = 4 * marketing.perLine;
