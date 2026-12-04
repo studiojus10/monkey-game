@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fileStorage } from '../src/cli/fileStorage';
 import {
-  keyChoices,
   homeMonkeys,
   renderLetterPicker,
   maxMonkeyLines,
@@ -53,7 +52,7 @@ import { renderRoster, rosterActions, rosterActionsFor, rosterKeys, rosterOrder,
 import { columnBox, promptBox, keyBox, cheapestHire, hirePosts, overlay, renderCandidates, renderPostPopup, renderNightReport, nightReportLines } from '../src/cli/hiring';
 import { inventoryRows, renderInventory, renderMonkeyPicker } from '../src/cli/inventory';
 import { achievementPageRows, dictionaryRowFor, renderAchievements, renderDictionary, renderStats } from '../src/cli/stats';
-import { achievements, lately, monkeyNames } from '../src/game/config';
+import { achievements, lately, monkeyNames, typewriterKeys } from '../src/game/config';
 import { greekLetters, type PlayData } from '../src/game/plays';
 import { endWeek, drainCut, fitsAt, restBoost, posts, postCost, poke, typeLetter, buyRoom, hireManager, promoteMonkey, chooseFirstLetter, chooseStarterPlay, renameMonkey, setPlays, togglePin, openDepartment, noteLately, announce, monkeyName } from '../src/game/logic';
 import { deserialize, load, save, serialize } from '../src/game/save';
@@ -122,7 +121,7 @@ describe('terminal screen', () => {
     const text = plain(renderScreen(s));
     expect(text).toContain('   [a] A\n   [i] I\n');
     expect(text).toContain(' [a/i] pick   [p] save profiles   [q] quit');
-    expect(text).not.toContain('Bananas');
+    expect(text.split('\n').slice(1).join('\n')).not.toContain('Bananas'); // only the title bar's balance
   });
 
   it('finds the choices in a picker prompt and highlights the chosen one', () => {
@@ -573,24 +572,22 @@ describe('bold prices', () => {
 
 describe('typewriter keys menu', () => {
   it('is locked in the shop until you own enough letters', () => {
-    expect(plain(renderScreen(started(), '', 'typewriters'))).toContain('     Typewriter keys unlock when you own 13 letters.');
+    expect(plain(renderScreen(started(), '', 'typewriters'))).toContain('     Typewriter keys come once you own 13 letters.');
   });
 
-  it('lists the keys you can buy and the words closest to unlocking', () => {
+  it('shows the keys owned, the next one and the words closest to coming as keys', () => {
     const s = started();
     s.letters = 'ABDEGHILNORST'.split('');
     s.keys.push('TH');
+    s.keyMark = 0;
+    s.wordsTyped = 500;
     s.stats.words = { THE: 100, LORD: 40, NOR: 12 };
-    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[2] Typewriter keys... letter combos and whole words');
+    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[2] Typewriter keys... 1 owned, earned with words');
     const text = plain(renderKeysMenu(s));
-    expect(text).toContain(' Closest LORD 40/100   NOR 12/100');
+    expect(text).toContain(' Closest   LORD 40/100   NOR 12/100');
     expect(text).toContain(' Owned  TH');
-    expect(keyChoices(s)).not.toContain('TH');
-    expect(keyChoices(s)).toContain('HE');
-    expect(text).toMatch(/ \[1\] HE   combination    [\d,]+ Bananas/);
-    expect(text).toMatch(/ \[2\] THE  word /);
-    s.currency = s.sentences = 1e9;
-    expect(renderKeysMenu(s)).toContain(`* ${bold('4,000,000')} Bananas`); // affordable: * and price, all green
+    expect(text).toContain(` Next key  THE  in ${(Math.ceil(typewriterKeys.keyEvery * typewriterKeys.keyGrowth) - 500).toLocaleString('en-US')} words`); // a word now: one combination owned, no word yet
+    expect(text.split('\n').slice(1).join('\n')).not.toContain('Bananas'); // only the title bar's balance
     expect(plain(renderKeysMenu(s, '', 80)).split('\n').every((r) => r.length <= 80)).toBe(true);
   });
 });

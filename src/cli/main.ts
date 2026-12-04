@@ -101,7 +101,6 @@ import {
   buyComboStart,
   comboCap,
   comboStart,
-  buyKey,
   monkeyName,
   renameMonkey,
   buySlot,
@@ -159,7 +158,6 @@ import { formatNumber, setScientific, formatPrice } from '../format';
 import { fileStorage } from './fileStorage';
 import { copyProfile, deleteProfile, maxProfileName, profileInfo, profilePath, profileSlots, readProfiles, renameProfile, writeProfiles, type ProfileInfo } from './profiles';
 import {
-  keyChoices,
   renderLetterPicker,
   unownedLetters,
   departmentName,
@@ -1169,7 +1167,7 @@ function draw() {
     : showingDev
       ? renderDevMenu(state, shown, columns, menuCursor)
       : showingKeys
-      ? renderKeysMenu(state, shown, columns, menuCursor)
+      ? renderKeysMenu(state, shown, columns)
       : showingSlots
         ? renderSlotsMenu(state, departmentGenres(state)[slotDept], selectedSlot, slotWordDraft, shown, columns)
         : showingHelp
@@ -2545,14 +2543,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
 
   if (showingKeys) {
     message = '';
-    const row = menuKey(key, keyChoices(state).length);
-    if (row >= 0) str = String(row + 1);
-    if (key.name === 'escape' || key.name === 'q') {
-      showingKeys = false;
-    } else if (str && /^[1-9]$/.test(str)) {
-      const k = keyChoices(state)[Number(str) - 1];
-      if (k) message = buyKey(state, k) ? `You bought the ${k} key.` : `Not enough ${theme.currency}.`;
-    }
+    if (key.name === 'escape' || key.name === 'q') showingKeys = false;
     return draw();
   }
 

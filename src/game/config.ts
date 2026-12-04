@@ -144,9 +144,11 @@ export const letterShop = {
  * your letters and free letters make the whole alphabet. The newspaper's free
  * first monkey and temps don't count. Justin wants this back for other alphabets later.
  */
-export const hireLetterGift = true;
+export const hireLetterGift = false; // off (Justin, 2026-12-04: letters never come from Bananas)
 
-export const letterGifts: string[] = ['first-hire', 'first-typewriter', 'pets-100', 'first-hat', 'chain-10', 'flip-won', 'word-banana', 'full-department'];
+// Justin, 2026-12-04: none for spending Bananas (Company, Raise and Full house gave one until then);
+// the first scene, act and whole text, and the Pangram, instead.
+export const letterGifts: string[] = ['chain-10', 'pets-100', 'flip-won', 'first-hat', 'word-banana', 'first-scene', 'first-act', 'first-play', 'pangram'];
 
 /**
  * You start with one monkey. More monkeys are paid in Points, and every hire
@@ -204,26 +206,40 @@ export const lineRewards = {
 };
 
 /**
- * Typewriter keys, a mid-game upgrade bought with points once you own
+ * Typewriter keys, a mid-game upgrade earned (never bought) once you own
  * unlockLetters letters. Each key is one more option a monkey can hit, and
  * types its whole text in one keystroke:
  * - combination keys come from a curated list (junk clusters would just
  *   dilute the pool);
- * - a word key unlocks once your monkeys have spelled that word enough
- *   times: wordSpellsToUnlock for the first word key, then wordSpellsGrowth
- *   times more for each word key you own (words of wordMinLength+ letters).
- * Prices are fixed, so owning more letters doesn't make keys dearer.
+ * - a word key can come once your monkeys have spelled that word
+ *   wordSpellsToUnlock times (words of wordMinLength+ letters).
  */
 export const typewriterKeys = {
   unlockLetters: 13,
-  baseCost: 4_000_000, // points
-  combinationCostFactor: 1, // x baseCost
-  wordCostPerLetter: 1, // x baseCost per letter of the word
+  // Keys are earned, never bought (Justin, 2026-12-04: no Bananas for letters or keys).
+  // Once keys open, every keyEvery words spelled (x keyGrowth for each key owned) bring
+  // a key: combinations and words in turn, the combination your words used most or the
+  // word spelled most (at least wordSpellsToUnlock times). Placeholders.
+  keyEvery: 30_000,
+  keyGrowth: 1.4,
   wordSpellsToUnlock: 100,
-  wordSpellsGrowth: 1.1, // +10% per word key owned
   wordMinLength: 3,
   combinations: ['TH', 'HE', 'IN', 'ER', 'AN', 'ST', 'ND', 'OU', 'QU', 'SH', 'CH', 'ING', 'ION', 'ENT'],
 };
+
+/**
+ * Mail drops (Justin, 2026-12-04): now and then a repaired typewriter key
+ * comes through the mail slot, on these days of the game (from day 0): a
+ * free letter, or once keys are open every other drop is a typewriter key.
+ * The note is nonsense until the story is written.
+ */
+export const mailKeys = {
+  days: [3, 7, 14, 28, 45],
+  note: 'A small parcel through the mail slot, tied with snorkle-string: a typewriter key, freshly mended.',
+};
+
+/** The Pangram achievement: one chain spelling every letter you own, once you own at least minLetters. */
+export const pangram = { minLetters: 8 };
 
 /**
  * Staff levels (Justin, 2026-12-03: "monkeys in all roles in all departments
@@ -804,11 +820,12 @@ export const safes = {
   ],
   contents: [
     'a scroll covered in Greek letters, signed with a name: ARISTOTLE. Nobody here can read it. Yet.',
-    'a note: "Flibber the wobsnark twelvely. Plonk."',
+    'a note: "Flibber the wobsnark twelvely. Plonk." Wrapped in the note, a typewriter key.',
     'a note: "Grumbleworth sings the teapot backwards on Thursdays."',
     'a note: "Zizzle. Zizzle. Frondabout the custard moon."',
     'a note: "Wimble the snorkpot, quoth the gargleduck."',
   ],
+  letterKeySafe: 2, // the n-th safe opened also holds a free letter key (Justin, 2026-12-04)
   empty: 'a note: "Blorp. Blorp again. Splendiferous noodlewhip."',
   found: 'A heavy steel safe. Something rattles inside when you tip it.',
   // A safe anywhere but a manager's office (Justin, 2026-10-21: "if safes are placed outside of offices they will be unlocked and empty").
@@ -1289,7 +1306,7 @@ export const achievements: Achievement[] = [
   { id: 'first-dye', name: 'Dressed to the nines', text: 'Dye a hat', stat: 'dyed', at: 1 },
   { id: 'first-faster', name: 'Practice', text: 'Teach a monkey to type faster', stat: 'skill', at: 1 },
   { id: 'first-typewriter', name: 'Raise', text: 'Give a monkey a raise', stat: 'typewriter', at: 1 },
-  { id: 'first-key', name: 'Shortcut', text: 'Buy a typewriter key', stat: 'keys', at: 1 },
+  { id: 'first-key', name: 'Shortcut', text: 'Earn a typewriter key', stat: 'keys', at: 1 },
   { id: 'first-slot', name: 'Fill in the blank', text: 'Buy a word slot', stat: 'slots', at: 1 },
   { id: 'first-pet', name: 'Good monkey', text: 'Pet a monkey', stat: 'pets', at: 1 },
   { id: 'first-folio', name: 'First Folio', text: 'Publish a Folio', stat: 'folios', at: 1 },
@@ -1307,6 +1324,7 @@ export const achievements: Achievement[] = [
   { id: 'dictionary-1000', name: 'Lexicon', text: 'Spell 1,000 different words', stat: 'dictionary', at: 1_000 },
   { id: 'dictionary-10000', name: 'Walking dictionary', text: 'Spell 10,000 different words', stat: 'dictionary', at: 10_000 },
   { id: 'letters-1m', name: 'A million monkeys', text: 'Type a million letters', stat: 'lettersTyped', at: 1_000_000 },
+  { id: 'pangram', name: 'Pangram', text: `Spell every letter you own in one chain (${pangram.minLetters}+ letters owned)`, stat: 'pangrams', at: 1, secret: true },
   { id: 'alphabet', name: 'A to Z', text: 'Own all 26 letters', stat: 'lettersOwned', at: 26 },
   { id: 'full-department', name: 'Full house', text: 'Fill a department with 5 monkeys', stat: 'biggestDepartment', at: 5 },
   { id: 'day-job', name: 'Day job', text: 'Keep the monkeys typing for 24 hours', stat: 'hoursTyping', at: 24 },

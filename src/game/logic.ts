@@ -1,6 +1,8 @@
 import {
   combo,
   letterGifts,
+  mailKeys,
+  pangram,
   hireLetterGift,
   extraWords,
   lineRewards,
@@ -587,6 +589,7 @@ const minutesPerMonth = () => rentRules.monthWeeks * 7 * 1440;
 function advanceClock(state: GameState, minutes: number, rng: Rng): void {
   const before = state.clock;
   state.clock += minutes;
+  deliverMailKeys(state);
   const period = Math.floor(state.clock / minutesPerPeriod());
   if (period > Math.floor(before / minutesPerPeriod())) endWeek(state, period * minutesPerPeriod(), rng);
   const month = Math.floor(state.clock / minutesPerMonth());
@@ -2321,21 +2324,12 @@ export function keysUnlocked(state: GameState): boolean {
   return state.letters.length >= typewriterKeys.unlockLetters;
 }
 
-/** Points price of a combination or word key: word keys cost by length. */
-export function keyCost(_state: GameState, key: string): number {
-  const factor = typewriterKeys.combinations.includes(key)
-    ? typewriterKeys.combinationCostFactor
-    : typewriterKeys.wordCostPerLetter * key.length;
-  return Math.ceil(typewriterKeys.baseCost * factor);
+/** How many times a word must be spelled before it can come as a word key. */
+export function wordKeySpellsNeeded(_state: GameState): number {
+  return typewriterKeys.wordSpellsToUnlock;
 }
 
-/** How many times a word must be spelled to unlock as your next word key. */
-export function wordKeySpellsNeeded(state: GameState): number {
-  const owned = state.keys.filter((k) => !typewriterKeys.combinations.includes(k)).length;
-  return Math.ceil(typewriterKeys.wordSpellsToUnlock * typewriterKeys.wordSpellsGrowth ** owned);
-}
-
-/** Words your monkeys have spelled often enough to become keys, most spelled first. */
+/** Words spelled often enough to come as word keys, most spelled first. */
 export function unlockedWordKeys(state: GameState): string[] {
   const needed = wordKeySpellsNeeded(state);
   return Object.entries(state.stats.words)
@@ -2344,7 +2338,7 @@ export function unlockedWordKeys(state: GameState): string[] {
     .map(([w]) => w);
 }
 
-/** Combination and word keys you could buy now: not owned, and spelled with your letters. */
+/** Combination and word keys that could come next: not owned, and spelled with your letters. */
 export function availableKeys(state: GameState): string[] {
   if (!keysUnlocked(state)) return [];
   const usable = (list: string[]) =>
@@ -2357,12 +2351,70 @@ export function availableKeys(state: GameState): string[] {
     .filter((k): k is string => k !== undefined);
 }
 
-export function buyKey(state: GameState, key: string): boolean {
-  const cost = keyCost(state, key);
-  if (!availableKeys(state).includes(key) || state.currency < cost) return false;
-  state.currency -= cost;
+/** How often a combination turns up in the words your monkeys have spelled. */
+function comboUses(state: GameState, combo: string): number {
+  let n = 0;
+  for (const [w, count] of Object.entries(state.stats.words)) if (w.includes(combo)) n += count;
+  return n;
+}
+
+/**
+ * The key that comes next: combinations and words in turn (whichever kind you
+ * own fewer of), the combination your words used most or the word spelled most.
+ */
+export function nextEarnedKey(state: GameState): string | undefined {
+  const options = availableKeys(state);
+  const isCombo = (k: string) => typewriterKeys.combinations.includes(k);
+  const combos = options.filter(isCombo).map((k) => [k, comboUses(state, k)] as const).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k);
+  const words = options.filter((k) => !isCombo(k)); // already most spelled first
+  const ownedCombos = state.keys.filter(isCombo).length;
+  return ownedCombos <= state.keys.length - ownedCombos ? (combos[0] ?? words[0]) : (words[0] ?? combos[0]);
+}
+
+/** Words to spell (state.wordsTyped) before the next key comes; Infinity until keys open. */
+export function wordsToNextKey(state: GameState): number {
+  if (!keysUnlocked(state) || state.keyMark < 0) return keysUnlocked(state) ? Math.ceil(typewriterKeys.keyEvery) : Infinity;
+  const due = state.keyMark + Math.ceil(typewriterKeys.keyEvery * typewriterKeys.keyGrowth ** state.keys.length);
+  return Math.max(0, due - state.wordsTyped);
+}
+
+/** Gives a typewriter key, with news of it. */
+function giveKey(state: GameState, key: string, how: string): void {
   state.keys.push(key);
-  return true;
+  announce(state, `A new typewriter key: ${key} (${how}).`);
+}
+
+/** Keys come with use (Justin, 2026-12-04): once keys open, every so many words spelled bring the next key. */
+export function earnKeys(state: GameState): void {
+  if (!keysUnlocked(state)) return;
+  if (state.keyMark < 0) {
+    state.keyMark = state.wordsTyped;
+    return;
+  }
+  if (wordsToNextKey(state) > 0) return;
+  const key = nextEarnedKey(state);
+  if (!key) return; // waits until one can come
+  state.keyMark = state.wordsTyped;
+  giveKey(state, key, 'earned by your monkeys\' words');
+}
+
+/** The days of the game, from day 0, by the clock. */
+function gameDay(state: GameState): number {
+  return Math.floor(state.clock / 1440);
+}
+
+/** Mail drops (mailKeys): a free letter, or once keys are open every other one a typewriter key. */
+function deliverMailKeys(state: GameState): void {
+  while (state.mailDrops < mailKeys.days.length && gameDay(state) >= mailKeys.days[state.mailDrops]) {
+    const n = state.mailDrops++;
+    const key = keysUnlocked(state) && (n % 2 === 1 || lettersHeld(state) >= alphabetSize) ? nextEarnedKey(state) : undefined;
+    if (key) giveKey(state, key, 'through the mail slot');
+    else if (lettersHeld(state) < alphabetSize && state.letters.length > 0) {
+      state.freeLetters++;
+      state.letterGiftFor = 'a parcel in the mail';
+    } else continue;
+    announce(state, mailKeys.note);
+  }
 }
 
 /** Everything a monkey can hit, with weights: your letters and your keys (a Greek department's monkeys: the Greek capitals). */
@@ -2604,8 +2656,16 @@ export function chainSentences(counted: number): number {
   return counted < sentenceRules.chainWords ? 0 : 1 + Math.floor((counted - sentenceRules.chainWords) / sentenceRules.extraEvery);
 }
 
+/** Whether a chain's words spell every letter you own, once you own pangram.minLetters (the Pangram achievement). */
+export function isPangram(state: GameState, words: readonly string[]): boolean {
+  if (state.letters.length < pangram.minLetters) return false;
+  const seen = new Set(words.join(''));
+  return state.letters.every((l) => seen.has(l));
+}
+
 /** A chain just broke: a long one pays Sentences. */
 function endChain(state: GameState, m: MonkeyState): void {
+  if (isPangram(state, m.chainAll)) state.stats.pangrams++;
   const n0 = chainSentences(m.chainCounted);
   const found = n0 > 0 || recordsRoom(state) ? sentencesIn(m.chainAll) : [];
   recordChain(state, m.chainAll, found);
@@ -2651,6 +2711,7 @@ function countWord(state: GameState, m: MonkeyState, word: string, paid: number,
   }
   st.longestChain = Math.max(st.longestChain, m.chainLength);
   if (word.length >= sentenceRules.wordMinLength) m.chainCounted++;
+  earnKeys(state);
 }
 
 /** The combo multiplier: the starting combo plus a step per word in the chain, up to the cap. */
@@ -3337,6 +3398,7 @@ export function achievementValue(state: GameState, stat: string): number {
     case 'pets': return state.stats.pets;
     case 'flipsWon': return state.stats.flipsWon;
     case 'flipsLost': return state.stats.flipsLost;
+    case 'pangrams': return state.stats.pangrams;
     case 'happiest': return ms.filter((m) => m.petHappiness >= petting.maxHappiness - 1e-9).length;
     case 'longestWord': return state.stats.longestWord.length;
     case 'dictionary': return Object.keys(state.stats.words).length;
@@ -3859,6 +3921,10 @@ export function crackSafes(state: GameState, seconds: number, rng: Rng = Math.ra
   target.open = true;
   target.held = safes.contents[opened] ?? safes.empty;
   announce(state, `${codebreaking.name} cracked a safe! It held ${target.held}.`);
+  if (opened + 1 === safes.letterKeySafe && lettersHeld(state) < alphabetSize) {
+    state.freeLetters++;
+    state.letterGiftFor = 'the key in the safe';
+  }
   state.codebreakFocus = codebreakTargets(state)[0] ?? '';
 }
 

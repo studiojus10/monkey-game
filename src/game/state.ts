@@ -264,7 +264,9 @@ export interface GameState {
   pinned: Pin[]; // lines pinned to the home screen
   lastLine: LastLine | null;
   comboStartLevel: number; // starting-combo upgrades bought
-  keys: string[]; // combination and word keys bought
+  keys: string[]; // combination and word keys earned (typewriterKeys)
+  keyMark: number; // wordsTyped when the last key came (or keys opened); -1 until keys open
+  mailDrops: number; // mail-slot key drops delivered so far (mailKeys)
   slots: WordSlot[];
   letters: string[]; // owned letters; empty until the player picks one
   monkeys: MonkeyState[];
@@ -348,10 +350,11 @@ export interface Stats {
   flipsWon: number; // coin flips won (all bananas doubled)
   flipsLost: number; // coin flips lost (all bananas gone)
   renamed: number; // monkeys the player renamed (they all start with a name of their own)
+  pangrams: number; // chains that spelled every letter owned (pangram)
 }
 
 export function createStats(): Stats {
-  return { letters: {}, words: {}, longestWord: '', bestWord: '', bestWordPoints: 0, longestChain: 0, linesTyped: 0, longestLine: null, bestLinePoints: 0, pets: 0, paid: 0, chainSentences: 0, sentencesWritten: 0, longestSentence: [], secondsTyping: 0, secondsOpen: 0, secondsAway: 0, dyes: 0, flipsWon: 0, flipsLost: 0, renamed: 0 };
+  return { letters: {}, words: {}, longestWord: '', bestWord: '', bestWordPoints: 0, longestChain: 0, linesTyped: 0, longestLine: null, bestLinePoints: 0, pets: 0, paid: 0, chainSentences: 0, sentencesWritten: 0, longestSentence: [], secondsTyping: 0, secondsOpen: 0, secondsAway: 0, dyes: 0, flipsWon: 0, flipsLost: 0, renamed: 0, pangrams: 0 };
 }
 
 export function createMonkey(): MonkeyState {
@@ -490,6 +493,8 @@ export function createInitialState(now = Date.now()): GameState {
     lastLine: null,
     comboStartLevel: 0,
     keys: [],
+    keyMark: -1,
+    mailDrops: 0,
     slots: [],
     letters: [opening.letter],
     monkeys: [],
