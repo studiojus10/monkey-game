@@ -45,6 +45,7 @@ import {
   accounting as accountingRules,
   staffLevels,
   seniority as seniorityRules,
+  branches as branchRules,
   tiers,
   accountingTraits,
   traitRules,
@@ -219,10 +220,15 @@ export function isMarketer(m: MonkeyState): boolean {
 
 /** Whether a monkey works outside the play departments (R&D, HR or Marketing). */
 export function isStaff(m: MonkeyState): boolean {
-  return isResearcher(m) || isHR(m) || isMarketer(m) || isCodebreaker(m) || isRecorder(m) || isClerk(m);
+  return isResearcher(m) || isHR(m) || isMarketer(m) || isCodebreaker(m) || isRecorder(m) || isClerk(m) || isBranchManager(m);
 }
 
-/** Whether a monkey can gain staff levels (see staffLevels): staff of R&D, HR, Marketing, Codebreaking or Accounting. Records is out for now. */
+/** Whether a monkey is its branch's branch manager (tier 3, see branches in config.ts): it has no desk and runs the branch. */
+export function isBranchManager(m: MonkeyState): boolean {
+  return m.department === branchRules.id;
+}
+
+/** Whether a monkey can gain staff levels (see staffLevels): staff of R&D, HR, Marketing, Codebreaking or Accounting, and the branch manager (more actions). Records is out for now. */
 export function hasStaffLevel(m: MonkeyState): boolean {
   return isStaff(m) && !isRecorder(m) && !m.manager && !isTemp(m);
 }
@@ -260,6 +266,7 @@ export function levelFactor(m: MonkeyState): number {
 /** A monkey's title: its rank (one per seniority step) and its job (Senior Typist, Lead Researcher, Head Recruiter...). */
 export function jobTitle(m: MonkeyState): string {
   if (m.manager) return 'Manager';
+  if (isBranchManager(m)) return 'Branch manager';
   const job = isResearcher(m) ? 'Researcher' : isHR(m) ? (hr.roles.find((r) => r.id === hrRole(m))?.name ?? 'Recruiter') : isMarketer(m) ? 'Marketer' : isCodebreaker(m) ? 'Codebreaker' : isClerk(m) ? (accountingRules.duties.find((d) => d.id === m.duty)?.name ?? 'Clerk') : isRecorder(m) ? 'Records clerk' : 'Typist';
   const rank = seniorityRules.ranks[Math.min(m.seniority, seniorityRules.ranks.length - 1)];
   return rank ? `${rank} ${job.charAt(0).toLowerCase() === job.charAt(0) ? job : job.charAt(0).toLowerCase() + job.slice(1)}`.replace(/^(\w+) (\w)/, (_, r: string, c: string) => `${r} ${c.toUpperCase()}`) : job;
@@ -912,7 +919,7 @@ export function jobsInGame(): typeof monkeyStats.jobs {
 
 /** The job a monkey does: managing, research, hr or typing (a monkeyStats.jobs id). */
 export function jobOf(m: MonkeyState): string {
-  return m.manager ? 'managing' : isResearcher(m) ? 'research' : isHR(m) ? 'hr' : isMarketer(m) ? 'marketing' : isCodebreaker(m) ? 'codebreaking' : isRecorder(m) ? 'records' : isClerk(m) ? 'accounting' : 'typing';
+  return m.manager || isBranchManager(m) ? 'managing' : isResearcher(m) ? 'research' : isHR(m) ? 'hr' : isMarketer(m) ? 'marketing' : isCodebreaker(m) ? 'codebreaking' : isRecorder(m) ? 'records' : isClerk(m) ? 'accounting' : 'typing';
 }
 
 /** How a monkey feels about a job (fine until its stats are picked). */
@@ -947,6 +954,7 @@ export function hrAtWork(state: GameState): boolean {
 
 /** The room a monkey works in: a manager's office, else its department's room. */
 export function workRoom(state: GameState, m: MonkeyState): Room | undefined {
+  if (isBranchManager(m)) return undefined;
   if (isResearcher(m)) return labRoom(state);
   if (isHR(m)) return hrRoom(state);
   if (isMarketer(m)) return marketingRoom(state);
@@ -1674,6 +1682,7 @@ export function deskOf(state: GameState, index: number): number | undefined {
     const room = accountingRoom(state);
     return room ? roomDesks(state, room)[clerks(state).indexOf(index)] : undefined;
   }
+  if (isBranchManager(m)) return undefined;
   const genre = monkeyGenre(state, m);
   const office = officeOf(state, genre);
   if (m.manager && office) {
@@ -2886,6 +2895,65 @@ export function promoteMonkey(state: GameState, index: number): boolean {
   return true;
 }
 
+/** The branch's branch manager, if it has one (see branches in config.ts). */
+export function branchManager(state: GameState): MonkeyState | undefined {
+  return state.monkeys.find(isBranchManager);
+}
+
+/**
+ * Why the branch manager's chair isn't open ('' if it is, Justin 2026-12-04):
+ * the office is more or less maxed out first. Every department is open,
+ * full and has a manager, and the staff rooms (branches.chair.staffRooms)
+ * are built. A branch has one branch manager.
+ */
+export function branchChairBlocker(state: GameState): string {
+  if (branchManager(state)) return 'has a branch manager';
+  const unopened = departmentChoices(state);
+  if (unopened.length > 0 || departmentGenres(state).length === 0) return 'every department open first';
+  for (const g of departmentGenres(state)) {
+    if (!departmentRoom(state, g)) return 'every department needs a room';
+    if (branchRules.chair.fullDepartments && departmentTypists(state, g) < departmentRules.maxTypists) return `every department needs ${departmentRules.maxTypists} typists`;
+    if (!managerOf(state, g)) return 'every department needs a manager';
+  }
+  const names: Partial<Record<Room['kind'], string>> = { lab: 'the R&D lab', hr: `a ${hr.name} Department`, marketing: `a ${marketing.name} Department`, accounting: `an ${accountingRules.name} Department` };
+  const missing = branchRules.chair.staffRooms.find((k) => !state.office.some((r) => r.kind === k));
+  return missing ? `needs ${names[missing] ?? missing}` : '';
+}
+
+/** Opens the Bank for good the first time a branch manager's chair opens (Justin, 2026-12-04). */
+export function noteBranchChair(state: GameState): void {
+  if (state.bankOpen || branchChairBlocker(state)) return;
+  state.bankOpen = true;
+  announce(state, 'The office runs itself now. A branch manager could take it over, and the Bank is open: new branches cost credits.');
+}
+
+/** Why manager `index` can't be promoted to branch manager ('' if it can): the chair is open and it has the manager upgrades (branches.chair.managerLevels). */
+export function branchPromoteBlocker(state: GameState, index: number): string {
+  const m = state.monkeys[index];
+  if (!m || !m.manager || isTemp(m)) return 'not a manager';
+  const chair = branchChairBlocker(state);
+  if (chair) return chair;
+  const need = branchRules.chair.managerLevels;
+  return m.managerLevel >= need ? '' : `needs ${need} manager upgrades`;
+}
+
+/**
+ * Promotes a manager to branch manager (tier 3): it leaves its department's
+ * chair (and the upgrades and slots that go with it, as stepping down) for
+ * the whole branch, which it runs from then on (see branches.ts).
+ */
+export function promoteToBranchManager(state: GameState, index: number): boolean {
+  if (branchPromoteBlocker(state, index)) return false;
+  const m = state.monkeys[index];
+  stepDown(state, m);
+  m.department = branchRules.id;
+  m.tier = Math.max(m.tier, 3);
+  m.level = 0;
+  state.branchWait = branchRules.actionSeconds;
+  manage(state);
+  return true;
+}
+
 /** Points multiplier from a monkey's department manager: x1 plus bonusPerLevel per upgrade. */
 export function managerMultiplier(state: GameState, m: MonkeyState): number {
   const boss = managerOf(state, monkeyGenre(state, m));
@@ -3193,6 +3261,7 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
   drawCandidates(state, seconds, rng);
   for (const m of state.monkeys) m.worked += seconds;
   noteManagerChairs(state);
+  noteBranchChair(state);
   endTemps(state, seconds);
   for (const m of state.monkeys) m.petHappiness = Math.max(0, m.petHappiness - (petting.fadePerMinute * seconds) / 60);
   manage(state, shiftPhase('day', state.clock).kind === 'work' ? seconds : 0, rng); // managers rest on the day shift's breaks

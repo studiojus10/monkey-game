@@ -1,4 +1,4 @@
-import { maxMonkeyNameLength, monkeyNames, opening, parodyNames, office as officeRules, workday } from './config';
+import { branches, maxMonkeyNameLength, monkeyNames, opening, parodyNames, office as officeRules, workday } from './config';
 import type { EnigmaKey } from './enigma';
 
 /** A piece of a monkey's current line: a scored word or a skipped letter. */
@@ -293,6 +293,11 @@ export interface GameState {
   letterGiftFor: string; // what the latest free letter was for, for the letter picker ('' for none)
   letterGifts: string[]; // achievements whose free letter (letterGifts) has been given; kept by Folios
   folioBoost: number; // bananas x this for good: every Folio's (1 + its pages x folio.bonusPerPage), multiplied together
+  branchName: string; // the branch being played (see branches in config.ts)
+  branches: BranchRecord[]; // the company's other branches, each with its own fields (branchKeys), working in the background
+  branchesOpened: number; // branches opened (prestiges), for the next one's price
+  branchWait: number; // seconds until this branch's branch manager acts again
+  branchAuto: boolean; // this branch's branch manager acts (the player can switch it off)
   lastSaved: number; // epoch ms
 }
 
@@ -405,6 +410,27 @@ export function starterRoom(): Room {
   return { id: 'r1', kind: 'department', department: '', cells: rectangle(officeRules.starterWidth, officeRules.starterHeight) };
 }
 
+/** A branch the player isn't in (see branches in config.ts): its name, its own fields, and when it last caught up (epoch ms). */
+export interface BranchRecord {
+  name: string;
+  fields: Partial<GameState>;
+  ranUntil: number;
+}
+
+/**
+ * The fields each branch has its own of (Justin, 2026-12-04): its Bananas,
+ * office, monkeys and what they work on. Everything else belongs to the
+ * whole company: Words, Sentences, Lines, credits, letters, texts and lines
+ * written, finished research, the Library's books, the inventory,
+ * achievements, stats and options.
+ */
+export const branchKeys = [
+  'currency', 'office', 'halls', 'doors', 'windows', 'researchOpen', 'managerChairs', 'safes', 'codebreakFocus', 'telegrams', 'telegramWait',
+  'researching', 'researchersHired', 'candidates', 'temps', 'bananaRate', 'applicants', 'applicantsFor', 'freeHires', 'candidatesIn',
+  'squaresBought', 'furniture', 'departments', 'pinned', 'lastLine', 'slots', 'monkeys', 'monkeysBought', 'unassignedMonkeys', 'lastWord',
+  'lastWordPoints', 'lately', 'clock', 'payroll', 'rent', 'night', 'branchWait', 'branchAuto',
+] as const satisfies readonly (keyof GameState)[];
+
 export function createInitialState(now = Date.now()): GameState {
   return {
     introSeen: false,
@@ -492,6 +518,11 @@ export function createInitialState(now = Date.now()): GameState {
     letterGiftFor: '',
     letterGifts: [],
     folioBoost: 1,
+    branchName: branches.headOffice,
+    branches: [],
+    branchesOpened: 0,
+    branchWait: 0,
+    branchAuto: true,
     lastSaved: now,
   };
 }

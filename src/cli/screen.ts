@@ -1,5 +1,5 @@
 import { GAME_VERSION } from '../version';
-import { accounting, records, staffLevels, seniority as seniorityRules, tiers, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
+import { accounting, branches, records, staffLevels, seniority as seniorityRules, tiers, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
 import {
   availableKeys,
   folioMultiplier,
@@ -98,6 +98,7 @@ import {
   managerSpeed,
   slotDelay,
   isCodebreaker,
+  isBranchManager,
   canBuildCodebreaking,
   codebreakers,
   codebreakingRoom,
@@ -712,12 +713,12 @@ export function renderHomeKeys(state: GameState): string {
  * and difficult to navigate"; then "a popup or dropdown menu button" instead
  * of a bar and arrows). Monkeys and Records each hold a few screens as tabs.
  */
-export type Page = 'home' | 'shop' | 'monkeys' | 'office' | 'research' | 'texts' | 'records' | 'options';
-export const pages: Page[] = ['home', 'shop', 'monkeys', 'office', 'texts', 'records', 'options', 'research']; // pages unlocked later go last
-export const pageNames: Record<Page, string> = { home: 'Home', shop: 'Shop', monkeys: 'Monkeys', office: 'Office', research: 'Research', texts: 'Texts', records: 'Records', options: 'Options' };
-/** The pages in the [tab] menu now: Research once the R&D lab is built (Justin, 2026-10-21). */
+export type Page = 'home' | 'shop' | 'monkeys' | 'office' | 'research' | 'texts' | 'records' | 'options' | 'company';
+export const pages: Page[] = ['home', 'shop', 'monkeys', 'office', 'texts', 'records', 'options', 'research', 'company']; // pages unlocked later go last
+export const pageNames: Record<Page, string> = { home: 'Home', shop: 'Shop', monkeys: 'Monkeys', office: 'Office', research: 'Research', texts: 'Texts', records: 'Records', options: 'Options', company: 'Company' };
+/** The pages in the [tab] menu now: Research once the R&D lab is built (Justin, 2026-10-21); Company once the Bank opens or there's another branch. */
 export function pagesFor(state: GameState): Page[] {
-  return pages.filter((p) => p !== 'research' || !!labRoom(state));
+  return pages.filter((p) => (p !== 'research' || !!labRoom(state)) && (p !== 'company' || state.bankOpen || state.branches.length > 0));
 }
 export type Tab = 'roster' | 'inventory' | 'statistics' | 'achievements' | 'dictionary';
 export const pageTabs: Partial<Record<Page, Tab[]>> = { monkeys: ['roster', 'inventory'], records: ['statistics', 'achievements', 'dictionary'] };
@@ -937,13 +938,13 @@ export function upgradeColumns(state: GameState, kind: UpgradeKind): { cols: { h
  */
 export function upgradeDepartments(state: GameState): string[] {
   const typing = departmentGenres(state).length > 0 ? departmentGenres(state) : state.monkeys.some((m) => !isStaff(m)) ? [''] : [];
-  const staff = [research.id, hr.id, marketing.id, codebreaking.id, accounting.id].filter((id) => state.monkeys.some((m) => m.department === id));
+  const staff = [research.id, hr.id, marketing.id, codebreaking.id, accounting.id, branches.id].filter((id) => state.monkeys.some((m) => m.department === id));
   return [...typing.filter((g) => state.monkeys.some((m) => !isStaff(m) && (monkeyGenre(state, m) ?? '') === g)), ...staff];
 }
 
 /** The monkeys of an Upgrades department, managers first, then by seniority. */
 export function upgradeTeam(state: GameState, dept: string): number[] {
-  const staff = [research.id, hr.id, marketing.id, codebreaking.id, accounting.id].includes(dept);
+  const staff = [research.id, hr.id, marketing.id, codebreaking.id, accounting.id, branches.id].includes(dept);
   return bySeniority(state, state.monkeys.flatMap((m, i) => ((staff ? m.department === dept : !isStaff(m) && (monkeyGenre(state, m) ?? '') === dept) ? [i] : [])));
 }
 
@@ -954,6 +955,7 @@ function levelEffect(m: MonkeyState): string {
   if (isHR(m)) return hrRole(m) === 'negotiator' ? `${up} hiring discount and pay cut` : `better candidates`;
   if (isMarketer(m)) return `${up} royalties`;
   if (isCodebreaker(m)) return `${up} combinations tried`;
+  if (isBranchManager(m)) return `${up} actions`;
   return `${Math.round(staffLevels.clerkPerLevel * 100)}% off its bills`;
 }
 

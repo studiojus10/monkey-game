@@ -1,4 +1,4 @@
-import { enigma, letterValues, safes } from './config';
+import { branches, enigma, letterValues, safes } from './config';
 import { randomKey } from './enigma';
 import { getPlay, telegramSettings, unlockGreek } from './logic';
 import type { GameState } from './state';
@@ -58,6 +58,26 @@ export const devTools: DevTool[] = [
       const n = state.telegrams.length;
       state.telegrams.push({ key: randomKey(enigma.leads + n, Math.random), tested: 0, keyAt: 1 + Math.floor(Math.random() * telegramSettings(n)), read: false });
       for (const id of ['cribs', 'bombe']) if (!state.researched.includes(id)) state.researched.push(id);
+    },
+  },
+  {
+    label: 'Open the Bank and add 10 million credits',
+    apply(state) {
+      state.bankOpen = true;
+      state.credits += 1e7;
+    },
+  },
+  {
+    label: 'Make the best manager the branch manager, maxed out or not',
+    apply(state) {
+      if (state.monkeys.some((m) => m.department === branches.id)) return;
+      const m = [...state.monkeys].filter((x) => x.manager).sort((a, b) => b.managerLevel - a.managerLevel)[0] ?? state.monkeys[0];
+      if (!m) return;
+      m.manager = false;
+      m.managerLevel = 0;
+      m.department = branches.id;
+      m.tier = 3;
+      state.bankOpen = true;
     },
   },
 ];

@@ -1,7 +1,7 @@
-import { accounting, accountingTraits, desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
+import { accounting, accountingTraits, branches as branchRules, desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
 import { earlyShopKeys, furnishOffice, slotCost } from './logic';
 import { addWindow, layOutOffice, tidyDoors } from './layout';
-import { monkeyNameFor, createInitialState, createMonkey, type Door, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats, type WeekStats } from './state';
+import { branchKeys, monkeyNameFor, createInitialState, createMonkey, type Door, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats, type WeekStats } from './state';
 
 import { GAME_VERSION } from '../version';
 import { replacedTexts, textMap } from './replacedTexts';
@@ -206,7 +206,12 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
     if (typeof file.version !== 'number' || file.version < 2) return fresh;
     // Older saves are brought up to date one version at a time; newer ones load as well as they can.
     const old = (file.state ?? {}) as RawState;
-    for (let v = file.version; v < SAVE_VERSION; v++) migrations[v]?.(old);
+    // Other branches' fields (see branchKeys) go through the same migrations.
+    const rawBranches = (Array.isArray(old.branches) ? old.branches : []) as { name?: unknown; fields?: unknown; ranUntil?: unknown }[];
+    for (let v = file.version; v < SAVE_VERSION; v++) {
+      migrations[v]?.(old);
+      for (const b of rawBranches) if (b?.fields && typeof b.fields === 'object') migrations[v]?.(b.fields as RawState);
+    }
     const s = old as Partial<GameState> & { play?: unknown };
     const num = (v: unknown, fallback: number) =>
       typeof v === 'number' && Number.isFinite(v) ? v : fallback;
@@ -517,7 +522,18 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       letterGifts: strings(s.letterGifts),
       folioBoost: num(s.folioBoost, 0) >= 1 ? num(s.folioBoost, 0) : 1 + Math.max(0, Math.floor(num(s.folioPages, 0))) * folio.bonusPerPage,
       lastSaved: num(s.lastSaved, now),
+      branchName: typeof s.branchName === 'string' && s.branchName ? s.branchName : branchRules.headOffice,
+      branches: [],
+      branchesOpened: Math.max(0, Math.floor(num(s.branchesOpened, 0))),
+      branchWait: Math.max(0, num(s.branchWait, 0)),
+      branchAuto: s.branchAuto !== false,
     };
+    // Each other branch is read as a whole game made of the company's fields and its own, then keeps its own.
+    for (const b of rawBranches) {
+      if (!b || typeof b.name !== 'string' || !b.fields || typeof b.fields !== 'object') continue;
+      const whole = deserialize(JSON.stringify({ version: SAVE_VERSION, state: { ...s, ...(b.fields as object), branches: [] } }), now);
+      state.branches.push({ name: b.name, fields: Object.fromEntries(branchKeys.map((k) => [k, whole[k]])) as Partial<GameState>, ranUntil: num(b.ranUntil, now) });
+    }
     // Saves from before rooms get an office that seats their monkeys.
     if (state.office.length === 0) furnishOffice(state);
     // Saves from before hallways had each room on its own grid: lay them out and connect them.
