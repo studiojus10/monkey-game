@@ -1231,7 +1231,6 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
       const forSale = furnitureKinds.filter((k) => k.id !== safe.id || officesWithoutSafe(state).length > 0).sort((a, b) => unlockRank(a) - unlockRank(b) || a.cost - b.cost);
       const kinds = inRevealOrder(state, forSale.filter((k) => unlocked(state, k.unlock)), (k) => `furniture:${k.id}`);
       return [
-        { text: 'Any piece can stand in any room. Its effects work only in the rooms it is made for; feng shui counts it everywhere.' },
         ...kinds.map((k): ShopItem => {
           const cost = furnitureCost(state, k.id);
           const owned = furnitureOwned(state, k.id);
