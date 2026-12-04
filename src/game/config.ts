@@ -256,7 +256,7 @@ export const staffLevels = {
  */
 export const promotions = {
   raisesPer: 5,
-  baseCost: 100_000_000,
+  baseCost: 3_000_000, // the first promotion lands at about 8-12 hours and opens hiring (Justin, 2026-12-03)
   costGrowth: 30,
   ranks: ['', 'Senior', 'Lead', 'Head', 'Chief'],
   typingBonus: 0.5,
@@ -278,7 +278,7 @@ export const typing = {
   upgradeCostGrowth: 1.5,
   levelsPerTypewriter: 5, // a raise every 5 levels (Justin, 2026-12-03; was 10): slows typing and makes Bananas matter for progress
   typewriterBaseCost: 1000, // points for the 2nd typewriter
-  typewriterCostGrowth: 25, // x per typewriter after that
+  typewriterCostGrowth: 7, // x per raise after that (Justin, 2026-12-03: was 25; raises come every 5 levels now)
 };
 
 /**

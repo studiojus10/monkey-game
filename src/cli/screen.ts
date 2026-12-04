@@ -82,6 +82,7 @@ import {
   isMarketer,
   isClerk,
   hasStaffLevel,
+  hiringOpen,
   levelCap,
   raiseOpen,
   jobTitle,
@@ -1012,7 +1013,7 @@ export function upgradeCells(state: GameState, dept: string): { heading: string;
       if (act === 'level') cells.push([priced(`${who1}: level ${level}/${cap}, ${levelEffect(m)}`, levelCost(m), state.currency, theme.currency)]);
       else if (act === 'skill') cells.push([priced(`${who1}: skill ${level}/${cap}, ${monkeySpeed(state, m).toFixed(2)} -> ${monkeySpeed(state, m, m.skill + 1).toFixed(2)}/s`, typingUpgradeCost(m.skill), state.currency, theme.currency)]);
       else if (act === 'raise') cells.push([priced(`${who1}: ${staff ? 'level' : 'skill'} ${level}/${cap}, raise ${m.typewriter + 1}: cap ${cap} -> ${cap + typing.levelsPerTypewriter}, pay ${raiseText(m)}`, typewriterCost(m), state.currency, theme.currency)]);
-      else cells.push([priced(`${who1}: ${m.typewriter} raises, promote to ${jobTitle({ ...m, promotions: m.promotions + 1 })}: ${promotionEffect(m)}`, promotionCost(m), state.currency, theme.currency)]);
+      else cells.push([priced(`${who1}: ${m.typewriter} raises, promote to ${jobTitle({ ...m, promotions: m.promotions + 1 })}: ${promotionEffect(m)}${hiringOpen(state) ? '' : ', opens hiring'}`, promotionCost(m), state.currency, theme.currency)]);
       who.push({ i, act, can });
       can = false;
     }

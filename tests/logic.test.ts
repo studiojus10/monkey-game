@@ -512,6 +512,7 @@ describe('monkeys', () => {
     chooseFirstLetter(s, 'i');
     s.freeLetters = 0;
     s.currency = 1e30;
+    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
     expect(buyMonkey(s)).toBe(true);
     expect(s.freeLetters).toBe(1);
     expect(s.letterGiftFor).toBe('hiring a monkey');
@@ -525,6 +526,7 @@ describe('monkeys', () => {
     chooseFirstLetter(s, 'i');
     s.sentences = 1e12;
     s.lines = 1e12;
+    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
     expect(buyMonkey(s)).toBe(false); // Sentences and Lines don't buy monkeys
     s.sentences = 0;
     s.currency = monkeyCost(0);
@@ -541,6 +543,7 @@ describe('monkeys', () => {
     s.letters = ['A'];
     s.departments = ['comedy', 'tragedy'];
     s.currency = s.sentences = 1e30;
+    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
     roomFor(s, 'comedy');
     roomFor(s, 'tragedy');
     expect(nextMonkeyCost(s, 'comedy')).toBe(monkeyCost(0));
@@ -1362,6 +1365,7 @@ describe('department limits and slots', () => {
     try {
       setPlays([comedy, tragedy]);
       const s = startedGame(0);
+    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
       s.departments = ['comedy'];
       s.letters = ['A'];
       s.lines = 1e9;
@@ -1623,6 +1627,7 @@ describe('office space', () => {
     s.letters = ['A'];
     s.lines = 1e9;
     s.currency = s.sentences = 1e30;
+    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
     expect(s.office).toHaveLength(1);
     expect(s.office[0].cells).toHaveLength(office.starterWidth * office.starterHeight);
     expect(roomDesks(s, s.office[0])).toHaveLength(1);
@@ -1753,6 +1758,7 @@ describe('office space', () => {
       setPlays([comedy, tragedy]);
       const s = startedGame(0);
       s.letters = ['A'];
+    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
       s.lines = 1e9;
       s.currency = s.sentences = 1e30;
       expect(openDepartment(s, 'comedy')).toBe(true);
@@ -1777,6 +1783,7 @@ describe('office space', () => {
       setPlays([comedy, tragedy]);
       const s = startedGame(0);
       s.letters = ['A'];
+    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
       s.currency = s.sentences = 1e30;
       expect(openDepartment(s, 'comedy')).toBe(true);
       s.departments.push('tragedy');

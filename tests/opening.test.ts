@@ -72,8 +72,11 @@ describe('the opening', () => {
     expect(openStores(s)).toEqual(['typewriters', 'upgrades']);
     expect(ids(s, 'typewriters')).toEqual(['letter']);
     expect(ids(s, 'upgrades')).toEqual(['upgrades:comedy']); // Faster typing, in the Upgrades store (Justin, 2026-12-03)
-    // The hire item once bananas near its price; it stays when they're spent.
+    // The hire item once the first monkey is promoted (Justin, 2026-12-03) and bananas near its price; it stays when they're spent.
     s.currency = nextMonkeyCost(s) * 0.3;
+    noteRevealed(s, shopRevealsNow(s));
+    expect(ids(s, 'staff')).toEqual([]);
+    s.monkeys[0].promotions = 1;
     noteRevealed(s, shopRevealsNow(s));
     s.currency = 0;
     expect(ids(s, 'staff')).toEqual(['hire']);
@@ -161,6 +164,8 @@ describe('the opening', () => {
     expect(manuscriptTyped(s, 0)).toBe(false);
     expect(deserialize(serialize(s), 0).manuscript).toBe('h1');
     // The first monkey (hired before any department) can still be upgraded once a second is hired.
+    expect(buyMonkey(s, 'history')).toBe(false); // not before the first promotion
+    s.monkeys[0].promotions = 1;
     expect(buyMonkey(s, 'history')).toBe(true);
     expect(upgradeColumns(s, 'skill').monkeys).toEqual([[0, 1]]);
   });
