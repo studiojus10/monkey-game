@@ -91,7 +91,7 @@ import {
   buyLetter,
   bankLetter,
   checkLetterGifts,
-  buyComboStart,
+  buyTraining,
   giveKeyPack,
   unlockedWordKeys,
   usableKeys,
@@ -114,7 +114,7 @@ import {
   reachableLines,
   togglePin,
   unpinPlayerLines,
-  comboStartCost,
+  trainingCost,
   comboStart,
   comboCap,
   comboMultiplier,
@@ -628,24 +628,29 @@ describe('combos', () => {
   });
 });
 
-describe('starting combo', () => {
-  it('starts every chain a step higher per upgrade, bought with Sentences, up to the cap', () => {
+describe('training', () => {
+  it("starts one typist's chains a step higher per course, bought with Sentences, up to the cap", () => {
     const s = startedGame(0);
     chooseFirstLetter(s, 'i');
-    expect(comboStart(s)).toBe(1);
+    s.monkeys.push({ ...createMonkey(), number: 2 });
+    expect(comboStart(s.monkeys[0])).toBe(1);
     expect(comboMultiplier(s, s.monkeys[0])).toBe(1);
-    expect(buyComboStart(s)).toBe(false);
-    s.sentences = comboStartCost(0);
-    expect(buyComboStart(s)).toBe(true);
+    expect(buyTraining(s, 0)).toBe(false); // no Sentences
+    s.sentences = trainingCost(0);
+    expect(buyTraining(s, 0)).toBe(true);
     expect(s.sentences).toBe(0);
-    expect(comboStart(s)).toBe(1 + combo.step);
+    expect(s.monkeys[0].training).toBe(1);
+    expect(comboStart(s.monkeys[0])).toBe(1 + combo.step);
     expect(comboMultiplier(s, s.monkeys[0])).toBe(1.1); // an empty chain
     expect(comboMultiplier(s, { ...s.monkeys[0], chainWords: ['AT', 'IT'] })).toBe(1.3);
-    expect(comboStartCost(1)).toBeGreaterThan(comboStartCost(0));
+    expect(comboMultiplier(s, s.monkeys[1])).toBe(1); // the other monkey wasn't trained
+    expect(trainingCost(1)).toBeGreaterThan(trainingCost(0));
     expect(comboCap(s)).toBe(combo.maxMultiplier); // the cap stays put
-    s.comboStartLevel = 20; // x3: at the cap
+    s.monkeys[0].training = 20; // x3: at the cap
     s.sentences = 1e12;
-    expect(buyComboStart(s)).toBe(false);
+    expect(buyTraining(s, 0)).toBe(false);
+    s.monkeys[1].manager = true;
+    expect(buyTraining(s, 1)).toBe(false); // managers don't type
   });
 });
 

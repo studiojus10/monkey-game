@@ -170,16 +170,26 @@ export const monkeyShop = {
  * Combos: each word at least minWordLength long in a chain (repeats too) adds
  * step to the multiplier (Justin, 2026-10-15: small steps, so the meter moves),
  * and it stops at maxMultiplier (raised by research and the thinking cap).
- * Every chain starts at 1 plus step per starting-combo upgrade (Justin,
- * 2026-10-16: the cap raise mattered little, so it became this), up to the
- * cap. The n-th upgrade costs startBaseCost x startCostGrowth^n Sentences.
+ * A monkey's chains start at 1 plus step per training course it has taken
+ * (see training).
  */
 export const combo = {
   minWordLength: 2,
   step: 0.1,
   maxMultiplier: 3,
-  startBaseCost: 1,
-  startCostGrowth: 2,
+};
+
+/**
+ * Training (Justin, 2026-12-04; was one Starting combo upgrade for everyone):
+ * a typist's personal development courses, bought for Sentences one monkey
+ * at a time. Each course starts its chains one combo step higher, up to the
+ * combo cap. A monkey's n-th course costs baseCost x costGrowth^n Sentences.
+ * Placeholders.
+ */
+export const training = {
+  name: 'Combo training',
+  baseCost: 1,
+  costGrowth: 2,
 };
 
 /**
