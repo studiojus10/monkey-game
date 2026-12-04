@@ -14,7 +14,7 @@ import { replacedTexts, textMap } from './replacedTexts';
  * Version 2 had one chosen play (`play`) and pins as line numbers in it; it
  * loads as owning that whole play.
  */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 interface SaveFile {
   version: number; // the save format (SAVE_VERSION)
@@ -174,6 +174,16 @@ export const migrations: Record<number, (s: RawState) => void> = {
       m.tier = m.manager === true ? 2 : 1;
     }
   },
+  // Format 12 (Justin, 2026-12-04): the Starting combo upgrade, one for the
+  // whole company, became Training, bought for each monkey: every monkey
+  // (temps and other branches' too) keeps the starting combo it had.
+  11: (s) => {
+    const level = typeof s.comboStartLevel === 'number' && s.comboStartLevel > 0 ? Math.floor(s.comboStartLevel) : 0;
+    delete s.comboStartLevel;
+    for (const m of (Array.isArray(s.monkeys) ? s.monkeys : []) as Record<string, unknown>[]) if (m && typeof m === 'object') m.training = level;
+    // Each branch's fields run this migration next (see deserialize): they take the company's level with them.
+    for (const b of (Array.isArray(s.branches) ? s.branches : []) as { fields?: RawState }[]) if (b?.fields && typeof b.fields === 'object') b.fields.comboStartLevel = level;
+  },
 };
 
 /** A save's versions (format and game), or null if it isn't a save. Saves from before game versions say ''. */
@@ -280,6 +290,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       tier: Math.max(m?.manager === true ? 2 : 1, Math.floor(num(m?.tier, 1))),
       markets: m?.department === 'marketing' ? strings(m?.markets) : [],
       payCut: Math.min(hr.maxPayCut, Math.max(0, num(m?.payCut, 0))),
+      training: Math.max(0, Math.floor(num(m?.training, 0))),
       project: m?.department === research.id && research.projects.some((p) => p.id === m?.project) ? str(m?.project) : '',
       // Feelings about each job; jobs missing (added since the save) are picked when the game runs.
       // Accounting's feeling is picked when a monkey becomes a clerk (assignClerk), so it isn't in monkeyStats.jobs.
@@ -450,7 +461,6 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       speedBonus: Math.max(0, num(s.speedBonus, 0)),
       pinned,
       lastLine,
-      comboStartLevel: Math.max(0, Math.floor(num(s.comboStartLevel, 0))),
       keys: strings(s.keys).filter((k) => /^[A-Z]+$/.test(k)),
       slots: Array.isArray(s.slots)
         ? s.slots

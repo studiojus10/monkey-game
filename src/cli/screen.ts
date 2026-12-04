@@ -1,5 +1,5 @@
 import { GAME_VERSION } from '../version';
-import { accounting, branches, records, staffLevels, seniority as seniorityRules, tiers, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
+import { accounting, branches, records, staffLevels, seniority as seniorityRules, tiers, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, training, opening, workday, payroll } from '../game/config';
 import {
   availableKeys,
   folioMultiplier,
@@ -22,9 +22,9 @@ import {
   sentenceMultiplier,
   nextDepartmentAt,
   getPlay,
-  comboCap,
   comboStart,
-  comboStartCost,
+  trainingCost,
+  canTrain,
   comboMultiplier,
   lettersPerSecond,
   keyCost,
@@ -968,7 +968,7 @@ function seniorityEffect(m: MonkeyState): string {
 }
 
 /** What an Upgrades cell buys: a typist's skill or raise, a manager's bonus or word slot, a staff monkey's level or seniority; none for a temp. */
-export type UpgradeAct = 'skill' | 'raise' | 'manager' | 'slot' | 'level' | 'seniority' | 'none';
+export type UpgradeAct = 'skill' | 'raise' | 'manager' | 'slot' | 'level' | 'seniority' | 'training' | 'none';
 
 /**
  * The Upgrades popup for one department: a cell for each monkey (two for a
@@ -1018,6 +1018,17 @@ export function upgradeCells(state: GameState, dept: string): { heading: string;
       else cells.push([priced(`${who1}: ${m.typewriter} raises, seniority: ${jobTitle({ ...m, seniority: m.seniority + 1 })}: ${seniorityEffect(m)}${hiringOpen(state) ? '' : ', opens hiring'}`, seniorityCost(m), state.currency, theme.currency)]);
       who.push({ i, act, can });
       can = false;
+      // Training (Justin, 2026-12-04): a typist's second cell, once Sentences come in.
+      if (!staff && shopRevealed(state, 'shop:combo')) {
+        const start = comboStart(m);
+        cells.push([
+          canTrain(state, i)
+            ? priced(`${name}: ${training.name.toLowerCase()} ${m.training + 1}, combo starts x${start.toFixed(1)} -> x${comboStart(m, m.training + 1).toFixed(1)}`, trainingCost(m.training), state.sentences, 'Sentences')
+            : dim(`${name}: fully trained, combo starts x${start.toFixed(1)}`),
+        ]);
+        who.push({ i, act: 'training', can });
+        can = false;
+      }
     }
   }
   return { heading: upgradeDeptName(state, dept), cells, who };
@@ -1110,7 +1121,6 @@ function lockedNote(state: GameState, items: { name: string; unlock?: Unlock }[]
 export function storeItems(state: GameState, store: Store, at?: ScriptSpot): ShopItem[] {
   switch (store) {
     case 'staff': {
-      const nextStart = comboStartCost(state.comboStartLevel);
       const open = departmentGenres(state);
       // Every hire is one item (Justin, 2026-10-18): the department is chosen after, in a popup, each with its own price.
       // Managers come up from the ranks: their own item promotes a typist (Justin, 2026-11-25; hires stopped 2026-12-04, tiers).
@@ -1171,19 +1181,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
           : free.length > 0
             ? [{ ...hireItem, star: state.currency >= cheapest, cost: [[cheapest, 'currency']], costFrom: free.length > 1 } as ShopItem]
             : [{ ...hireItem, blocked: new Set(typingPosts.map((p) => p.blocked)).size === 1 ? typingPosts[0].blocked : 'no room' }]),
-        ...(!shopRevealed(state, 'shop:combo')
-          ? []
-          : comboStart(state) >= comboCap(state)
-            ? [{ id: 'combo', text: 'Starting combo', effect: `x${comboStart(state).toFixed(1)}`, blocked: 'at the cap' }]
-            : [
-                {
-                  id: 'combo',
-                  star: state.sentences >= nextStart,
-                  text: 'Starting combo',
-                  effect: `x${comboStart(state).toFixed(1)} -> x${(comboStart(state) + combo.step).toFixed(1)}`,
-                  cost: [[nextStart, 'sentences']] as [number, Currency][],
-                },
-              ]),
+        // Starting combo became each typist's Training, in the Upgrades store (Justin, 2026-12-04).
         ...inRevealOrder(state, later, (x) => `staff:${x.id}`),
         // Items that come and go: last, so they never move the others.
         ...(departmentPicks(state) > 0 && open.length > 0 ? [{ id: 'department', star: true, text: 'Open a new department!' }] : []),

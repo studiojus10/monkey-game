@@ -18,7 +18,7 @@ import { hats, monkeyShop, sentenceRules, departmentRules, furnitureKinds, typew
 import {
   availableKeys,
   availablePlays,
-  buyComboStart,
+  buyTraining,
   buyFasterTyping,
   buyFurniture,
   buyKey,
@@ -38,7 +38,7 @@ import {
   promoteBlocker,
   promoteMonkey,
   canSeatMonkey,
-  comboStartCost,
+  trainingCost,
   chooseFirstLetter,
   chooseStarterPlay,
   departmentChoices,
@@ -182,8 +182,9 @@ function shop(): void {
       if (!savingForManager && (g ? s.currency >= nextMonkeyCost(s, g) && buyMonkey(s, g) : s.currency >= nextMonkeyCost(s) && buyMonkey(s))) bought = true;
     }
     while (s.unassignedMonkeys > 0 && assignMonkey(s, departmentsWithRoom(s)[0])) bought = true;
-    // Combo cap with Sentences.
-    if (s.sentences >= comboStartCost(s.comboStartLevel) && buyComboStart(s)) bought = true;
+    // Training with Sentences: the least-trained typist first.
+    const trainee = s.monkeys.map((_, i) => i).filter((i) => !s.monkeys[i].manager).sort((a, b) => s.monkeys[a].training - s.monkeys[b].training)[0];
+    if (trainee !== undefined && s.sentences >= trainingCost(s.monkeys[trainee].training) && buyTraining(s, trainee)) bought = true;
     // The cheapest unowned play, if it costs under half the Lines in hand.
     const buyable = availablePlays()
       .filter((p) => departmentGenres(s).includes(p.genre))

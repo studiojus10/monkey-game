@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { introTyped, lettersTyped, renderIntro, renderScreen, openStores, storeItems, upgradeColumns } from '../src/cli/screen';
+import { introTyped, lettersTyped, renderIntro, renderScreen, openStores, storeItems, upgradeColumns, upgradeCells, upgradeDepartments } from '../src/cli/screen';
 import { manuscriptTyped, newspaperTyped, renderManuscript, renderNewspaper, renderNote } from '../src/cli/hiring';
 import { opening, typing } from '../src/game/config';
 import { buyFasterTyping, buyLetter, buyMonkey, deliverManuscript, earlyShopKeys, hireApplicant, manuscriptPlays, nextMonkeyCost, noteRevealed, playerPress, playerTyping, setPlays, shopRevealsNow, tick } from '../src/game/logic';
@@ -84,9 +84,11 @@ describe('the opening', () => {
     s.monkeys[0].skill = typing.levelsPerTypewriter;
     expect(ids(s, 'typewriters')).toEqual(['letter']);
     expect(ids(s, 'payroll')).toEqual(['signall', 'sign:0']); // raises are in the Upgrades store (Justin, 2026-12-03)
-    // Sentences bring the starting combo and the hats.
+    // Sentences bring Training (in the Upgrades store) and the hats.
+    expect(upgradeCells(s, upgradeDepartments(s)[0]).who.map((w) => w.act)).toEqual(['raise']);
     s.sentences = 1;
-    expect(ids(s, 'staff')).toEqual(['hire', 'combo']);
+    expect(ids(s, 'staff')).toEqual(['hire']);
+    expect(upgradeCells(s, upgradeDepartments(s)[0]).who.map((w) => w.act)).toEqual(['raise', 'training']);
     expect(openStores(s)).toEqual(['typewriters', 'upgrades', 'staff', 'hats', 'payroll']);
   });
 
