@@ -130,9 +130,13 @@ export const greekLetterValues: Record<string, number> = {
 export const letterShop = {
   // Justin 2026-12-04: "letters are coming way too fast. probably twice as fast as they should";
   // "it should take minimum 5 days to get all 26 letters", "something like 5 letters a day. more at first fewer later".
-  // 2026-12-04 sim (seed 1): 10 letters ~1h20m, 16 at day 1, 18 day 2, 20 day 3, 22 day 4-5, 26 ~5.9 days
+  // Then "maybe 10 letters maximum on the first day": early letters cost a bigger share.
+  // 2026-12-04 sim (seed 1): 10 letters ~12h, 14 at day 2, 19 day 3, 22 day 4-5, 26 ~5.6 days
   // (before: 13 ~4h, 18 ~33h, 26 ~100h). A price above the short words monkeys can find stalls for days.
   wordShare: 0.35, // placeholder
+  earlyShare: 0.6, // the share up to earlyLetters letters, falling to wordShare over shareFall more letters
+  earlyLetters: 10,
+  shareFall: 8,
   shortWordLength: 5,
   spellsPerWord: 2, // a word pays its Word the 2nd time it is spelled
 };

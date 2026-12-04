@@ -1471,7 +1471,9 @@ export function shortWords(letters: readonly string[]): number {
 
 /** Words owning these letters costs in all (letterShop): wordShare of their short words. */
 export function lettersWorth(letters: readonly string[]): number {
-  return Math.ceil(letterShop.wordShare * shortWords(letters));
+  const { wordShare, earlyShare, earlyLetters, shareFall } = letterShop;
+  const share = earlyShare + (wordShare - earlyShare) * Math.min(1, Math.max(0, (letters.length - earlyLetters) / shareFall));
+  return Math.ceil(share * shortWords(letters));
 }
 
 /** Words spent on letters so far; a save from before Words prices counts its letters but the last as paid for. */

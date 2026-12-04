@@ -169,8 +169,8 @@ describe('terminal screen', () => {
     );
     expect(plain(text)).toContain(' Letters  _ _ _ _ _ _ _ _ I _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _   (1 of 26)'); // the alphabet, owned letters in their places
     expect(plain(text)).toContain(' Script   0 / 2 lines written   2 scenes owned');
-    // A finished alphabet leaves the home screen.
-    expect(plain(renderScreen({ ...s, letters: [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] }, '', null))).not.toContain(' Letters ');
+    // A finished alphabet stays on the home screen, as an accomplishment (Justin, 2026-12-04).
+    expect(plain(renderScreen({ ...s, letters: [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] }, '', null))).toContain(' Letters  A B C D E F G H I J K L M N O P Q R S T U V W X Y Z');
     const rows = plain(text).split('\n');
     expect(rows[3]).toBe(' MONKEY                SPEED   ENERGY  COMBO  TYPING');
     expect(rows[4]).toBe('  @ M-1               0.50/s     100%   x1.0  I_');
@@ -191,7 +191,7 @@ describe('terminal screen', () => {
     expect(tools).toContain('[1] Buy a letter key you choose it (25 left) 1 Words\n'); // letters cost Words only
     s.letters.push('A');
     s.words = 2;
-    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) * 1 Words\n');
+    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) * 2 Words\n');
     expect(shop).toContain('[1] Hire a monkey random stats and trait, you have 1 1,000,000 Bananas\n');
     expect(shop).toContain('[2] Starting combo x1.0 -> x1.1 1 Sentences\n');
   });
