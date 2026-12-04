@@ -844,7 +844,7 @@ describe('furniture', () => {
     expect(openStores(s, 'furniture', true)).toEqual(['furniture']); // one store on the office map
     expect(openStores(s, 'furniture')).toEqual(['typewriters', 'upgrades', 'staff', 'hats', 'payroll']); // not in the main shop
     expect(text).not.toContain('Workroom');
-    expect(text).toContain('Any piece can stand in any room.');
+    expect(text).not.toContain('Any piece can stand in any room.'); // no note (Justin, 2026-12-04)
     expect(text).toContain(' ITEM EFFECT PRICE\n'); // no elements before the feng shui book
     expect(text).toMatch(/\[\d\] Potted plant P tire 3% slower, \+1% pay, manager 10% quicker in its office; works in departments' rooms, break rooms or managers' offices \* 1,000 Sentences\n/);
     expect(text).toContain('Bench (2x1)'); // break room furniture in the same store
