@@ -4,11 +4,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fileStorage } from '../src/cli/fileStorage';
 import {
-  keyChoices,
   homeMonkeys,
   renderLetterPicker,
   maxMonkeyLines,
   renderKeysMenu,
+  keyNoteText,
   renderLine,
   lineRoom,
   renderScreen,
@@ -46,7 +46,7 @@ import {
 } from '../src/cli/screen';
 import { fitPage, fitRows, type PageFit } from '../src/cli/fit';
 import { bookRows } from '../src/cli/library';
-import { affordable, bold, coverBottom, fillHeight, fillUnderList, highlight, inverseSpan, cyan, forLightBackground, green, lightShade, terminalBackground, inverse, plainText, placeScreen, red, rule, scrollMarks, spreadHeight, terminalFrame, titleBar, wrapAnsi, yellow } from '../src/cli/style';
+import { affordable, bold, dim, coverBottom, fillHeight, fillUnderList, highlight, inverseSpan, cyan, forLightBackground, green, lightShade, terminalBackground, inverse, plainText, placeScreen, red, rule, scrollMarks, spreadHeight, terminalFrame, titleBar, wrapAnsi, yellow } from '../src/cli/style';
 import { labelPress } from '../src/cli/mouse';
 import { officeKeys, inspectSquare, officeMapWidth, renderLightsOff, renderOffice, renderOfficeHelp, renderFengShuiBook, renderManagerBook } from '../src/cli/office';
 import { renderRoster, rosterActions, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from '../src/cli/roster';
@@ -122,7 +122,7 @@ describe('terminal screen', () => {
     const text = plain(renderScreen(s));
     expect(text).toContain('   [a] A\n   [i] I\n');
     expect(text).toContain(' [a/i] pick   [p] save profiles   [q] quit');
-    expect(text).not.toContain('Bananas');
+    expect(text.split('\n').slice(1).join('\n')).not.toContain('Bananas'); // only the title bar's balance
   });
 
   it('finds the choices in a picker prompt and highlights the chosen one', () => {
@@ -572,26 +572,35 @@ describe('bold prices', () => {
 });
 
 describe('typewriter keys menu', () => {
-  it('is locked in the shop until you own enough letters', () => {
-    expect(plain(renderScreen(started(), '', 'typewriters'))).toContain('     Typewriter keys unlock when you own 13 letters.');
+  it('points to R&D in the shop until the first key pack', () => {
+    expect(plain(renderScreen(started(), '', 'typewriters'))).toContain('Typewriter keys come from key packs in R&D.');
   });
 
-  it('lists the keys you can buy and the words closest to unlocking', () => {
+  it('shows the keys owned and the words closest to coming in a word pack', () => {
     const s = started();
     s.letters = 'ABDEGHILNORST'.split('');
-    s.keys.push('TH');
+    s.keys.push('TH', 'QU', 'THE');
     s.stats.words = { THE: 100, LORD: 40, NOR: 12 };
-    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[2] Typewriter keys... letter combos and whole words');
+    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[2] Typewriter keys... 3 owned, from R&D key packs');
     const text = plain(renderKeysMenu(s));
-    expect(text).toContain(' Closest LORD 40/100   NOR 12/100');
-    expect(text).toContain(' Owned  TH');
-    expect(keyChoices(s)).not.toContain('TH');
-    expect(keyChoices(s)).toContain('HE');
-    expect(text).toMatch(/ \[1\] HE   combination    [\d,]+ Bananas/);
-    expect(text).toMatch(/ \[2\] THE  word /);
-    s.currency = s.sentences = 1e9;
-    expect(renderKeysMenu(s)).toContain(`* ${bold('4,000,000')} Bananas`); // affordable: * and price, all green
+    expect(text).toContain(' Combinations  TH QU');
+    expect(text).toContain(' Words         THE');
+    expect(text).toContain(' Closest       LORD 40/100   NOR 12/100');
+    expect(text.split('\n').slice(1).join('\n')).not.toContain('Bananas'); // only the title bar's balance
     expect(plain(renderKeysMenu(s, '', 80)).split('\n').every((r) => r.length <= 80)).toBe(true);
+  });
+
+  it('shows keys on the home screen once they open, and a popup for a new pack', () => {
+    const s = started();
+    expect(plain(renderScreen(s))).not.toContain(' Keys ');
+    s.letters = 'ABDEGHILNORST'.split('');
+    s.researched.push('keys-1');
+    expect(plain(renderScreen(s))).toContain(' Keys     none yet');
+    s.keys.push('TH', 'QU', 'THE');
+    expect(renderScreen(s)).toContain(`${bold('TH')} ${dim('QU')}`); // QU needs a Q
+    expect(plain(renderScreen(s))).toContain(' Keys     TH QU   + 1 word key');
+    s.keyNote = 'TH QU';
+    expect(keyNoteText(s)[0]).toBe('NEW TYPEWRITER KEYS: TH QU');
   });
 });
 

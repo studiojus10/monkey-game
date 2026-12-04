@@ -1,6 +1,7 @@
 import {
   combo,
   letterGifts,
+  pangram,
   hireLetterGift,
   extraWords,
   lineRewards,
@@ -2317,52 +2318,39 @@ function addToLine(m: MonkeyState, segment: Segment): void {
   m.line.push(segment);
 }
 
+/** Typewriter keys are open once R&D finishes the first key pack (Justin, 2026-12-04), or you own a key (older saves). */
 export function keysUnlocked(state: GameState): boolean {
-  return state.letters.length >= typewriterKeys.unlockLetters;
+  return state.keys.length > 0 || state.researched.includes('keys-1');
 }
 
-/** Points price of a combination or word key: word keys cost by length. */
-export function keyCost(_state: GameState, key: string): number {
-  const factor = typewriterKeys.combinations.includes(key)
-    ? typewriterKeys.combinationCostFactor
-    : typewriterKeys.wordCostPerLetter * key.length;
-  return Math.ceil(typewriterKeys.baseCost * factor);
+/** How many times a word must be spelled before a word-key pack can give it. */
+export function wordKeySpellsNeeded(_state: GameState): number {
+  return typewriterKeys.wordSpellsToUnlock;
 }
 
-/** How many times a word must be spelled to unlock as your next word key. */
-export function wordKeySpellsNeeded(state: GameState): number {
-  const owned = state.keys.filter((k) => !typewriterKeys.combinations.includes(k)).length;
-  return Math.ceil(typewriterKeys.wordSpellsToUnlock * typewriterKeys.wordSpellsGrowth ** owned);
-}
-
-/** Words your monkeys have spelled often enough to become keys, most spelled first. */
+/** Words spelled often enough to come in a word-key pack, most spelled first, not owned yet. */
 export function unlockedWordKeys(state: GameState): string[] {
   const needed = wordKeySpellsNeeded(state);
   return Object.entries(state.stats.words)
-    .filter(([w, n]) => n >= needed && w.length >= typewriterKeys.wordMinLength)
+    .filter(([w, n]) => n >= needed && w.length >= typewriterKeys.wordMinLength && !state.keys.includes(w) && [...w].every((c) => state.letters.includes(c)))
     .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
     .map(([w]) => w);
 }
 
-/** Combination and word keys you could buy now: not owned, and spelled with your letters. */
-export function availableKeys(state: GameState): string[] {
-  if (!keysUnlocked(state)) return [];
-  const usable = (list: string[]) =>
-    list.filter((k) => !state.keys.includes(k) && [...k].every((c) => state.letters.includes(c)));
-  // Alternate combinations and words so menus show both kinds.
-  const combos = usable(typewriterKeys.combinations);
-  const words = usable(unlockedWordKeys(state));
-  return Array.from({ length: Math.max(combos.length, words.length) }, (_, i) => [combos[i], words[i]])
-    .flat()
-    .filter((k): k is string => k !== undefined);
+/** The keys a finished key pack gives: its combinations, or your most-spelled words. Returns them. */
+export function giveKeyPack(state: GameState, pack: number): string[] {
+  const keys = pack > 0 ? (typewriterKeys.comboPacks[pack - 1] ?? []).filter((k) => !state.keys.includes(k)) : unlockedWordKeys(state).slice(0, typewriterKeys.wordPack);
+  state.keys.push(...keys);
+  if (keys.length > 0) {
+    state.keyNote = keys.join(' '); // a popup says so (Justin, 2026-12-04: keys must be noticed)
+    announce(state, `New typewriter keys: ${keys.join(' ')}.`);
+  }
+  return keys;
 }
 
-export function buyKey(state: GameState, key: string): boolean {
-  const cost = keyCost(state, key);
-  if (!availableKeys(state).includes(key) || state.currency < cost) return false;
-  state.currency -= cost;
-  state.keys.push(key);
-  return true;
+/** Keys a monkey can press: those whose letters you all own. */
+export function usableKeys(state: GameState): string[] {
+  return state.keys.filter((k) => [...k].every((c) => state.letters.includes(c)));
 }
 
 /** Everything a monkey can hit, with weights: your letters and your keys (a Greek department's monkeys: the Greek capitals). */
@@ -2370,7 +2358,7 @@ export function keyboard(state: GameState, genre?: Genre): { text: string; weigh
   if (isForeign(textGenre(state, genre))) return lettersFor(state, genre).map((l) => ({ text: l, weight: 1 }));
   return [
     ...state.letters.map((l) => ({ text: l, weight: 1 })),
-    ...state.keys.map((k) => ({ text: k, weight: 1 })),
+    ...usableKeys(state).map((k) => ({ text: k, weight: 1 })),
   ];
 }
 
@@ -2604,8 +2592,16 @@ export function chainSentences(counted: number): number {
   return counted < sentenceRules.chainWords ? 0 : 1 + Math.floor((counted - sentenceRules.chainWords) / sentenceRules.extraEvery);
 }
 
+/** Whether a chain's words spell every letter you own, once you own pangram.minLetters (the Pangram achievement). */
+export function isPangram(state: GameState, words: readonly string[]): boolean {
+  if (state.letters.length < pangram.minLetters) return false;
+  const seen = new Set(words.join(''));
+  return state.letters.every((l) => seen.has(l));
+}
+
 /** A chain just broke: a long one pays Sentences. */
 function endChain(state: GameState, m: MonkeyState): void {
+  if (isPangram(state, m.chainAll)) state.stats.pangrams++;
   const n0 = chainSentences(m.chainCounted);
   const found = n0 > 0 || recordsRoom(state) ? sentencesIn(m.chainAll) : [];
   recordChain(state, m.chainAll, found);
@@ -3337,6 +3333,7 @@ export function achievementValue(state: GameState, stat: string): number {
     case 'pets': return state.stats.pets;
     case 'flipsWon': return state.stats.flipsWon;
     case 'flipsLost': return state.stats.flipsLost;
+    case 'pangrams': return state.stats.pangrams;
     case 'happiest': return ms.filter((m) => m.petHappiness >= petting.maxHappiness - 1e-9).length;
     case 'longestWord': return state.stats.longestWord.length;
     case 'dictionary': return Object.keys(state.stats.words).length;
@@ -3665,6 +3662,7 @@ export function advanceResearch(state: GameState, seconds: number): void {
     if (state.researching[id] < p.hours * 3600) continue;
     state.researched.push(p.id);
     if (p.opens === 'accounting') state.accountingOpen = true;
+    if (p.keys !== undefined) giveKeyPack(state, p.keys);
     delete state.researching[id];
     for (const i of researchTeam(state, id)) state.monkeys[i].project = '';
     if (p.opens) announce(state, `R&D finished ${p.name}: build its department on the office map.`);

@@ -101,7 +101,6 @@ import {
   buyComboStart,
   comboCap,
   comboStart,
-  buyKey,
   monkeyName,
   renameMonkey,
   buySlot,
@@ -159,7 +158,6 @@ import { formatNumber, setScientific, formatPrice } from '../format';
 import { fileStorage } from './fileStorage';
 import { copyProfile, deleteProfile, maxProfileName, profileInfo, profilePath, profileSlots, readProfiles, renameProfile, writeProfiles, type ProfileInfo } from './profiles';
 import {
-  keyChoices,
   renderLetterPicker,
   unownedLetters,
   departmentName,
@@ -169,6 +167,7 @@ import {
   type UpgradeAct,
   type UpgradeKind,
   renderKeysMenu,
+  keyNoteText,
   renderScreen,
   renderIntro,
   introTyped,
@@ -1169,7 +1168,7 @@ function draw() {
     : showingDev
       ? renderDevMenu(state, shown, columns, menuCursor)
       : showingKeys
-      ? renderKeysMenu(state, shown, columns, menuCursor)
+      ? renderKeysMenu(state, shown, columns)
       : showingSlots
         ? renderSlotsMenu(state, departmentGenres(state)[slotDept], selectedSlot, slotWordDraft, shown, columns)
         : showingHelp
@@ -1182,7 +1181,7 @@ function draw() {
   const upgrade = upgrading && (deptCells ? { cols: [{ heading: deptCells.heading, cells: deptCells.cells }] } : upgradeColumns(state, upgrading.kind));
   const upgradeTitle = deptCells ? 'Upgrade which monkey?' : upgrading?.kind === 'promote' ? 'Promote which monkey to manager?' : upgrading?.kind === 'manager' ? 'Upgrade which manager?' : upgrading?.kind === 'typewriter' ? 'Give a raise to which monkey?' : 'Faster typing for which monkey?';
   // The newspaper covers everything until a monkey is hired from it.
-  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
+  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.keyNote && !state.newspaper.length ? renderLetter(keyNoteText(state)) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
   // The popup's message wraps inside the popup's indent (see overlay).
   const box = popup && [...popup, ...(message && !pickerOpen() ? ['', ...wrapAnsi(` ${bold(message)}`, Math.max(20, columns - 4))] : [])];
   const full = wrapped(withNav);
@@ -1437,6 +1436,12 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
         guidingPlant = true;
       }
     }
+    return draw();
+  }
+  // Typewriter keys opening or a new key (Justin, 2026-12-04): a popup until closed.
+  if (state.keyNote && !state.rent.letter && state.newspaper.length === 0) {
+    if (key.name === 'q') return quit();
+    if (key.name === 'return' || key.name === 'enter' || key.name === 'escape' || key.name === 'space') state.keyNote = '';
     return draw();
   }
   // The night report (Justin, 2026-12-02): nights pass at once, and morning brings the news.
@@ -2545,14 +2550,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
 
   if (showingKeys) {
     message = '';
-    const row = menuKey(key, keyChoices(state).length);
-    if (row >= 0) str = String(row + 1);
-    if (key.name === 'escape' || key.name === 'q') {
-      showingKeys = false;
-    } else if (str && /^[1-9]$/.test(str)) {
-      const k = keyChoices(state)[Number(str) - 1];
-      if (k) message = buyKey(state, k) ? `You bought the ${k} key.` : `Not enough ${theme.currency}.`;
-    }
+    if (key.name === 'escape' || key.name === 'q') showingKeys = false;
     return draw();
   }
 

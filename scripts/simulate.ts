@@ -16,12 +16,10 @@ import { fileURLToPath } from 'node:url';
 import * as config from '../src/game/config';
 import { hats, monkeyShop, sentenceRules, departmentRules, furnitureKinds, typewriterKeys, managers } from '../src/game/config';
 import {
-  availableKeys,
   availablePlays,
   buyComboStart,
   buyFasterTyping,
   buyFurniture,
-  buyKey,
   buyLetter,
   buyMonkey,
   buyRoom,
@@ -53,7 +51,6 @@ import {
   furnitureSpot,
   hatCost,
   wearHat,
-  keyCost,
   letterCost,
   canAffordLetter,
   monkeyGenre,
@@ -195,10 +192,8 @@ function shop(): void {
     for (const i of s.monkeys.flatMap((m, k) => (m.manager ? [k] : []))) {
       if (s.sentences >= managerUpgradeCost(s, s.monkeys[i]) * 2 && upgradeManager(s, i)) bought = true;
     }
-    // Word slots (managers fill them) and typewriter keys.
+    // Word slots (managers fill them); typewriter keys come on their own.
     if (slotsUnlocked(s)) for (const g of departmentGenres(s)) if (buySlot(s, g)) bought = true;
-    const key = availableKeys(s).find((k) => s.currency >= keyCost(s, k) * 3);
-    if (key && buyKey(s, key)) bought = true;
     // A little furniture with spare points, and better hats with spare Sentences.
     const f = furnitureKinds.find((k) => s.sentences >= furnitureCost(s, k.id) * 10 && furnitureSpot(s, k.id));
     if (f && s.office.some((r) => r.kind === 'break') && buyFurniture(s, f.id)) bought = true;
@@ -246,7 +241,7 @@ while (t < end) {
   for (const n of [1, 5, 20]) if (s.scenesDone.length >= n) mark(`${n} scenes finished`, t);
   for (const n of [1, 3]) if (s.actsDone.length >= n) mark(`${n} acts finished`, t);
   if (s.playsDone.length >= 1) mark('first play finished', t);
-  for (const n of [1, 3]) if (s.keys.length >= n) mark(`${n} typewriter keys`, t);
+  for (const n of [1, 3, 5, 10]) if (s.keys.length >= n) mark(`${n} typewriter keys`, t);
   if (s.slots.length >= 1) mark('first word slot', t);
   for (const w of [4, 6, 8]) if (s.stats.longestWord.length >= w) mark(`first ${w}-letter word`, t);
   if (s.monkeys.some((m) => m.typewriter > 0)) mark('first raise', t);
@@ -267,6 +262,5 @@ while (t < end) {
     nextReport += 3600 * (hours > 24 ? 6 : 1);
   }
 }
-console.log(`typewriter keys unlock at ${typewriterKeys.unlockLetters} letters`);
 if (process.env.SIM_SAVE) writeFileSync(process.env.SIM_SAVE, serialize(s)); // and one at every report: <name>-<hours>h.json
 void monkeyGenre;
