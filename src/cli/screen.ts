@@ -1023,8 +1023,8 @@ export function upgradeCells(state: GameState, dept: string): { heading: string;
         const start = comboStart(m);
         cells.push([
           canTrain(state, i)
-            ? priced(`${name}: ${training.name.toLowerCase()} ${m.training + 1}, combo starts x${start.toFixed(1)} -> x${comboStart(m, m.training + 1).toFixed(1)}`, trainingCost(m.training), state.sentences, 'Sentences')
-            : dim(`${name}: fully trained, combo starts x${start.toFixed(1)}`),
+            ? priced(`${name}: ${training.name.toLowerCase()} ${m.training + 1}, starts x${start.toFixed(1)} -> x${comboStart(m, m.training + 1).toFixed(1)}`, trainingCost(m.training), state.sentences, 'Sentences')
+            : dim(`${name}: ${training.name.toLowerCase()} done, starts x${start.toFixed(1)}`),
         ]);
         who.push({ i, act: 'training', can });
         can = false;

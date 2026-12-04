@@ -185,7 +185,7 @@ export const combo = {
  * Placeholders.
  */
 export const training = {
-  name: 'Training',
+  name: 'Combo training',
   baseCost: 1,
   costGrowth: 2,
 };

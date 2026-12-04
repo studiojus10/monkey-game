@@ -966,7 +966,7 @@ function buyUpgrade(i: number, act: UpgradeAct): string {
       return buySeniority(state, i) ? `${name} gains seniority: ${jobTitle(m)} now.` : `Not enough ${theme.currency}.`;
     case 'training':
       if (!canTrain(state, i)) return `${name}'s combos already start at the cap.`;
-      return buyTraining(state, i) ? `${name} finishes a training course: its combos start at x${comboStart(m).toFixed(1)}.` : 'Not enough Sentences.';
+      return buyTraining(state, i) ? `${name} finishes a course of combo training: its combos start at x${comboStart(m).toFixed(1)}.` : 'Not enough Sentences.';
     default:
       return 'Temps can\'t be upgraded.';
   }
