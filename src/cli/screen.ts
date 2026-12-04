@@ -1017,7 +1017,7 @@ export function upgradeCells(state: GameState, dept: string): { heading: string;
       const g = monkeyGenre(state, m)!;
       const now = 1 + managers.bonusPerLevel * m.managerLevel;
       const cost = managerUpgradeCost(state, m);
-      cells.push([priced(`${name} (manager): bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}, quicker slots`, cost, state.sentences, 'Sentences')]);
+      cells.push([priced(`${name} (${jobTitle(m)}): manager bonus, bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}, quicker slots`, cost, state.sentences, 'Sentences')]);
       who.push({ i, act: 'manager', can });
       can = false;
       const owned = departmentSlots(state, g).length;
@@ -1032,15 +1032,33 @@ export function upgradeCells(state: GameState, dept: string): { heading: string;
       const cap = staff ? levelCap(m) : skillCap(m);
       const who1 = `${name} (${jobTitle(m)})`;
       const act: UpgradeAct = level < cap ? (staff ? 'level' : 'skill') : raiseOpen(m) ? 'raise' : 'seniority';
-      if (act === 'level') cells.push([priced(`${who1}: level ${level}/${cap}, ${levelEffect(m)}`, levelCost(m), state.currency, theme.currency)]);
-      else if (act === 'skill') cells.push([priced(`${who1}: skill ${level}/${cap}, ${monkeySpeed(state, m).toFixed(2)} -> ${monkeySpeed(state, m, m.skill + 1).toFixed(2)}/s`, typingUpgradeCost(m.skill), state.currency, theme.currency)]);
-      else if (act === 'raise') cells.push([priced(`${who1}: ${staff ? 'level' : 'skill'} ${level}/${cap}, raise ${m.typewriter + 1}: cap ${cap} -> ${cap + typing.levelsPerTypewriter}, pay ${raiseText(m)}`, typewriterCost(m), state.currency, theme.currency)]);
-      else cells.push([priced(`${who1}: ${m.typewriter} raises, seniority: ${jobTitle({ ...m, seniority: m.seniority + 1 })}: ${seniorityEffect(m)}${hiringOpen(state) ? '' : ', opens hiring'}`, seniorityCost(m), state.currency, theme.currency)]);
+      // Each cell leads with what the upgrade does (Justin, 2026-12-04: "the effect should correspond to what the upgrade does").
+      if (act === 'level') cells.push([priced(`${who1}: ${levelEffect(m)}, level ${level}/${cap}`, levelCost(m), state.currency, theme.currency)]);
+      else if (act === 'skill') cells.push([priced(`${who1}: typing speed ${monkeySpeed(state, m).toFixed(2)} -> ${monkeySpeed(state, m, m.skill + 1).toFixed(2)}/s, skill ${level}/${cap}`, typingUpgradeCost(m.skill), state.currency, theme.currency)]);
+      else if (act === 'raise') cells.push([priced(`${who1}: pay raise, ${staff ? 'level' : 'skill'} cap ${cap} -> ${cap + typing.levelsPerTypewriter}, pay ${raiseText(m)}`, typewriterCost(m), state.currency, theme.currency)]);
+      else cells.push([priced(`${who1}: seniority, ${jobTitle({ ...m, seniority: m.seniority + 1 })}: ${seniorityEffect(m)}${hiringOpen(state) ? '' : ', opens hiring'}`, seniorityCost(m), state.currency, theme.currency)]);
       who.push({ i, act, can });
       can = false;
     }
   }
   return { heading: upgradeDeptName(state, dept), cells, who };
+}
+
+/**
+ * What a department's upgrades do, for its row in the Upgrades store: its
+ * monkeys' own skill or level (typing speed, research speed...), then raises
+ * and seniority, then the manager's bonus and word slots when it has one.
+ */
+export function upgradesDo(dept: string, managed: boolean): string {
+  const main: Record<string, string> = {
+    [research.id]: 'research speed',
+    [hr.id]: 'better candidates, hiring discount',
+    [marketing.id]: 'royalties',
+    [codebreaking.id]: 'combinations tried',
+    [accounting.id]: 'lower bills',
+    [branches.id]: 'more actions',
+  };
+  return [main[dept] ?? 'typing speed', 'raises', 'seniority', ...(managed ? ['manager bonus', 'word slots'] : [])].join(', ');
 }
 
 /** An Upgrades department's name. */
@@ -1092,6 +1110,9 @@ export const storeNames: Record<Store, string> = {
   hats: 'Hats',
   payroll: 'Payroll',
 };
+
+/** A store's name column heading, where it isn't ITEM: the Upgrades store lists departments (Justin, 2026-12-04). */
+const storeHeadings: Partial<Record<Store, string>> = { upgrades: 'DEPARTMENT' };
 
 /** A currency, by its GameState field. */
 type Currency = 'currency' | 'words' | 'sentences' | 'lines';
@@ -1320,7 +1341,8 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
         const team = upgradeTeam(state, d);
         const cost = cheapestUpgrade(state, d);
         const managed = team.some((i) => state.monkeys[i].manager && !isTemp(state.monkeys[i]));
-        const item: ShopItem = { id: `upgrades:${d}`, text: upgradeDeptName(state, d), effect: `${team.length} monkey${team.length === 1 ? '' : 's'}${managed ? ', a manager' : ''}` };
+        // The effect says what the department's upgrades do, not who gets them (Justin, 2026-12-04).
+        const item: ShopItem = { id: `upgrades:${d}`, text: upgradeDeptName(state, d), effect: upgradesDo(d, managed) };
         return Number.isFinite(cost) ? { ...item, star: upgradeCells(state, d).who.some((w) => w.can), cost: [[cost, 'currency']], costFrom: team.length > 1 } : item;
       });
     case 'hats': {
@@ -1467,7 +1489,8 @@ export function renderShop(state: GameState, store: Store, cursor = -1, message 
 
   // Column widths come from every numbered item in the store, so they stay put between pages.
   const width = (f: (x: ShopItem) => string | undefined) => Math.max(0, ...numbered.map((x) => plainText(f(x) ?? '').length));
-  const nameWidth = width((x) => x.text);
+  const heading = storeHeadings[store] ?? 'ITEM';
+  const nameWidth = Math.max(width((x) => x.text), numbered.length > 0 ? heading.length : 0);
   const glyphWidth = width((x) => x.glyph);
   const elementWidth = numbered.some((x) => x.element) ? Math.max('ELEMENT'.length, width((x) => x.element)) : 0;
   const costWidth = Math.max('PRICE'.length, width((x) => (x.cost ? `* ${costText(x)}` : (x.blocked ?? ''))));
@@ -1518,7 +1541,7 @@ export function renderShop(state: GameState, store: Store, cursor = -1, message 
     ...(store === 'research' || store === 'furniture' ? [] : [tabs.join(' '), '']),
     ...intro.map((x) => ` ${dim(x.text)}`),
     ...(intro.length > 0 ? [''] : []),
-    ...(numbered.length > 0 ? [dim(row('', 'ITEM', '', elementWidth > 0 ? 'ELEMENT' : '', 'EFFECT', 'PRICE').trimEnd())] : []),
+    ...(numbered.length > 0 ? [dim(row('', heading, '', elementWidth > 0 ? 'ELEMENT' : '', 'EFFECT', 'PRICE').trimEnd())] : []),
     ...shopMarks[0],
     ...list,
     ...(message ? ['', ` ${bold(message)}`] : []),
