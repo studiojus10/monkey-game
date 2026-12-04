@@ -365,6 +365,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       flipsWon: Math.max(0, Math.floor(num(st.flipsWon, 0))),
       flipsLost: Math.max(0, Math.floor(num(st.flipsLost, 0))),
       renamed: Math.max(0, Math.floor(num(st.renamed, 0))),
+      pangrams: Math.max(0, Math.floor(num(st.pangrams, 0))),
     };
     const oldPlay = file.version === 2 ? str(s.play) : '';
     const pinned = (Array.isArray(s.pinned) ? (s.pinned as unknown[]) : [])
@@ -462,6 +463,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       pinned,
       lastLine,
       keys: strings(s.keys).filter((k) => /^[A-Z]+$/.test(k)),
+      keyNote: typeof s.keyNote === 'string' ? s.keyNote : '',
       slots: Array.isArray(s.slots)
         ? s.slots
             .filter((x) => x && Number.isInteger(x.position) && x.position > 0)

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, furniturePricing, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll, rent } from '../src/game/config';
+import { letterGifts as letterGiftList, maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, furniturePricing, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll, rent } from '../src/game/config';
 import {
   applyOfflineProgress,
   moveRoomBy,
@@ -92,8 +92,11 @@ import {
   bankLetter,
   checkLetterGifts,
   buyTraining,
-  availableKeys,
-  buyKey,
+  giveKeyPack,
+  unlockedWordKeys,
+  usableKeys,
+  advanceResearch,
+  isPangram,
   buyMonkey,
   monkeyName,
   renameMonkey,
@@ -101,8 +104,6 @@ import {
   swapManager,
   demoteManager,
   demotePosts,
-  keyCost,
-  wordKeySpellsNeeded,
   keyboard,
   keysUnlocked,
   missingLetters,
@@ -374,8 +375,8 @@ describe('typing', () => {
     const s = startedGame(0);
     chooseFirstLetter(s, 'i');
     expect(checkLetterGifts(s)).toEqual([]);
-    s.achievements.push('first-hire', 'first-word'); // a second monkey; the first word gives no letter
-    expect(checkLetterGifts(s)).toEqual(['first-hire']);
+    s.achievements.push('first-hire', 'first-word', 'first-scene'); // hiring and the first word give no letter
+    expect(checkLetterGifts(s)).toEqual(['first-scene']);
     expect(checkLetterGifts(s)).toEqual([]); // once
     expect(s.freeLetters).toBe(1);
     expect(buyLetter(s, 'z')).toBe(false); // no Bananas or Words to buy one
@@ -508,18 +509,14 @@ describe('buying letters', () => {
 });
 
 describe('monkeys', () => {
-  it('gives a free letter with every monkey bought, until the alphabet is full', () => {
+  it('gives no free letter for a monkey bought with Bananas', () => {
     const s = startedGame(0);
     chooseFirstLetter(s, 'i');
     s.freeLetters = 0;
     s.currency = 1e30;
     s.monkeys[0].seniority = 1; // hiring opens with the first seniority step
     expect(buyMonkey(s)).toBe(true);
-    expect(s.freeLetters).toBe(1);
-    expect(s.letterGiftFor).toBe('hiring a monkey');
-    s.freeLetters = 26 - s.letters.length;
-    expect(buyMonkey(s)).toBe(true);
-    expect(s.freeLetters).toBe(26 - s.letters.length); // letters and free letters already make the alphabet
+    expect(s.freeLetters).toBe(0); // Justin, 2026-12-04: letters never come from Bananas
   });
 
   it('buying a monkey costs points and raises the next price', () => {
@@ -748,47 +745,33 @@ describe('typewriter keys', () => {
     return s;
   };
 
-  it('unlock once you own enough letters', () => {
-    const s = fresh(thirteen.slice(0, typewriterKeys.unlockLetters - 1));
-    s.currency = s.sentences = 1e15;
-    expect(keysUnlocked(s)).toBe(false);
-    expect(availableKeys(s)).toEqual([]);
-    s.letters.push(thirteen[typewriterKeys.unlockLetters - 1]);
+  it('open with the first R&D key pack, never for Bananas', () => {
+    const s = fresh(thirteen);
+    s.currency = 0;
+    expect(keysUnlocked(s)).toBe(false); // letters alone don't open them
+    s.researching = { 'keys-1': research.projects.find((p) => p.id === 'keys-1')!.hours * 3600 };
+    advanceResearch(s, 1);
+    expect(s.researched).toContain('keys-1');
     expect(keysUnlocked(s)).toBe(true);
+    expect(s.keys).toEqual(typewriterKeys.comboPacks[0]);
+    expect(s.keyNote).toBe(typewriterKeys.comboPacks[0].join(' ')); // a popup says so
+    expect(s.currency).toBe(0);
   });
 
-  it('offers combination keys spelled with your letters, once each', () => {
+  it('a word pack gives the most-spelled words, spelled with your letters, not owned yet', () => {
     const s = fresh(thirteen);
-    s.currency = s.sentences = 1e15;
-    expect(availableKeys(s)).toContain('QU');
-    expect(availableKeys(s)).not.toContain('THE'); // words must be spelled first
-    expect(buyKey(s, 'QU')).toBe(true);
-    expect(buyKey(s, 'QU')).toBe(false);
-    expect(buyKey(s, 'ZZZ')).toBe(false);
-    expect(s.keys).toEqual(['QU']);
-  });
-
-  it('unlocks a word key once it is spelled often enough, needing more spells for each word key owned', () => {
-    const s = fresh(thirteen);
-    s.currency = s.sentences = 1e15;
     const first = typewriterKeys.wordSpellsToUnlock;
-    expect(wordKeySpellsNeeded(s)).toBe(first);
-    s.stats.words = { THE: first, AND: first + 5, LORD: first - 1, AT: 500 };
-    expect(availableKeys(s)).toContain('THE');
-    expect(availableKeys(s)).toContain('AND');
-    expect(availableKeys(s)).not.toContain('LORD'); // not spelled enough yet
-    expect(availableKeys(s)).not.toContain('AT'); // too short to be a word key
-    expect(buyKey(s, 'AND')).toBe(true);
-    expect(wordKeySpellsNeeded(s)).toBe(Math.ceil(first * typewriterKeys.wordSpellsGrowth));
-    expect(availableKeys(s)).not.toContain('THE'); // now needs more spells
-    expect(buyKey(s, 'TH')).toBe(true); // combination keys don't raise it
-    expect(wordKeySpellsNeeded(s)).toBe(Math.ceil(first * typewriterKeys.wordSpellsGrowth));
+    s.stats.words = { THE: first + 50, AND: first + 5, LORD: first - 1, AT: 500, ZOO: first + 9 };
+    s.keys.push('AND');
+    expect(unlockedWordKeys(s)).toEqual(['THE']); // LORD too few, AT too short, AND owned, ZOO needs Z
+    expect(giveKeyPack(s, 0)).toEqual(['THE']);
+    expect(s.keys).toContain('THE');
   });
 
-  it('word keys cost by length', () => {
-    const s = fresh(thirteen);
-    expect(keyCost(s, 'TH')).toBe(typewriterKeys.baseCost * typewriterKeys.combinationCostFactor);
-    expect(keyCost(s, 'LORD')).toBe(typewriterKeys.baseCost * typewriterKeys.wordCostPerLetter * 4);
+  it('a key works only once you own all its letters', () => {
+    const s = fresh(['A', 'B']);
+    s.keys.push('AB', 'QU');
+    expect(usableKeys(s)).toEqual(['AB']);
   });
 
   it('keys change what monkeys press', () => {
@@ -2683,7 +2666,7 @@ describe('achievements', () => {
   });
 
   it('every achievement has a known measure and a unique id', () => {
-    const known = new Set(['wordsSpelled', 'lettersOwned', 'chain', 'chainSentences', 'linesWritten', 'scenes', 'acts', 'plays', 'monkeys', 'named', 'managers', 'departments', 'rooms', 'furniture', 'harmony', 'hats', 'hatKinds', 'dyed', 'skill', 'typewriter', 'keys', 'slots', 'pets', 'happiest', 'longestWord', 'dictionary', 'lettersTyped', 'biggestDepartment', 'hoursTyping', 'points', 'folios', 'researchers', 'researched', 'hrStaff', 'marketers', 'flipsWon', 'flipsLost']);
+    const known = new Set(['wordsSpelled', 'lettersOwned', 'chain', 'chainSentences', 'linesWritten', 'scenes', 'acts', 'plays', 'monkeys', 'named', 'managers', 'departments', 'rooms', 'furniture', 'harmony', 'hats', 'hatKinds', 'dyed', 'skill', 'typewriter', 'keys', 'slots', 'pets', 'happiest', 'longestWord', 'dictionary', 'lettersTyped', 'biggestDepartment', 'hoursTyping', 'points', 'folios', 'researchers', 'researched', 'hrStaff', 'marketers', 'flipsWon', 'flipsLost', 'pangrams']);
     for (const a of achievements) expect(known.has(a.stat) || /^(word|wearing):/.test(a.stat), a.id).toBe(true);
     expect(new Set(achievements.map((a) => a.id)).size).toBe(achievements.length);
   });
@@ -2739,4 +2722,17 @@ describe('manager speed', () => {
     expect(managerSpeed(s, boss)).toBeCloseTo(1 + managers.speedPerLevel + 0.01 * managerOffice.speedPerHappiness);
     expect(slotDelay(s, boss)).toBeCloseTo(managers.secondsPerSlot / managerSpeed(s, boss));
   });
+});
+
+describe('letters without Bananas', () => {
+  it('a chain spelling every letter you own is a Pangram, once you own enough letters', () => {
+    const s = startedGame(0);
+    s.letters = 'ABCDEFG'.split('');
+    expect(isPangram(s, ['BAD', 'CAFE', 'EGG'])).toBe(false); // too few letters owned yet
+    s.letters.push('H');
+    expect(isPangram(s, ['BAD', 'CAFE', 'EGG', 'HA'])).toBe(true);
+    expect(isPangram(s, ['BAD', 'CAFE', 'EGG'])).toBe(false); // no H
+    expect(letterGiftList).not.toContain('pangram'); // an achievement, no letter (Justin, 2026-12-04)
+  });
+
 });
