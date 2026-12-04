@@ -128,8 +128,11 @@ export const greekLetterValues: Record<string, number> = {
  * makes the next one cheap or free.
  */
 export const letterShop = {
-  wordShare: 0.9, // placeholder (2026-12-03 sim: 8 letters ~22 min, 10 ~33 min, 13 ~2h15m; Bananas had 8 ~52 min, 12 ~3h20m)
+  // Justin 2026-12-04: "letters are coming way too fast. probably twice as fast as they should".
+  // 2026-12-04 sim (seed 1): 13 letters ~4h, 14 ~6h, 15 ~15h (was 13 ~3h, 14 ~4h, 15 ~7h).
+  wordShare: 0.85, // placeholder
   shortWordLength: 4,
+  spellsPerWord: 2, // a word pays its Word the 2nd time it is spelled
 };
 
 /**

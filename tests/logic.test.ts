@@ -283,7 +283,7 @@ describe('typing', () => {
     expect(s.stats.pets).toBe(1);
     expect(s.stats.letters).toEqual({ I: 4 });
     expect(s.stats.words).toEqual({ I: 4 });
-    expect(s.words).toBe(1); // one Word: I was new only the first time
+    expect(s.words).toBe(1); // one Word: I paid it the 2nd time it was spelled, and only then
     expect(s.stats.longestWord).toBe('I');
     expect(s.stats.bestWord).toBe('I');
     expect(s.stats.longestChain).toBe(4);
@@ -459,10 +459,10 @@ describe('buying letters', () => {
       s.letters.push('N'); // A AN NA NAN NANA ANNA NAAN: 7 short words (I needs I)
       expect(shortWords(s.letters)).toBe(7);
       s.letterWords = 1;
-      expect(letterCost(s)).toBe(6); // 90% of 7 is 7 in all, 1 paid
+      expect(letterCost(s)).toBe(5); // 85% of 7 is 6 in all, 1 paid
       s.letterWords = -1; // a save from before Words prices: the letters but the last count as paid
       expect(lettersSpent(s)).toBe(1);
-      expect(letterCost(s)).toBe(6);
+      expect(letterCost(s)).toBe(5);
     } finally {
       setWordList([]);
     }
