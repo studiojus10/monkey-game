@@ -1,7 +1,6 @@
 import {
   combo,
   letterGifts,
-  mailKeys,
   pangram,
   hireLetterGift,
   extraWords,
@@ -589,7 +588,6 @@ const minutesPerMonth = () => rentRules.monthWeeks * 7 * 1440;
 function advanceClock(state: GameState, minutes: number, rng: Rng): void {
   const before = state.clock;
   state.clock += minutes;
-  deliverMailKeys(state);
   const period = Math.floor(state.clock / minutesPerPeriod());
   if (period > Math.floor(before / minutesPerPeriod())) endWeek(state, period * minutesPerPeriod(), rng);
   const month = Math.floor(state.clock / minutesPerMonth());
@@ -2398,25 +2396,6 @@ export function earnKeys(state: GameState): void {
   giveKey(state, key, 'earned by your monkeys\' words');
 }
 
-/** The days of the game, from day 0, by the clock. */
-function gameDay(state: GameState): number {
-  return Math.floor(state.clock / 1440);
-}
-
-/** Mail drops (mailKeys): a free letter, or once keys are open every other one a typewriter key. */
-function deliverMailKeys(state: GameState): void {
-  while (state.mailDrops < mailKeys.days.length && gameDay(state) >= mailKeys.days[state.mailDrops]) {
-    const n = state.mailDrops++;
-    const key = keysUnlocked(state) && (n % 2 === 1 || lettersHeld(state) >= alphabetSize) ? nextEarnedKey(state) : undefined;
-    if (key) giveKey(state, key, 'through the mail slot');
-    else if (lettersHeld(state) < alphabetSize && state.letters.length > 0) {
-      state.freeLetters++;
-      state.letterGiftFor = 'a parcel in the mail';
-    } else continue;
-    announce(state, mailKeys.note);
-  }
-}
-
 /** Everything a monkey can hit, with weights: your letters and your keys (a Greek department's monkeys: the Greek capitals). */
 export function keyboard(state: GameState, genre?: Genre): { text: string; weight: number }[] {
   if (isForeign(textGenre(state, genre))) return lettersFor(state, genre).map((l) => ({ text: l, weight: 1 }));
@@ -3921,10 +3900,6 @@ export function crackSafes(state: GameState, seconds: number, rng: Rng = Math.ra
   target.open = true;
   target.held = safes.contents[opened] ?? safes.empty;
   announce(state, `${codebreaking.name} cracked a safe! It held ${target.held}.`);
-  if (opened + 1 === safes.letterKeySafe && lettersHeld(state) < alphabetSize) {
-    state.freeLetters++;
-    state.letterGiftFor = 'the key in the safe';
-  }
   state.codebreakFocus = codebreakTargets(state)[0] ?? '';
 }
 

@@ -147,8 +147,8 @@ export const letterShop = {
 export const hireLetterGift = false; // off (Justin, 2026-12-04: letters never come from Bananas)
 
 // Justin, 2026-12-04: none for spending Bananas (Company, Raise and Full house gave one until then);
-// the first scene, act and whole text, and the Pangram, instead.
-export const letterGifts: string[] = ['chain-10', 'pets-100', 'flip-won', 'first-hat', 'word-banana', 'first-scene', 'first-act', 'first-play', 'pangram'];
+// the first scene, act and whole text instead (no mail drops, safe or Pangram letters).
+export const letterGifts: string[] = ['chain-10', 'pets-100', 'flip-won', 'first-hat', 'word-banana', 'first-scene', 'first-act', 'first-play'];
 
 /**
  * You start with one monkey. More monkeys are paid in Points, and every hire
@@ -227,16 +227,6 @@ export const typewriterKeys = {
   combinations: ['TH', 'HE', 'IN', 'ER', 'AN', 'ST', 'ND', 'OU', 'QU', 'SH', 'CH', 'ING', 'ION', 'ENT'],
 };
 
-/**
- * Mail drops (Justin, 2026-12-04): now and then a repaired typewriter key
- * comes through the mail slot, on these days of the game (from day 0): a
- * free letter, or once keys are open every other drop is a typewriter key.
- * The note is nonsense until the story is written.
- */
-export const mailKeys = {
-  days: [3, 7, 14, 28, 45],
-  note: 'A small parcel through the mail slot, tied with snorkle-string: a typewriter key, freshly mended.',
-};
 
 /** The Pangram achievement: one chain spelling every letter you own, once you own at least minLetters. */
 export const pangram = { minLetters: 8 };
@@ -820,12 +810,11 @@ export const safes = {
   ],
   contents: [
     'a scroll covered in Greek letters, signed with a name: ARISTOTLE. Nobody here can read it. Yet.',
-    'a note: "Flibber the wobsnark twelvely. Plonk." Wrapped in the note, a typewriter key.',
+    'a note: "Flibber the wobsnark twelvely. Plonk."',
     'a note: "Grumbleworth sings the teapot backwards on Thursdays."',
     'a note: "Zizzle. Zizzle. Frondabout the custard moon."',
     'a note: "Wimble the snorkpot, quoth the gargleduck."',
   ],
-  letterKeySafe: 2, // the n-th safe opened also holds a free letter key (Justin, 2026-12-04)
   empty: 'a note: "Blorp. Blorp again. Splendiferous noodlewhip."',
   found: 'A heavy steel safe. Something rattles inside when you tip it.',
   // A safe anywhere but a manager's office (Justin, 2026-10-21: "if safes are placed outside of offices they will be unlocked and empty").

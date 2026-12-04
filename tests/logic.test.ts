@@ -1,6 +1,5 @@
-import { serialize, deserialize } from "../src/game/save";
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mailKeys, letterGifts as letterGiftList, maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, furniturePricing, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll, rent } from '../src/game/config';
+import { letterGifts as letterGiftList, maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, furniturePricing, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll, rent } from '../src/game/config';
 import {
   applyOfflineProgress,
   moveRoomBy,
@@ -2746,31 +2745,7 @@ describe('letters without Bananas', () => {
     s.letters.push('H');
     expect(isPangram(s, ['BAD', 'CAFE', 'EGG', 'HA'])).toBe(true);
     expect(isPangram(s, ['BAD', 'CAFE', 'EGG'])).toBe(false); // no H
-    expect(letterGiftList).toContain('pangram');
+    expect(letterGiftList).not.toContain('pangram'); // an achievement, no letter (Justin, 2026-12-04)
   });
 
-  it('mail drops bring a free letter on their days, and a key every other drop once keys are open', () => {
-    const s = startedGame(0);
-    chooseFirstLetter(s, 'a');
-    s.clock = mailKeys.days[0] * 1440 + 9 * 60;
-    tick(s, 1, rng);
-    expect(s.mailDrops).toBe(1);
-    expect(s.freeLetters).toBe(1);
-    expect(s.letterGiftFor).toBe('a parcel in the mail');
-    s.letters = 'ABCDEFGHILNOR'.split('');
-    s.freeLetters = 0;
-    s.clock = mailKeys.days[1] * 1440 + 9 * 60;
-    tick(s, 1, rng);
-    expect(s.mailDrops).toBe(2);
-    expect(s.keys.length).toBe(1); // the second drop: a key
-    expect(s.freeLetters).toBe(0);
-  });
-
-  it('an old save counts the mail days already past as delivered', () => {
-    const s = startedGame(0);
-    s.clock = mailKeys.days[1] * 1440 + 60;
-    const raw = JSON.parse(serialize(s));
-    delete raw.state.mailDrops;
-    expect(deserialize(JSON.stringify(raw)).mailDrops).toBe(2);
-  });
 });

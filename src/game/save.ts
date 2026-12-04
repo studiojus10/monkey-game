@@ -1,4 +1,4 @@
-import { accounting, accountingTraits, branches as branchRules, desk, folio, mailKeys, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
+import { accounting, accountingTraits, branches as branchRules, desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
 import { earlyShopKeys, furnishOffice, slotCost } from './logic';
 import { addWindow, layOutOffice, tidyDoors } from './layout';
 import { branchKeys, monkeyNameFor, createInitialState, createMonkey, type Door, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats, type WeekStats } from './state';
@@ -454,8 +454,6 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       comboStartLevel: Math.max(0, Math.floor(num(s.comboStartLevel, 0))),
       keys: strings(s.keys).filter((k) => /^[A-Z]+$/.test(k)),
       keyMark: Math.max(-1, Math.floor(num(s.keyMark, -1))),
-      // A save from before mail drops counts the days already past as delivered.
-      mailDrops: Math.max(0, Math.floor(num(s.mailDrops, mailKeys.days.filter((d) => d <= Math.floor(num(s.clock, 0) / 1440)).length))),
       slots: Array.isArray(s.slots)
         ? s.slots
             .filter((x) => x && Number.isInteger(x.position) && x.position > 0)

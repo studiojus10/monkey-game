@@ -266,7 +266,6 @@ export interface GameState {
   comboStartLevel: number; // starting-combo upgrades bought
   keys: string[]; // combination and word keys earned (typewriterKeys)
   keyMark: number; // wordsTyped when the last key came (or keys opened); -1 until keys open
-  mailDrops: number; // mail-slot key drops delivered so far (mailKeys)
   slots: WordSlot[];
   letters: string[]; // owned letters; empty until the player picks one
   monkeys: MonkeyState[];
@@ -494,7 +493,6 @@ export function createInitialState(now = Date.now()): GameState {
     comboStartLevel: 0,
     keys: [],
     keyMark: -1,
-    mailDrops: 0,
     slots: [],
     letters: [opening.letter],
     monkeys: [],
