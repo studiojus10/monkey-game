@@ -1,5 +1,5 @@
 import { GAME_VERSION } from '../version';
-import { accounting, records, staffLevels, seniority as seniorityRules, tiers, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
+import { accounting, records, staffLevels, seniority as seniorityRules, tiers, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, furniturePricing, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
 import {
   availableKeys,
   folioMultiplier,
@@ -1229,7 +1229,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
       const forSale = furnitureKinds.filter((k) => k.id !== safe.id || officesWithoutSafe(state).length > 0).sort((a, b) => unlockRank(a) - unlockRank(b) || a.cost - b.cost);
       const kinds = inRevealOrder(state, forSale.filter((k) => unlocked(state, k.unlock)), (k) => `furniture:${k.id}`);
       return [
-        { text: 'Any piece can stand in any room. Its effects work only in the rooms it is made for; feng shui counts it everywhere.' },
+        { text: `Any piece can stand in any room. Its effects work only in the rooms it is made for; feng shui counts it everywhere. Every piece you own makes the next one ${pct(furniturePricing.perPiece - 1)} dearer.` },
         ...kinds.map((k): ShopItem => {
           const cost = furnitureCost(state, k.id);
           const owned = furnitureOwned(state, k.id);

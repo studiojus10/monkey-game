@@ -28,6 +28,7 @@ import {
   dye,
   desk,
   furnitureKinds,
+  furniturePricing,
   startingLetters,
   typewriterKeys,
   wordSlots,
@@ -2066,11 +2067,18 @@ export function dyeCost(state: GameState): number {
   return Math.ceil(dye.cost * Math.pow(dye.costGrowth, state.monkeys.filter((m) => m.hatColor).length));
 }
 
-/** Sentences for the next piece of a kind of furniture. */
+/** Pieces of furniture owned that make every new one dearer: standing or stored, any kind but desks, managers' desks and safes (furniturePricing). */
+export function furnitureCounted(state: GameState): number {
+  const counts = (kind: string) => !furniturePricing.exempt.includes(kind);
+  return state.furniture.filter((f) => counts(f.kind)).length + Object.entries(state.stored.furniture).reduce((n, [kind, c]) => n + (counts(kind) ? c : 0), 0);
+}
+
+/** Sentences for the next piece of a kind of furniture: dearer for each of its kind owned, and for every piece owned (furniturePricing). */
 export function furnitureCost(state: GameState, kind: string): number {
   const k = furnitureKinds.find((f) => f.id === kind);
   if (!k) return Infinity;
-  return Math.ceil(k.cost * Math.pow(k.costGrowth, furnitureOwned(state, kind)));
+  const total = furniturePricing.exempt.includes(kind) ? 1 : Math.pow(furniturePricing.perPiece, furnitureCounted(state));
+  return Math.ceil(k.cost * Math.pow(k.costGrowth, furnitureOwned(state, kind)) * total);
 }
 
 /**

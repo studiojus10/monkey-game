@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll, rent } from '../src/game/config';
+import { maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, furniturePricing, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll, rent } from '../src/game/config';
 import {
   applyOfflineProgress,
   moveRoomBy,
@@ -58,6 +58,7 @@ import {
   cellAt,
   furnitureSpot,
   furnitureCost,
+  furnitureCounted,
   dyeCost,
   moveFurniture,
   swapFurniture,
@@ -1843,6 +1844,22 @@ describe('office space', () => {
 });
 
 describe('furniture', () => {
+  it('makes every kind dearer for each piece owned, stored ones too, but not for desks or safes', () => {
+    const s = startedGame(0);
+    s.sentences = 1e15;
+    const tv = furnitureKinds.find((k) => k.id === 'tv')!;
+    const before = furnitureCost(s, tv.id);
+    expect(before).toBe(Math.ceil(tv.cost * furniturePricing.perPiece ** furnitureCounted(s)));
+    expect(buyFurniture(s, 'plant')).toBe(true);
+    expect(furnitureCost(s, tv.id)).toBe(Math.ceil(before * furniturePricing.perPiece));
+    const desks = s.furniture.filter((f) => f.kind === 'desk').length;
+    expect(desks).toBeGreaterThan(0);
+    expect(furnitureCounted(s)).toBe(s.furniture.length - desks); // desks don't count
+    s.stored.furniture.candle = 2;
+    expect(furnitureCounted(s)).toBe(s.furniture.length - desks + 2);
+    expect(furnitureCost(s, 'safe')).toBe(furnitureKinds.find((k) => k.id === 'safe')!.cost); // safes keep their price
+  });
+
   it('buys furniture into a free square where it works, each costing more than the last; some pieces fit only one kind of room', () => {
     const s = startedGame(0);
     const plant = furnitureKinds[0];
@@ -1850,7 +1867,7 @@ describe('furniture', () => {
     expect(furnitureCost(s, plant.id)).toBe(plant.cost);
     expect(buyFurniture(s, plant.id)).toBe(true);
     expect(s.furniture[1]).toEqual({ kind: plant.id, room: 'r1', x: 1, y: 0 }); // next to the desk
-    expect(furnitureCost(s, plant.id)).toBe(Math.ceil(plant.cost * plant.costGrowth));
+    expect(furnitureCost(s, plant.id)).toBe(Math.ceil(plant.cost * plant.costGrowth * furniturePricing.perPiece));
     expect(allowedIn(s, 'tv', 'r1')).toBe(true); // any piece in any room (it works only in break rooms)
     expect(buyRoom(s, 'break')).toBe(true);
     expect(buyFurniture(s, plant.id)).toBe(true);
