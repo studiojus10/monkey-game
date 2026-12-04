@@ -18,6 +18,8 @@ import {
   publishFolio,
   buyLevel,
   buySeniority,
+  branchPromoteBlocker,
+  promoteToBranchManager,
   levelCap,
   raiseOpen,
   isTypist,
@@ -229,6 +231,9 @@ import { renderRoster, shiftName, rosterActionsFor, rosterKeys, rosterOrder, ros
 import { achievementPageRows, dictionaryColumns, dictionaryPageRows, dictionaryRowFor, dictionaryWords, renderAchievements, renderDictionary, renderStats } from './stats';
 import { legendSize, renderFurniturePicker, sideName, furnitureName, inspectSquare, libraryBooks, renderFengShuiBook, renderManagerBook, renderOffice, renderOfficeHelp, roomName, type Cell } from './office';
 import { cycleDoor, cycleWindow, doorBetween, loungeOf, officeBounds, placeDoor, roomAt, servedBy, takeDoor, toggleHall, touchingRooms } from '../game/layout';
+import { advanceBranches, openBranch, openBranchBlocker, runBranchManager, switchBranch } from '../game/branches';
+import { creditsFor, holding, sellToBank } from '../game/bank';
+import { companyRows, renderCompany, sellShare, type CompanyAct } from './company';
 
 let lightTerminal = false; // the terminal said its background is light
 
@@ -284,6 +289,7 @@ function loadGame(): string {
   freeLettersSeen = state.freeLetters; // letters saved for later wait in the shop, no popup
   const tempsBefore = tempsNow();
   const offline = applyOfflineProgress(state, Date.now());
+  advanceBranches(state, Date.now()); // the other branches catch up too
   return [
     fromVersion
       ? `Your save was updated from ${/^\d/.test(fromVersion) ? `v${fromVersion}` : fromVersion} to v${GAME_VERSION}${saved!.version > SAVE_VERSION ? ' (it came from a newer game; some things may not carry over)' : ''}. The old save is kept in ${backupPath}.`
@@ -348,6 +354,7 @@ let buyingRoom: '' | 'room' | 'department' = ''; // choosing what to build on th
 let placingRoom: { kind: RoomKind; genre?: Genre; at: [number, number] } | null = null; // a new room being put in place with the arrows
 let movingRoom: { id: string; dx: number; dy: number } | null = null; // a room picked up to move
 let showingOptions = false;
+let showingCompany = false; // the Company page: branches, the branch manager, the Bank
 let showingProfiles = false; // the save profiles screen, from Options [6]
 let profileList: ProfileInfo[] = []; // what each profile holds, read when the screen opens or changes
 let namingProfile = -1; // the profile being renamed, or -1
@@ -782,6 +789,7 @@ function bookHeight(): number {
 /** Closes every screen, menu and popup: back to the home screen. */
 function goHome(): void {
   showingScript = showingKeys = showingHelp = showingDev = showingStats = showingRoster = showingAchievements = false;
+  showingCompany = false;
   showingOffice = showingOptions = showingDictionary = showingSlots = showingInventory = showingLibrary = showingProfiles = false;
   namingProfile = deletingProfile = -1;
   readingBook = readingManagerBook = officeHelp = readingTelegrams = scriptShop = hiring = hiringTemps = hiringManager = false;
@@ -815,6 +823,7 @@ function currentPage(drawn = false): Page | null {
   if (showingScript) return 'texts';
   if (showingStats || showingDictionary || showingAchievements) return 'records';
   if (showingOptions) return 'options';
+  if (showingCompany) return 'company';
   return shop === 'research' ? 'research' : shop ? 'shop' : 'home';
 }
 
@@ -848,6 +857,9 @@ function goTo(target: Page | Tab): void {
   } else if (target === 'options') {
     showingOptions = true;
     menuCursor = 0;
+  } else if (target === 'company') {
+    showingCompany = true;
+    menuCursor = 0;
   }
 }
 
@@ -864,6 +876,46 @@ function openOffice(): void {
     const [x, y] = state.office[0].cells[0];
     officeCursor = { x, y };
   }
+}
+
+/** Does what a Company page row says (see companyRows); returns the message. */
+function companyAct(act: CompanyAct | null): string {
+  if (!act) return '';
+  if (act.kind === 'switch') {
+    const name = state.branches[act.branch]?.name ?? '';
+    if (!switchBranch(state, act.branch)) return '';
+    afterBranchChange();
+    return `Welcome to ${name}.`;
+  }
+  if (act.kind === 'open') {
+    const why = openBranchBlocker(state);
+    if (why) return `Can't open a branch: ${why}.`;
+    const before = state.branchName;
+    openBranch(state);
+    afterBranchChange();
+    return `${state.branchName} is open, with one Senior typist and the whole alphabet. ${before} keeps working under its branch manager.`;
+  }
+  if (act.kind === 'promote') {
+    const why = branchPromoteBlocker(state, act.monkey);
+    if (why) return `${monkeyName(state, act.monkey)} can't be promoted: ${why}.`;
+    promoteToBranchManager(state, act.monkey);
+    return `${monkeyName(state, act.monkey)} is the branch manager now: it runs the branch. Its department needs a new manager.`;
+  }
+  if (act.kind === 'auto') {
+    state.branchAuto = !state.branchAuto;
+    return state.branchAuto ? 'The branch manager is at work.' : 'The branch manager waits for you.';
+  }
+  const amount = act.currency === 'bananas' ? holding(state, act.currency) * sellShare : Math.floor(holding(state, act.currency) * sellShare);
+  return sellToBank(state, act.currency, amount) ? `Sold for ${formatPrice(creditsFor(act.currency, amount))} credits.` : 'Nothing to sell.';
+}
+
+/** After moving to another branch: the views that point into a branch's office or monkeys start over. */
+function afterBranchChange(): void {
+  officeCursor = null;
+  homeCursor = 0;
+  rosterCursor = 0;
+  menuCursor = 0;
+  fitLines();
 }
 
 /** Opens the script browser on the play you're working on. */
@@ -987,6 +1039,7 @@ function tallestPage(columns: number): number {
     renderAchievements(state, 0, columns) + '\n',
     renderDictionary(state, 0, columns) + '\n',
     renderOptions(state, columns),
+    ...(pagesFor(state).includes('company') ? [renderCompany(state, -1, 'x', columns)] : []),
     renderProfiles(state, profileList, profiles.active, -1, 'x', columns),
     ...(labRoom(state) ? [renderShop(state, 'research', -1, '', columns)] : []),
   ];
@@ -1083,6 +1136,8 @@ function draw() {
     ? renderCandidates(state, choosingPost ? '' : shown, columns, choosingPost ? -1 : menuCursor, hiringManager)
     : showingScript && contents
     ? fit('contents', (n, m) => renderContents(state, contentsPlay?.id ?? null, contentsCursor, m, columns, contentsTab, n), contentsPlay ? contentsPlay.scenes.length : contentsTab === 'codes' ? 0 : tabPlays(contentsTab).length)
+    : showingCompany
+    ? renderCompany(state, menuCursor, shown, columns)
     : showingOptions && showingProfiles
     ? renderProfiles(state, profileList, profiles.active, menuCursor, message, columns)
     : showingOptions
@@ -2041,6 +2096,14 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     return draw();
   }
 
+  if (showingCompany) {
+    const rows = companyRows(state);
+    const row = menuKey(key, rows.length);
+    if (key.name === 'escape' || key.name === 'q' || key.name === 'backspace') showingCompany = false;
+    else if (row >= 0) message = companyAct(rows[row].act);
+    return draw();
+  }
+
   if (showingOptions) {
     const row = menuKey(key, 6);
     if (row >= 0) str = String(row + 1);
@@ -2614,7 +2677,11 @@ setInterval(() => {
   const greek = state.departments.includes('greek');
   state.stats.secondsOpen += (now - last) / 1000;
   // Nothing happens while the intro is on screen.
-  if (state.introSeen) tick(state, (now - last) / 1000);
+  if (state.introSeen) {
+    tick(state, (now - last) / 1000);
+    runBranchManager(state, (now - last) / 1000);
+    advanceBranches(state, now);
+  }
   message = tempsGone(temps) || message;
   if (state.telegrams.length > telegrams) message = 'A knock at the door: a telegram, with no explanation. Read it in the Staff store.';
   else if (state.telegrams.filter((t) => t.read).length > read) message = `The Bombe found the key: the telegram is read (Staff store).`;

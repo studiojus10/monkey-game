@@ -276,7 +276,44 @@ export const seniority = {
 export const tiers = [
   { name: 'Staff', seniority: 0 },
   { name: 'Manager', seniority: 1 },
+  { name: 'Branch manager', seniority: 1 }, // and branches.chair's needs
 ];
+
+/**
+ * Branches (Justin, 2026-12-04): the prestige is opening a new branch of the
+ * company. The office you leave isn't erased: it keeps working in the
+ * background as long as a branch manager runs it, and you can switch back to
+ * it from the Company page. Opening one costs credits from the Bank (a "real
+ * world" decision), creditCost x costGrowth per branch already opened.
+ *
+ * The branch manager (tier 3) is a manager promoted once the office is more
+ * or less maxed out (chair): every department open and full with a manager,
+ * the staff rooms built; the manager needs managerLevels upgrades. It runs
+ * the branch's last few decisions on its own, one action every actionSeconds
+ * (faster with its levels): promoting into an empty manager's chair, hiring,
+ * raises and skill, seniority, staff levels. It only spends its branch's
+ * Bananas, never the company's Words, Sentences, Lines or credits, and keeps
+ * `reserve` of them back. The Bank opens with the first branch manager's chair.
+ *
+ * Each branch has its own Bananas, monkeys, office and research under way;
+ * the company shares Words, Sentences, Lines, credits, letters (a new branch
+ * keeps the whole English alphabet, Justin), texts and lines written,
+ * finished research, the Library's books, the inventory, achievements and
+ * stats. A new branch starts with its first department's room and one free
+ * Senior typist. Background branches catch up every backgroundSeconds, like
+ * offline progress. Names are placeholders. Placeholders.
+ */
+export const branches = {
+  id: 'branch', // a branch manager's department
+  chair: { fullDepartments: true, staffRooms: ['lab', 'hr', 'marketing', 'accounting'] as RoomKind[], managerLevels: 3 },
+  creditCost: 1_000_000,
+  costGrowth: 10,
+  actionSeconds: 60,
+  reserve: 0.5, // it buys only what costs at most this share of the branch's Bananas
+  backgroundSeconds: 60,
+  headOffice: 'Head office',
+  names: ['Glorpville', 'Snibbet Hollow', 'Wexford-on-Plim', 'Quazzle Point', 'Upper Bonk', 'Fennimore Gulch', 'Dribble Cross', 'Old Squonk'],
+};
 
 
 /**

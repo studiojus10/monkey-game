@@ -35,7 +35,8 @@ import {
   deliverNewspaper,
   hireApplicant,
   managerBlocker,
-  hireManager,
+  promoteBlocker,
+  promoteMonkey,
   canSeatMonkey,
   comboStartCost,
   chooseFirstLetter,
@@ -162,9 +163,13 @@ function shop(): void {
     // A manager for each department big enough, in an office next door, before more monkeys (it costs the same).
     for (const g of departmentGenres(s)) {
       if (managerBlocker(s, g) === 'office needed' && departmentTypists(s, g) >= managers.minDepartmentMonkeys && buyRoom(s, 'office', g)) bought = true;
-      if (!managerBlocker(s, g) && hireManager(s, g)) bought = true;
+      // Managers come up from the ranks (tiers): the most senior typist that can be promoted, for free.
+      if (!managerBlocker(s, g)) {
+        const pick = s.monkeys.map((_, i) => i).filter((i) => !promoteBlocker(s, i) && monkeyGenre(s, s.monkeys[i]) === g).sort((a, b) => s.monkeys[b].seniority - s.monkeys[a].seniority)[0];
+        if (pick !== undefined && promoteMonkey(s, pick)) bought = true;
+      }
     }
-    const savingForManager = departmentGenres(s).some((g) => !managerBlocker(s, g));
+    const savingForManager = false;
     // Monkeys, with floor space for them: each department has its own price, so the cheapest with room.
     {
       const rooms = departmentsWithRoom(s);
