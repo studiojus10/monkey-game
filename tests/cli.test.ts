@@ -181,11 +181,12 @@ describe('terminal screen', () => {
     expect(shop.split('\n')[0]).toContain(' INFINITE MONKEYS ');
     expect(shop).toContain('\n ====');
     expect(shop).toContain(' hello'); // messages still show
-    // Upgrades: a row per department, its monkeys in a popup (Justin, 2026-12-03).
-    expect(squash(renderScreen(s, '', 'upgrades'))).toContain('[1] Comedies 1 monkey * 10 Bananas\n');
-    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): skill 0/5, 0.50 -> 0.63/s  10 Bananas', 'M-1: combo training 1, starts x1.0 -> x1.1  1 Sentences']);
+    // Upgrades: a row per department, its monkeys in a popup (Justin, 2026-12-03); the row says what its upgrades do (2026-12-04).
+    expect(squash(renderScreen(s, '', 'upgrades'))).toContain(' DEPARTMENT EFFECT PRICE\n');
+    expect(squash(renderScreen(s, '', 'upgrades'))).toContain('[1] Comedies typing speed, raises, seniority, combo training * 10 Bananas\n');
+    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): typing speed 0.50 -> 0.63/s, skill 0/5  10 Bananas', 'M-1: combo training, combo starts x1.0 -> x1.1, course 1  1 Sentences']);
     s.monkeys[0].skill = 5;
-    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): skill 5/5, raise 1: cap 5 -> 10, pay 5% -> 6%  1,000 Bananas', 'M-1: combo training 1, starts x1.0 -> x1.1  1 Sentences']);
+    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): pay raise, skill cap 5 -> 10, pay 5% -> 6%  1,000 Bananas', 'M-1: combo training, combo starts x1.0 -> x1.1, course 1  1 Sentences']);
     s.monkeys[0].skill = 0;
     expect(tools).toContain('[1] Buy a letter key you choose it (25 left) 1 Words\n'); // letters cost Words only
     s.letters.push('A');
