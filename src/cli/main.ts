@@ -17,7 +17,7 @@ import {
   startResearch,
   publishFolio,
   buyLevel,
-  buyPromotion,
+  buySeniority,
   levelCap,
   raiseOpen,
   isTypist,
@@ -222,7 +222,7 @@ import { createKeyStream } from './keys';
 import { labelPress, mouseOff, mouseOn, mousePress, parseMouse, targetAt, type MouseEvent } from './mouse';
 import { devTools } from '../game/dev';
 import { setLexicon } from '../game/grammar';
-import { cheapestHire, columnBox, hirePosts, keyBox, promptBox, menuBox, overlay, postName, renderCandidates, renderTemps, confirmBox, renderApplicants, renderNewspaper, renderNote, renderLetter, renderNightReport, newspaperTyped, renderManuscript, manuscriptTyped, renderPostPopup } from './hiring';
+import { columnBox, hirePosts, keyBox, promptBox, menuBox, overlay, postName, renderCandidates, renderTemps, confirmBox, renderApplicants, renderNewspaper, renderNote, renderLetter, renderNightReport, newspaperTyped, renderManuscript, manuscriptTyped, renderPostPopup } from './hiring';
 import { hatChoices, inventoryRows, itemName, renderHatPicker, renderInventory, renderMonkeyPicker, type Holder, type Item } from './inventory';
 import { renderLightsOff } from './office';
 import { renderRoster, shiftName, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from './roster';
@@ -419,7 +419,6 @@ function loadPlays(): PlayData[] {
 let hiring = false;
 let hiringTemps = false; // HR's list of temps, open (Justin, 2026-11-27: a menu of its own)
 let hiringManager = false; // the hire (HR's candidates, then the popup) is for a manager's chair
-let bossMenu = -1; // 'Promote or hire a manager': the popup asking which, open (its cursor) when 0 or more
 let keyMenu: { title: string; keys: [string, string][] } | null = null; // a popup of keys: a page's every key ([/]) or the roster's actions ([enter])
 let keyMenuCursor = -1;
 let pageMenu: Page | null = null; // the [tab] menu (a popup of every page), open: the page it was opened from
@@ -476,15 +475,6 @@ function startMove(i: number): void {
   message = '';
 }
 
-/** The choices of 'Promote or hire a manager'. */
-function bossChoices(): string[] {
-  const price = cheapestHire(state, undefined, true);
-  return [
-    `Promote one of your monkeys  ${dim('free')}`,
-    `Hire a new monkey as a manager  ${Number.isFinite(price) ? `from ${formatPrice(price)} ${theme.currency}` : dim('no free chair')}`,
-  ];
-}
-
 /** The department popup's lines. */
 function postPopup(): string[] {
   const c = choosingPost!;
@@ -502,7 +492,7 @@ function pickPost(p: Post): void {
   if (c.kind === 'move') {
     const name = monkeyName(state, c.monkey);
     const was = state.monkeys[c.monkey]?.manager ? departmentName(state, monkeyGenre(state, state.monkeys[c.monkey])) : '';
-    if (moveMonkeyTo(state, c.monkey, p.id)) message = was ? `${name} is no longer the ${was} manager and now works in ${postName(state, p)}. Its chair is open: Promote or hire a manager, in the shop.` : `${name} now works in ${postName(state, p)}.`;
+    if (moveMonkeyTo(state, c.monkey, p.id)) message = was ? `${name} is no longer the ${was} manager and now works in ${postName(state, p)}. Its chair is open: Promote to manager, in the shop.` : `${name} now works in ${postName(state, p)}.`;
     // The roster's cursor stays on the monkey that moved.
     rosterCursor = Math.max(0, rosterOrder(state).indexOf(c.monkey));
     choosingPost = null;
@@ -566,8 +556,10 @@ function buyItem(id: string): void {
     menuCursor = 0;
     message = '';
   } else if (id === 'boss') {
-    bossMenu = 0;
+    // 'Promote to manager' (Justin, 2026-12-04): managers come up from the ranks, so the item opens the typists to promote.
     message = '';
+    if (upgradeColumns(state, 'promote').cols.length === 0) message = 'No department has a typist to promote.';
+    else upgrading = { kind: 'promote', col: 0, row: 0 };
   } else if (id === 'assign') {
     if (!canSeatMonkey(state)) message = noSeatMessage();
     else if (assignMonkey(state)) welcome(state.monkeys.length - 1);
@@ -752,7 +744,7 @@ function newRoomMessage(room: Room): string {
     ...(lounge ? [`Its lounge is the ${roomName(state, lounge)}.`] : []),
     ...(room.kind === 'office' ? ["It comes with a manager's desk. Hire a manager in the Staff store."] : []),
     ...(room.kind === 'lab' ? ['Hire researchers for it in the Staff store.'] : []),
-    ...(room.kind === 'hr' ? ['Hire HR monkeys for it in the Staff store: Recruiters show and improve candidates, Negotiators talk prices and pay down.'] : []),
+    ...(room.kind === 'hr' ? [`Hire ${hr.name} monkeys for it in the Staff store: Recruiters show and improve candidates, Negotiators talk prices and pay down.`] : []),
     ...(room.kind === 'marketing' ? ['Hire marketing monkeys for it in the Staff store: they earn royalties on finished scenes and Folios.'] : []),
     ...(room.kind === 'library' ? [`Every finished play, text and Folio is shelved here. [i] on it to go in.${latinUnlocked(state) ? ' A book in Latin waits on its first shelf, and the Greek department is now the Classical department.' : ''}`] : []),
     ...(room.kind === 'codebreaking' ? ['Hire codebreakers for it in the Staff store: they try combinations on a safe you found.'] : []),
@@ -793,7 +785,6 @@ function goHome(): void {
   showingOffice = showingOptions = showingDictionary = showingSlots = showingInventory = showingLibrary = showingProfiles = false;
   namingProfile = deletingProfile = -1;
   readingBook = readingManagerBook = officeHelp = readingTelegrams = scriptShop = hiring = hiringTemps = hiringManager = false;
-  bossMenu = -1;
   pickingDyeColor = pickingDepartment = false;
   buyingRoom = '';
   upgrading = null;
@@ -816,7 +807,7 @@ function goHome(): void {
  * nothing under them moves.
  */
 function currentPage(drawn = false): Page | null {
-  const over = upgrading || bossMenu >= 0 || picker || choosingPost || keyMenu || pageMenu || pickerOpen() || namingMonkey >= 0 || confirmingFire;
+  const over = upgrading || picker || choosingPost || keyMenu || pageMenu || pickerOpen() || namingMonkey >= 0 || confirmingFire;
   if ((over && !drawn) || flipping || readingTelegrams || readingShelf || showingLibrary || pickingLetter || giving || hiring || hiringTemps) return null;
   if (confirmingReset || showingHelp || showingDev || showingKeys || showingSlots) return null;
   if (showingOffice) return readingBook || readingManagerBook || officeHelp ? null : 'office';
@@ -921,8 +912,8 @@ function buyUpgrade(i: number, act: UpgradeAct): string {
     }
     case 'level':
       return buyLevel(state, i) ? '' : `Not enough ${theme.currency}.`;
-    case 'promotion':
-      return buyPromotion(state, i) ? `${name} is promoted: ${jobTitle(m)} now.` : `Not enough ${theme.currency}.`;
+    case 'seniority':
+      return buySeniority(state, i) ? `${name} gains seniority: ${jobTitle(m)} now.` : `Not enough ${theme.currency}.`;
     default:
       return 'Temps can\'t be upgraded.';
   }
@@ -932,7 +923,7 @@ function buyTyping(i: number, what: 'skill' | 'typewriter'): string {
   const m = state.monkeys[i];
   const name = monkeyName(state, i);
   if (what === 'typewriter') {
-    if (!raiseOpen(m)) return `${name} needs a promotion before its next raise.`;
+    if (!raiseOpen(m)) return `${name} needs seniority before its next raise.`;
     return buyTypewriter(state, i) ? `${name} got a raise: ${isTypist(m) ? 'skill' : 'level'} cap ${isTypist(m) ? skillCap(m) : levelCap(m)}, paid ${Math.round(payShare(m) * 100)}% of what it earns.` : `Not enough ${theme.currency}.`;
   }
   if (m.skill >= skillCap(m)) return `${name} won't learn more without a raise.`;
@@ -1136,7 +1127,7 @@ function draw() {
   const upgrade = upgrading && (deptCells ? { cols: [{ heading: deptCells.heading, cells: deptCells.cells }] } : upgradeColumns(state, upgrading.kind));
   const upgradeTitle = deptCells ? 'Upgrade which monkey?' : upgrading?.kind === 'promote' ? 'Promote which monkey to manager?' : upgrading?.kind === 'manager' ? 'Upgrade which manager?' : upgrading?.kind === 'typewriter' ? 'Give a raise to which monkey?' : 'Faster typing for which monkey?';
   // The newspaper covers everything until a monkey is hired from it.
-  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : bossMenu >= 0 ? menuBox('Promote or hire a manager', bossChoices(), bossMenu) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
+  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
   // The popup's message wraps inside the popup's indent (see overlay).
   const box = popup && [...popup, ...(message && !pickerOpen() ? ['', ...wrapAnsi(` ${bold(message)}`, Math.max(20, columns - 4))] : [])];
   const full = wrapped(withNav);
@@ -1567,24 +1558,6 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
   if (!busy && ((str === 'o' && !onMap) || key.name === 'backspace')) {
     goHome();
     if (str === 'o') openOffice();
-    return draw();
-  }
-
-  // 'Promote or hire a manager' (Justin, 2026-11-25): [1] promotes a typist, [2] hires a new monkey into a manager's chair.
-  if (bossMenu >= 0) {
-    const n = bossChoices().length;
-    if (key.name === 'up' || key.name === 'down') {
-      bossMenu = (bossMenu + (key.name === 'up' ? n - 1 : 1)) % n;
-      return draw();
-    }
-    const row = key.name === 'return' || key.name === 'enter' ? bossMenu : str && /^[1-9]$/.test(str) ? Number(str) - 1 : -1;
-    bossMenu = -1;
-    message = '';
-    if (row === 1) startHire(true);
-    else if (row === 0) {
-      if (upgradeColumns(state, 'promote').cols.length === 0) message = 'No department without a manager has a typist to promote.';
-      else upgrading = { kind: 'promote', col: 0, row: 0 };
-    }
     return draw();
   }
 

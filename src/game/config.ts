@@ -230,7 +230,7 @@ export const typewriterKeys = {
  * should be able to be upgraded"): every staff monkey (R&D, HR, Marketing,
  * Codebreaking, Accounting) has a level, bought with Bananas one at a time.
  * Like a typist's skill, its raises cap it (typing.levelsPerTypewriter levels
- * a raise; see promotions). Each level makes it perLevel better at its job:
+ * a raise; see seniority). Each level makes it perLevel better at its job:
  * research speed, royalties, combinations tried, HR's effects; a clerk saves
  * clerkPerLevel more on its bills. Some research needs a researcher's level
  * (ResearchProject.level). Placeholders.
@@ -243,26 +243,41 @@ export const staffLevels = {
 };
 
 /**
- * Promotions (Justin, 2026-12-03: "every 5 pay raises you can promote them.
- * this is not the same as promoting to manager of a department, these
- * promotions will come with a slightly larger stat bonus or special effect
- * and a title change"). Every monkey but managers and temps: after
- * raisesPer raises it can be promoted (Bananas), and it needs that promotion
- * before its next raise. Each promotion puts the next of `ranks` before its
- * job's title (Senior Typist, Lead Researcher...; the last one stays) and
- * makes it better at its job: a typist types typingBonus faster, staff work
- * staffBonus better, a clerk saves clerkBonus more; a marketer instead
- * markets one more play (see marketing.playsEach). Placeholders.
+ * Seniority (Justin, 2026-12-03, called promotions until 2026-12-04: "every
+ * 5 pay raises you can promote them. this is not the same as promoting to
+ * manager of a department, these promotions will come with a slightly larger
+ * stat bonus or special effect and a title change"). Every monkey but
+ * managers and temps: after raisesPer raises it can gain seniority (Bananas),
+ * and it needs that before its next raise. Each step puts the next of `ranks`
+ * before its job's title (Senior Typist, Lead Researcher...; the last one
+ * stays) and makes it better at its job: a typist types typingBonus faster,
+ * staff work staffBonus better, a clerk saves clerkBonus more; a marketer
+ * instead markets one more play (see marketing.playsEach). Placeholders.
  */
-export const promotions = {
+export const seniority = {
   raisesPer: 5,
   baseCost: 3_000_000, // the first promotion lands at about 8-12 hours and opens hiring (Justin, 2026-12-03)
   costGrowth: 30,
-  ranks: ['', 'Senior', 'Lead', 'Head', 'Chief'],
+  ranks: ['', 'Senior', 'Lead', 'Head', 'Principal'], // not Chief: the C-suite comes later (Justin, 2026-12-04)
   typingBonus: 0.5,
   staffBonus: 0.25,
   clerkBonus: 0.05,
 };
+
+/**
+ * Tiers (Justin, 2026-12-04): a promotion moves a monkey up a tier, and a
+ * monkey can't work a job above its tier. Tier 1 is every staff job (typists
+ * and the staff departments), tier 2 a typing department's manager; a branch
+ * manager and executives come later. Hires start at tier 1, so managers come
+ * up from the ranks. A monkey promoted to tier n needs `seniority` seniority
+ * steps first (1 = Senior). A manager who steps down keeps its tier.
+ * Placeholders.
+ */
+export const tiers = [
+  { name: 'Staff', seniority: 0 },
+  { name: 'Manager', seniority: 1 },
+];
+
 
 /**
  * Each monkey has its own typing skill, trained one level at a time with
@@ -607,7 +622,7 @@ export interface ResearchProject {
   marketing?: number; // a marketing tactic: royalties up by this share
   bombe?: number; // the Bombe tests this share more settings a second
   needs?: 'marketing' | 'telegram' | 'hr' | 'safe' | 'library'; // listed only once there's a Marketing office, a telegram has come, there's an HR office, a safe has been found, or there's a Library
-  opens?: 'hr' | 'marketing' | 'codebreaking' | 'records'; // finishing it lets that department's room be built on the office map
+  opens?: 'hr' | 'marketing' | 'codebreaking' | 'records' | 'accounting'; // finishing it lets that department's room be built on the office map
   after?: string; // listed only once this project is done
   level?: number; // the lowest staff level a researcher on it can have (0 if not given)
   team?: number; // researchers it needs at once (1 if not given)
@@ -625,8 +640,10 @@ export const research = {
     // Departments (Justin, 2026-11-25): R&D opens first, with the first
     // manager; every other staff department's unlock makes its research
     // project show up, and finishing that lets its room be built.
-    { id: 'dept-hr', name: 'Human resources', text: 'Opens the HR Department.', hours: 8, cost: 10_000_000, opens: 'hr' },
+    { id: 'dept-hr', name: 'Monkey resources', text: 'Opens the Monkey Resources Department.', hours: 8, cost: 10_000_000, opens: 'hr' },
     // Marketing opens with the first Folio published, not research (Justin, 2026-12-03).
+    // Accounting is an early/mid game project after Monkey Resources (Justin, 2026-12-04): finishing it opens Accounting (state.accountingOpen).
+    { id: 'dept-accounting', name: 'Accounting', text: 'Opens the Accounting Department.', hours: 12, cost: 100_000_000, opens: 'accounting', after: 'dept-hr', level: 1 },
     { id: 'dept-codebreaking', name: 'Codebreaking', text: 'Opens the Codebreaking Department.', hours: 12, cost: 1e10, opens: 'codebreaking', needs: 'safe', level: 2 },
     { id: 'dept-records', name: 'Records', text: 'Opens the Records Department.', hours: 24, cost: 1e12, opens: 'records', needs: 'library', level: 5, team: 2 },
     { id: 'chairs', name: 'Ergonomic chairs', text: 'Monkeys tire 10% slower.', hours: 1, cost: 10_000, drain: 0.1 },
@@ -658,7 +675,8 @@ export const research = {
  */
 export const hr = {
   id: 'hr', // an HR monkey's department
-  name: 'HR',
+  name: 'Monkey Resources', // HR until 2026-12-04 (Justin)
+  short: 'MR', // where space is tight
   maxStaff: 5,
   happierEach: 0.02, // every HR monkey, whatever its role
   // Roles (Justin, 2026-12-03: "HR can have a few different roles"), chosen when hired or moved in (MonkeyState.duty):
@@ -863,7 +881,7 @@ export const enigma = {
  * marketing department be publishing the first play"): its office is built on
  * the office map, and marketing monkeys hired into it with a desk each, up to
  * maxStaff. Each marketer markets published Folios, playsEach of them, one
- * more with each promotion; each play is marketed by one marketer at most,
+ * more with each seniority step; each play is marketed by one marketer at most,
  * and marketers take the unmarketed ones on their own. A marketer at its desk
  * earns royalties every second (offline too): perLine for every line of
  * every play it markets. Marketing tactics researched in R&D raise royalties.
@@ -893,7 +911,7 @@ export const monkeyStats = {
   jobs: [
     { id: 'typing', name: 'Typing' },
     { id: 'managing', name: 'Managing' },
-    { id: 'hr', name: 'HR' },
+    { id: 'hr', name: 'MR' },
     { id: 'marketing', name: 'Marketing' },
     { id: 'research', name: 'Research' },
     { id: 'codebreaking', name: 'Codebreaking' },
@@ -1068,8 +1086,8 @@ export const rent = {
 /**
  * Accounting (Justin, 2026-12-03): a department that automates paying for
  * things: "paying monkey salary/signing checks, paying for rent, paying for
- * power, etc.". PREPARED ONLY: nothing opens it yet (state.accountingOpen
- * stays false until Justin picks how it unlocks). Once open it works like the
+ * power, etc.". The R&D project dept-accounting opens it (Justin, 2026-12-04:
+ * an early/mid game research unlock; state.accountingOpen). Once open it works like the
  * other staff departments (Justin, 2026-12-03: "accountant should get its own
  * room and hire like other staff departments"): its room is built on the
  * office map, and clerks are hired into it with a desk each, one for each
@@ -1208,7 +1226,7 @@ export const achievements: Achievement[] = [
   { id: 'first-name', name: "What's in a name?", text: 'Rename a monkey', stat: 'named', at: 1 },
   { id: 'first-manager', name: 'Middle management', text: 'Hire a manager', stat: 'managers', at: 1 },
   { id: 'first-researcher', name: 'Lab coats', text: 'Hire a researcher', stat: 'researchers', at: 1 },
-  { id: 'first-hr', name: 'Human resources', text: 'Hire an HR monkey', stat: 'hrStaff', at: 1 },
+  { id: 'first-hr', name: 'Monkey resources', text: 'Hire a Monkey Resources monkey', stat: 'hrStaff', at: 1 },
   { id: 'first-marketing', name: 'Now in paperback', text: 'Hire a marketing monkey', stat: 'marketers', at: 1 },
   { id: 'first-research', name: 'Eureka!', text: 'Finish a research project', stat: 'researched', at: 1 },
   { id: 'first-department', name: 'Expansion', text: 'Open a second department', stat: 'departments', at: 2 },

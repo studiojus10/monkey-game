@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accounting, accountingTraits, bank } from '../src/game/config';
-import { earnInterest, interestRaiseCost, interestRate, raiseInterest, signCheck, accountingRoom, assignClerk, buyRoom, canBuildAccounting, clerks, clerkDiscount, deskOf, giveDuties, hireFor, posts, workRoom, clerkFor, isClerk, isTypist, jobOf, openDuties, runAccounting, traitOf } from '../src/game/logic';
+import { dutyOpen, earnInterest, interestRaiseCost, interestRate, raiseInterest, signCheck, accountingRoom, assignClerk, buyRoom, canBuildAccounting, clerks, clerkDiscount, deskOf, giveDuties, hireFor, posts, workRoom, clerkFor, isClerk, isTypist, jobOf, openDuties, runAccounting, traitOf } from '../src/game/logic';
 import { boughtFor, buyFromBank, creditsFor, sellToBank } from '../src/game/bank';
 import { deserialize, serialize } from '../src/game/save';
 import { createMonkey } from '../src/game/state';
@@ -14,7 +14,7 @@ function withAccounting() {
   return s;
 }
 
-describe('Accounting (prepared, not reachable yet)', () => {
+describe('Accounting (opened by an R&D project)', () => {
   it('starts closed, and nothing can be assigned while closed', () => {
     const s = startedGame();
     expect(s.accountingOpen).toBe(false);
@@ -23,9 +23,27 @@ describe('Accounting (prepared, not reachable yet)', () => {
     expect(runAccounting(s)).toBe(0);
   });
 
+  it('opens when R&D finishes its project, a step after Monkey Resources', async () => {
+    const { research } = await import('../src/game/config');
+    const { advanceResearch, projectsLeft } = await import('../src/game/logic');
+    const s = startedGame();
+    const p = research.projects.find((q) => q.opens === 'accounting')!;
+    expect(p.after).toBe('dept-hr');
+    expect(projectsLeft(s)).not.toContain(p);
+    s.researched.push('dept-hr');
+    expect(projectsLeft(s)).toContain(p);
+    s.researching[p.id] = p.hours * 3600; // all its hours done
+    advanceResearch(s, 0.001);
+    expect(s.accountingOpen).toBe(true);
+    expect(canBuildAccounting(s)).toBe(true);
+  });
+
   it('one clerk per duty: the clerk leaves typing for Accounting', () => {
     const s = withAccounting();
-    expect(openDuties(s)).toEqual(accounting.duties.map((d) => d.id));
+    expect(openDuties(s)).toEqual(['payroll', 'rent']); // no power bill yet, and the Banker waits for the Bank
+    expect(assignClerk(s, 1, 'banking', () => 0.5)).toBe(false);
+    s.bankOpen = true;
+    expect(openDuties(s)).toEqual(['payroll', 'rent', 'banking']);
     expect(assignClerk(s, 1, 'payroll', () => 0.5)).toBe(true);
     const m = s.monkeys[1];
     expect(isClerk(m) && !isTypist(m)).toBe(true);
@@ -70,8 +88,8 @@ describe('Accounting (prepared, not reachable yet)', () => {
   it('gets its own room and hires like the other staff departments: one clerk per duty', () => {
     const s = startedGame(0);
     s.sentences = s.currency = 1e15;
-    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
-    expect(canBuildAccounting(s)).toBe(false); // closed: nothing opens it yet
+    s.monkeys[0].seniority = 1; // hiring opens with the first seniority step
+    expect(canBuildAccounting(s)).toBe(false); // closed until R&D finishes its project
     expect(buyRoom(s, 'accounting')).toBe(false);
     expect(posts(s).some((p) => p.id === accounting.id)).toBe(false);
     s.accountingOpen = true;
@@ -80,8 +98,8 @@ describe('Accounting (prepared, not reachable yet)', () => {
     expect(canBuildAccounting(s)).toBe(false);
     s.applicants = [];
     const post = () => posts(s).find((p) => p.id === accounting.id)!;
-    expect(post().max).toBe(accounting.duties.length);
-    for (const d of accounting.duties) {
+    expect(post().max).toBe(2); // payroll and rent: power and banking wait
+    for (const d of accounting.duties.filter((d) => dutyOpen(s, d.id))) {
       expect(hireFor(s, post())).toBe(true);
       const i = s.monkeys.length - 1;
       expect(s.monkeys[i].duty).toBe(d.id);
@@ -91,7 +109,7 @@ describe('Accounting (prepared, not reachable yet)', () => {
     }
     expect(post().blocked).toBe('full');
     expect(hireFor(s, post())).toBe(false);
-    expect(clerks(s)).toHaveLength(accounting.duties.length);
+    expect(clerks(s)).toHaveLength(2); // payroll and rent
   });
 
   it('a clerk moved in without a duty gets the first free one', () => {

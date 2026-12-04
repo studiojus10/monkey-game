@@ -1,5 +1,5 @@
 import { GAME_VERSION } from '../version';
-import { accounting, records, staffLevels, promotions as promotionRules, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
+import { accounting, records, staffLevels, seniority as seniorityRules, tiers, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, combo, opening, workday, payroll } from '../game/config';
 import {
   availableKeys,
   folioMultiplier,
@@ -87,7 +87,7 @@ import {
   raiseOpen,
   jobTitle,
   levelCost,
-  promotionCost,
+  seniorityCost,
   researchBlocker,
   researchers,
   researchTeam,
@@ -633,7 +633,7 @@ function latelyLines(state: GameState, message: string, columns = 0, news = late
     ...payrollNews(state),
     ...(departmentPicks(state) > 0 && departmentGenres(state).length > 0 ? ['* You can open a new department in the Staff store.'] : []),
     ...(canBuildLab(state) ? ['* You can build an R&D lab on the office map ([o], then [n]).'] : []),
-    ...(canBuildHR(state) ? [`* You can build an ${hr.name} Department on the office map ([o], then [n]).`] : []),
+    ...(canBuildHR(state) ? [`* You can build a ${hr.name} Department on the office map ([o], then [n]).`] : []),
     ...state.playsDone.filter((id) => canPublish(state, id)).slice(0, 1).map((id) => `* ${getPlay(id)?.title ?? id} is finished: publish it as a Folio from its script page.`),
     ...(canBuildMarketing(state) ? [`* You can build a ${marketing.name} Department on the office map ([o], then [n]).`] : []),
     ...(canBuildCodebreaking(state) ? [`* You can build a ${codebreaking.name} Department on the office map ([o], then [n]).`] : []),
@@ -957,22 +957,22 @@ function levelEffect(m: MonkeyState): string {
   return `${Math.round(staffLevels.clerkPerLevel * 100)}% off its bills`;
 }
 
-/** What a monkey's next promotion does besides its title (see promotions in config.ts). */
-function promotionEffect(m: MonkeyState): string {
+/** What a monkey's next seniority step does besides its title (see seniority in config.ts). */
+function seniorityEffect(m: MonkeyState): string {
   if (isMarketer(m)) return 'markets one more play';
-  if (isClerk(m)) return `${Math.round(promotionRules.clerkBonus * 100)}% more off its bills`;
-  if (hasStaffLevel(m)) return `${Math.round(promotionRules.staffBonus * 100)}% better at its job`;
-  return `types ${Math.round(promotionRules.typingBonus * 100)}% faster`;
+  if (isClerk(m)) return `${Math.round(seniorityRules.clerkBonus * 100)}% more off its bills`;
+  if (hasStaffLevel(m)) return `${Math.round(seniorityRules.staffBonus * 100)}% better at its job`;
+  return `types ${Math.round(seniorityRules.typingBonus * 100)}% faster`;
 }
 
-/** What an Upgrades cell buys: a typist's skill or raise, a manager's bonus or word slot, a staff monkey's level or promotion; none for a temp. */
-export type UpgradeAct = 'skill' | 'raise' | 'manager' | 'slot' | 'level' | 'promotion' | 'none';
+/** What an Upgrades cell buys: a typist's skill or raise, a manager's bonus or word slot, a staff monkey's level or seniority; none for a temp. */
+export type UpgradeAct = 'skill' | 'raise' | 'manager' | 'slot' | 'level' | 'seniority' | 'none';
 
 /**
  * The Upgrades popup for one department: a cell for each monkey (two for a
  * manager: its bonus and a word slot) saying what it gets and the price,
  * green when you can buy it. At its level cap a monkey's cell is its raise or
- * promotion instead (Justin, 2026-12-03: "levels should be capped at intervals
+ * seniority step instead (Justin, 2026-12-03: "levels should be capped at intervals
  * with promotions allowing for further upgrades").
  */
 export function upgradeCells(state: GameState, dept: string): { heading: string; cells: string[][]; who: { i: number; act: UpgradeAct; can: boolean }[] } {
@@ -1004,16 +1004,16 @@ export function upgradeCells(state: GameState, dept: string): { heading: string;
       who.push({ i, act: 'slot', can });
       can = false;
     } else if (hasStaffLevel(m) || isTypist(m)) {
-      // A level (a typist's skill) up to its raises' cap, then a raise, then after every promotions.raisesPer raises a promotion.
+      // A level (a typist's skill) up to its raises' cap, then a raise, then after every seniority.raisesPer raises a seniority step.
       const staff = hasStaffLevel(m);
       const level = staff ? m.level : m.skill;
       const cap = staff ? levelCap(m) : skillCap(m);
       const who1 = `${name} (${jobTitle(m)})`;
-      const act: UpgradeAct = level < cap ? (staff ? 'level' : 'skill') : raiseOpen(m) ? 'raise' : 'promotion';
+      const act: UpgradeAct = level < cap ? (staff ? 'level' : 'skill') : raiseOpen(m) ? 'raise' : 'seniority';
       if (act === 'level') cells.push([priced(`${who1}: level ${level}/${cap}, ${levelEffect(m)}`, levelCost(m), state.currency, theme.currency)]);
       else if (act === 'skill') cells.push([priced(`${who1}: skill ${level}/${cap}, ${monkeySpeed(state, m).toFixed(2)} -> ${monkeySpeed(state, m, m.skill + 1).toFixed(2)}/s`, typingUpgradeCost(m.skill), state.currency, theme.currency)]);
       else if (act === 'raise') cells.push([priced(`${who1}: ${staff ? 'level' : 'skill'} ${level}/${cap}, raise ${m.typewriter + 1}: cap ${cap} -> ${cap + typing.levelsPerTypewriter}, pay ${raiseText(m)}`, typewriterCost(m), state.currency, theme.currency)]);
-      else cells.push([priced(`${who1}: ${m.typewriter} raises, promote to ${jobTitle({ ...m, promotions: m.promotions + 1 })}: ${promotionEffect(m)}${hiringOpen(state) ? '' : ', opens hiring'}`, promotionCost(m), state.currency, theme.currency)]);
+      else cells.push([priced(`${who1}: ${m.typewriter} raises, seniority: ${jobTitle({ ...m, seniority: m.seniority + 1 })}: ${seniorityEffect(m)}${hiringOpen(state) ? '' : ', opens hiring'}`, seniorityCost(m), state.currency, theme.currency)]);
       who.push({ i, act, can });
       can = false;
     }
@@ -1034,7 +1034,7 @@ function cheapestUpgrade(state: GameState, dept: string): number {
       if (isTemp(m) || m.manager) return Infinity;
       if (!hasStaffLevel(m) && !isTypist(m)) return Infinity;
       if (hasStaffLevel(m) ? m.level < levelCap(m) : m.skill < skillCap(m)) return hasStaffLevel(m) ? levelCost(m) : typingUpgradeCost(m.skill);
-      return raiseOpen(m) ? typewriterCost(m) : promotionCost(m);
+      return raiseOpen(m) ? typewriterCost(m) : seniorityCost(m);
     }),
   );
 }
@@ -1111,13 +1111,12 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
       const nextStart = comboStartCost(state.comboStartLevel);
       const open = departmentGenres(state);
       // Every hire is one item (Justin, 2026-10-18): the department is chosen after, in a popup, each with its own price.
-      // Managers' chairs are hired from their own item, with promotions (Justin, 2026-11-25).
+      // Managers come up from the ranks: their own item promotes a typist (Justin, 2026-11-25; hires stopped 2026-12-04, tiers).
       const typingPosts = posts(state).filter((p) => p.job !== 'managing');
       const free = typingPosts.filter((p) => !p.blocked);
       const chairs = posts(state).filter((p) => p.job === 'managing' && p.have === 0);
       const freeChairs = chairs.filter((p) => !p.blocked);
       const promotable = state.monkeys.some((_, i) => !promoteBlocker(state, i) || canSwapManager(state, i));
-      const chairPrice = Math.min(...freeChairs.map((p) => postCost(state, p)));
       const cheapest = Math.min(...free.map((p) => postCost(state, p)));
       const hireItem: ShopItem = {
         id: 'hire',
@@ -1143,11 +1142,9 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
           ? [
               {
                 id: 'boss',
-                text: 'Promote or hire a manager',
-                effect: 'promote a typist for free, or hire a new monkey into a manager\'s chair',
-                ...(freeChairs.length > 0 || promotable
-                  ? { star: promotable || state.currency >= chairPrice, ...(freeChairs.length > 0 ? { cost: [[chairPrice, 'currency']] as [number, Currency][], costFrom: true } : {}) }
-                  : { blocked: chairs[0].blocked }),
+                text: 'Promote to manager',
+                effect: `free; a typist needs to be ${seniorityRules.ranks[tiers[1].seniority]} first`,
+                ...(promotable ? { star: true } : { blocked: freeChairs.length > 0 ? `no ${seniorityRules.ranks[tiers[1].seniority]} typist` : chairs[0]?.blocked ?? 'no free chair' }),
               } as ShopItem,
             ]
           : []),

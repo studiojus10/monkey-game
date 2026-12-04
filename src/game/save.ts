@@ -14,7 +14,7 @@ import { replacedTexts, textMap } from './replacedTexts';
  * Version 2 had one chosen play (`play`) and pins as line numbers in it; it
  * loads as owning that whole play.
  */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 interface SaveFile {
   version: number; // the save format (SAVE_VERSION)
@@ -163,6 +163,17 @@ export const migrations: Record<number, (s: RawState) => void> = {
     delete s.researchProgress;
     for (const m of (Array.isArray(s.monkeys) ? s.monkeys : []) as { department?: unknown; project?: unknown }[]) if (m && m.department === research.id && id) m.project = id;
   },
+  // Format 11 (Justin, 2026-12-04): the old promotions (one every 5 raises)
+  // are now seniority, and a promotion moves a monkey up a tier: managers
+  // are tier 2, everyone else tier 1.
+  10: (s) => {
+    for (const m of (Array.isArray(s.monkeys) ? s.monkeys : []) as { promotions?: unknown; seniority?: unknown; manager?: unknown; tier?: unknown }[]) {
+      if (!m) continue;
+      m.seniority = typeof m.promotions === 'number' ? m.promotions : 0;
+      delete m.promotions;
+      m.tier = m.manager === true ? 2 : 1;
+    }
+  },
 };
 
 /** A save's versions (format and game), or null if it isn't a save. Saves from before game versions say ''. */
@@ -260,7 +271,8 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       number: Math.max(0, Math.floor(num(m?.number, 0))),
       duty: (m?.department === accounting.id && accounting.duties.some((d) => d.id === m?.duty)) || (m?.department === hr.id && hr.roles.some((r) => r.id === m?.duty)) ? str(m?.duty) : '',
       level: Math.max(0, Math.floor(num(m?.level, 0))),
-      promotions: Math.max(0, Math.floor(num(m?.promotions, 0))),
+      seniority: Math.max(0, Math.floor(num(m?.seniority, 0))),
+      tier: Math.max(m?.manager === true ? 2 : 1, Math.floor(num(m?.tier, 1))),
       markets: m?.department === 'marketing' ? strings(m?.markets) : [],
       payCut: Math.min(hr.maxPayCut, Math.max(0, num(m?.payCut, 0))),
       project: m?.department === research.id && research.projects.some((p) => p.id === m?.project) ? str(m?.project) : '',

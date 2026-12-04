@@ -512,7 +512,7 @@ describe('monkeys', () => {
     chooseFirstLetter(s, 'i');
     s.freeLetters = 0;
     s.currency = 1e30;
-    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
+    s.monkeys[0].seniority = 1; // hiring opens with the first seniority step
     expect(buyMonkey(s)).toBe(true);
     expect(s.freeLetters).toBe(1);
     expect(s.letterGiftFor).toBe('hiring a monkey');
@@ -526,7 +526,7 @@ describe('monkeys', () => {
     chooseFirstLetter(s, 'i');
     s.sentences = 1e12;
     s.lines = 1e12;
-    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
+    s.monkeys[0].seniority = 1; // hiring opens with the first seniority step
     expect(buyMonkey(s)).toBe(false); // Sentences and Lines don't buy monkeys
     s.sentences = 0;
     s.currency = monkeyCost(0);
@@ -543,7 +543,7 @@ describe('monkeys', () => {
     s.letters = ['A'];
     s.departments = ['comedy', 'tragedy'];
     s.currency = s.sentences = 1e30;
-    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
+    s.monkeys[0].seniority = 1; // hiring opens with the first seniority step
     roomFor(s, 'comedy');
     roomFor(s, 'tragedy');
     expect(nextMonkeyCost(s, 'comedy')).toBe(monkeyCost(0));
@@ -846,7 +846,7 @@ describe('word slots', () => {
     setWordList(['AY', 'MY', 'LORD', 'NO', 'IS', 'THE']);
     const s = startedGame(0);
     s.letters = [...letters];
-    s.monkeys.push({ ...createMonkey(), manager: true }); // slots are a manager's
+    s.monkeys.push({ ...createMonkey(), manager: true, tier: 2 }); // slots are a manager's
     return s;
   };
 
@@ -871,7 +871,7 @@ describe('word slots', () => {
   it("go with a manager who is demoted, swapped or let go; a new manager starts with no upgrades", () => {
     const s = setup();
     try {
-      for (let k = 0; k < 2; k++) s.monkeys.push({ ...createMonkey() });
+      for (let k = 0; k < 2; k++) s.monkeys.push({ ...createMonkey(), seniority: 1 });
       const boss = s.monkeys[1];
       boss.managerLevel = 3;
       s.lines = 100;
@@ -1365,7 +1365,7 @@ describe('department limits and slots', () => {
     try {
       setPlays([comedy, tragedy]);
       const s = startedGame(0);
-    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
+    s.monkeys[0].seniority = 1; // hiring opens with the first seniority step
       s.departments = ['comedy'];
       s.letters = ['A'];
       s.lines = 1e9;
@@ -1627,7 +1627,7 @@ describe('office space', () => {
     s.letters = ['A'];
     s.lines = 1e9;
     s.currency = s.sentences = 1e30;
-    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
+    s.monkeys[0].seniority = 1; // hiring opens with the first seniority step
     expect(s.office).toHaveLength(1);
     expect(s.office[0].cells).toHaveLength(office.starterWidth * office.starterHeight);
     expect(roomDesks(s, s.office[0])).toHaveLength(1);
@@ -1758,7 +1758,7 @@ describe('office space', () => {
       setPlays([comedy, tragedy]);
       const s = startedGame(0);
       s.letters = ['A'];
-    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
+    s.monkeys[0].seniority = 1; // hiring opens with the first seniority step
       s.lines = 1e9;
       s.currency = s.sentences = 1e30;
       expect(openDepartment(s, 'comedy')).toBe(true);
@@ -1783,7 +1783,7 @@ describe('office space', () => {
       setPlays([comedy, tragedy]);
       const s = startedGame(0);
       s.letters = ['A'];
-    s.monkeys[0].promotions = 1; // hiring opens with the first promotion
+    s.monkeys[0].seniority = 1; // hiring opens with the first seniority step
       s.currency = s.sentences = 1e30;
       expect(openDepartment(s, 'comedy')).toBe(true);
       s.departments.push('tragedy');

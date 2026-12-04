@@ -51,7 +51,7 @@ export function renderCandidates(state: GameState, message = '', columns = 0, cu
   return [
     titleBar(state, managers ? 'Hiring a manager' : 'Hiring a monkey', columns),
     '',
-    dim(` ${hr.name} found these monkeys, priced by speed, stamina and feeling about the job.`),
+    dim(` ${hr.name} found these monkeys, priced by speed, stamina and job feeling.`),
     dim(` Lowest price in ${theme.currency} of any department; pick the department next.`),
     '',
     dim(['    ', 'SPEED ', 'STAMINA ', 'LIKES BEST         ', 'TRAIT          ', 'PRICE FROM'].join(' ')),
@@ -109,7 +109,7 @@ export function renderTemps(state: GameState, message = '', columns = 0, cursor 
   return [
     titleBar(state, 'Hiring a temp', columns),
     '',
-    dim(` ${hr.name} found these temps: strong typists for ${formatDuration(hr.tempHours * 3600)}, already highly skilled.`),
+    dim(` ${hr.name} found these temps: strong typists for ${formatDuration(hr.tempHours * 3600)}, highly skilled.`),
     dim(` Each costs ${Math.round(hr.tempShare * 100)}% of the ${theme.currency} it should make at today's rate; temps can't be upgraded.`),
     '',
     dim(['    ', 'SPEED ', 'STAMINA ', 'TRAIT          ', 'SKILL       ', 'SHOULD MAKE ', 'PRICE'].join(' ')),

@@ -43,7 +43,8 @@ import {
   traits,
   accounting as accountingRules,
   staffLevels,
-  promotions as promotionRules,
+  seniority as seniorityRules,
+  tiers,
   accountingTraits,
   traitRules,
   workday,
@@ -235,32 +236,49 @@ export function levelCost(m: MonkeyState): number {
   return Math.ceil(staffLevels.baseCost * Math.pow(staffLevels.costGrowth, m.level));
 }
 
-/** Whether a monkey can get another raise before its next promotion (promotions.raisesPer raises each). */
+/** Whether a monkey can get another raise before its next seniority step (seniority.raisesPer raises each). */
 export function raiseOpen(m: MonkeyState): boolean {
-  return m.typewriter < (m.promotions + 1) * promotionRules.raisesPer;
+  return m.typewriter < (m.seniority + 1) * seniorityRules.raisesPer;
 }
 
-/** Whether a monkey has had the raises for its next promotion (not to manager; managers and temps get none). */
-export function promotionDue(m: MonkeyState): boolean {
+/** Whether a monkey has had the raises for its next seniority step (managers and temps get none). */
+export function seniorityDue(m: MonkeyState): boolean {
   return !m.manager && !isTemp(m) && !raiseOpen(m);
 }
 
-/** Bananas for a monkey's next promotion. */
-export function promotionCost(m: MonkeyState): number {
-  return Math.ceil(promotionRules.baseCost * Math.pow(promotionRules.costGrowth, m.promotions));
+/** Bananas for a monkey's next seniority step. */
+export function seniorityCost(m: MonkeyState): number {
+  return Math.ceil(seniorityRules.baseCost * Math.pow(seniorityRules.costGrowth, m.seniority));
 }
 
-/** How much better a staff monkey is at its job: perLevel per level, and staffBonus per promotion (a marketer's promotions market more plays instead). */
+/** How much better a staff monkey is at its job: perLevel per level, and staffBonus per seniority step (a marketer's seniority markets more plays instead). */
 export function levelFactor(m: MonkeyState): number {
-  return (1 + staffLevels.perLevel * m.level) * (isMarketer(m) || isClerk(m) ? 1 : 1 + promotionRules.staffBonus * m.promotions);
+  return (1 + staffLevels.perLevel * m.level) * (isMarketer(m) || isClerk(m) ? 1 : 1 + seniorityRules.staffBonus * m.seniority);
 }
 
-/** A monkey's title: its rank (one per promotion) and its job (Senior Typist, Lead Researcher, Head Recruiter...). */
+/** A monkey's title: its rank (one per seniority step) and its job (Senior Typist, Lead Researcher, Head Recruiter...). */
 export function jobTitle(m: MonkeyState): string {
   if (m.manager) return 'Manager';
   const job = isResearcher(m) ? 'Researcher' : isHR(m) ? (hr.roles.find((r) => r.id === hrRole(m))?.name ?? 'Recruiter') : isMarketer(m) ? 'Marketer' : isCodebreaker(m) ? 'Codebreaker' : isClerk(m) ? (accountingRules.duties.find((d) => d.id === m.duty)?.name ?? 'Clerk') : isRecorder(m) ? 'Records clerk' : 'Typist';
-  const rank = promotionRules.ranks[Math.min(m.promotions, promotionRules.ranks.length - 1)];
+  const rank = seniorityRules.ranks[Math.min(m.seniority, seniorityRules.ranks.length - 1)];
   return rank ? `${rank} ${job.charAt(0).toLowerCase() === job.charAt(0) ? job : job.charAt(0).toLowerCase() + job.slice(1)}`.replace(/^(\w+) (\w)/, (_, r: string, c: string) => `${r} ${c.toUpperCase()}`) : job;
+}
+
+/** A tier's name (see tiers in config.ts): Staff, Manager. */
+export function tierName(tier: number): string {
+  return tiers[Math.min(Math.max(tier, 1), tiers.length) - 1].name;
+}
+
+/**
+ * Why a monkey can't be promoted to `tier` ('' if it can, Justin 2026-12-04):
+ * it's there already, or it has the seniority the tier asks for.
+ */
+export function tierBlocker(m: MonkeyState, tier: number): string {
+  if (m.tier >= tier) return '';
+  const need = tiers[tier - 1]?.seniority ?? Infinity;
+  if (m.seniority >= need) return '';
+  const rank = seniorityRules.ranks[Math.min(need, seniorityRules.ranks.length - 1)];
+  return `needs to be ${rank} first`;
 }
 
 /** Buys staff monkey `index` its next level, up to its raises' cap. */
@@ -272,24 +290,24 @@ export function buyLevel(state: GameState, index: number): boolean {
   return true;
 }
 
-/** Promotes monkey `index` once it has the raises (Justin, 2026-12-03): a new title, a bonus, and room for the next raises. */
-export function buyPromotion(state: GameState, index: number): boolean {
+/** Gives monkey `index` its next seniority step once it has the raises (Justin, 2026-12-03): a new title, a bonus, and room for the next raises. */
+export function buySeniority(state: GameState, index: number): boolean {
   const m = state.monkeys[index];
-  if (!m || !promotionDue(m) || state.currency < promotionCost(m)) return false;
+  if (!m || !seniorityDue(m) || state.currency < seniorityCost(m)) return false;
   const hiringOpenBefore = hiringOpen(state);
-  state.currency -= promotionCost(m);
-  m.promotions++;
-  if (!hiringOpenBefore) announce(state, 'A promotion! Word gets around: you can hire monkeys now.');
+  state.currency -= seniorityCost(m);
+  m.seniority++;
+  if (!hiringOpenBefore) announce(state, 'A senior monkey! Word gets around: you can hire monkeys now.');
   return true;
 }
 
 /**
- * Hiring for Bananas opens with the first promotion (Justin, 2026-12-03):
+ * Hiring for Bananas opens with the first seniority step (Justin, 2026-12-03):
  * the first monkey has to earn one before a second can be hired. Games that
  * already have more than one monkey keep hiring.
  */
 export function hiringOpen(state: GameState): boolean {
-  return state.monkeys.length > 1 || state.monkeys.some((m) => m.promotions > 0);
+  return state.monkeys.length > 1 || state.monkeys.some((m) => m.seniority > 0);
 }
 
 /** Whether a monkey works in Accounting (see accounting in config.ts). */
@@ -431,7 +449,7 @@ export function speedMultiplier(state: GameState): number {
 
 /** Letters per second for a monkey, from its typing skill and act bonuses. */
 export function monkeySpeed(state: GameState, m: MonkeyState, skill = m.skill): number {
-  return lettersPerSecond(skill) * (1 + promotionRules.typingBonus * m.promotions) * speedMultiplier(state) * (1 + wearing(m, 'speed')) * (1 + traitBonus(state, m, 'speed')) * (m.speedStat || 1) * (1 + jobBonus(m)) * (1 + roomEffect(state, m, 'speed')) * performerFactor(m) * (1 + mood(state, m));
+  return lettersPerSecond(skill) * (1 + seniorityRules.typingBonus * m.seniority) * speedMultiplier(state) * (1 + wearing(m, 'speed')) * (1 + traitBonus(state, m, 'speed')) * (m.speedStat || 1) * (1 + jobBonus(m)) * (1 + roomEffect(state, m, 'speed')) * performerFactor(m) * (1 + mood(state, m));
 }
 
 /** The game clock's minute of the day (0-1439), see workday. */
@@ -694,9 +712,14 @@ export function giveDuties(state: GameState, rng: Rng = Math.random): void {
   }
 }
 
+/** Whether a duty can be taken now: the power clerk waits for a power bill, the Banker for the Bank (Justin, 2026-12-04: Accounting opens before the Bank). */
+export function dutyOpen(state: GameState, duty: string): boolean {
+  return duty === 'power' ? false : duty === 'banking' ? state.bankOpen : true;
+}
+
 /** Duties with no clerk yet, while Accounting is open. */
 export function openDuties(state: GameState): string[] {
-  return state.accountingOpen ? accountingRules.duties.filter((d) => !clerkFor(state, d.id)).map((d) => d.id) : [];
+  return state.accountingOpen ? accountingRules.duties.filter((d) => dutyOpen(state, d.id) && !clerkFor(state, d.id)).map((d) => d.id) : [];
 }
 
 /**
@@ -708,7 +731,7 @@ export function openDuties(state: GameState): string[] {
  */
 export function assignClerk(state: GameState, index: number, duty: string, rng: Rng): boolean {
   const m = state.monkeys[index];
-  if (!state.accountingOpen || !m || m.manager || isTemp(m) || !accountingRules.duties.some((d) => d.id === duty)) return false;
+  if (!state.accountingOpen || !m || m.manager || isTemp(m) || !accountingRules.duties.some((d) => d.id === duty) || !dutyOpen(state, duty)) return false;
   if (clerkFor(state, duty) && clerkFor(state, duty) !== m) return false;
   m.department = accountingRules.id;
   m.duty = duty;
@@ -733,7 +756,7 @@ export function drawAccountingTrait(rng: Rng): string {
 export function clerkDiscount(m: MonkeyState): number {
   const t = accountingTraits.find((x) => x.id === m.trait);
   const trait = t && (!t.duties || t.duties.includes(m.duty)) ? (t.discount ?? 0) : 0;
-  const d = trait + accountingRules.feelingDiscount * jobFeeling(m, accountingRules.id).bonus + staffLevels.clerkPerLevel * m.level + promotionRules.clerkBonus * m.promotions;
+  const d = trait + accountingRules.feelingDiscount * jobFeeling(m, accountingRules.id).bonus + staffLevels.clerkPerLevel * m.level + seniorityRules.clerkBonus * m.seniority;
   return Math.max(-accountingRules.maxDiscount, Math.min(accountingRules.maxDiscount, d));
 }
 
@@ -2812,27 +2835,28 @@ export function managerCost(state: GameState, genre: Genre): number {
   return nextMonkeyCost(state, genre);
 }
 
-/** Hires a manager for a department, into the manager's desk in its office (see managerBlocker). */
+/** Hires a manager from outside, into the manager's desk in its office (see managerBlocker): only the simulator and tests since tiers; the shop promotes managers from the ranks (Justin, 2026-12-04). */
 export function hireManager(state: GameState, genre: Genre | undefined, from?: number): boolean {
   if (!genre || managerBlocker(state, genre)) return false;
   const cost = hirePrice(state, managerCost(state, genre), 'managing', from);
   if (state.currency < cost || state.letters.length === 0) return false;
   state.currency -= cost;
   state.monkeysBought.boss = (state.monkeysBought.boss ?? 0) + 1;
-  addMonkey(state, { ...takeCandidate(state, from), department: genre, manager: true });
+  addMonkey(state, { ...takeCandidate(state, from), department: genre, manager: true, tier: 2 });
   manage(state);
   return true;
 }
 
 /**
  * Why a typing monkey can't be promoted to its department's manager ('' if it
- * can): the same needs as hiring one (see managerBlocker). Temps can't be promoted.
+ * can): the same needs as hiring one (see managerBlocker), and the seniority
+ * tier 2 asks for (see tierBlocker). Temps can't be promoted.
  */
 export function promoteBlocker(state: GameState, index: number): string {
   const m = state.monkeys[index];
   if (!m || !isTypist(m)) return 'not a typist';
   if (isTemp(m)) return "temps can't be promoted";
-  return managerBlocker(state, monkeyGenre(state, m));
+  return managerBlocker(state, monkeyGenre(state, m)) || tierBlocker(m, 2);
 }
 
 /**
@@ -2845,6 +2869,7 @@ export function promoteMonkey(state: GameState, index: number): boolean {
   const m = state.monkeys[index];
   removeDesk(state, index);
   m.manager = true;
+  m.tier = Math.max(m.tier, 2);
   m.managerLevel = 0;
   m.sentenceStreak = 0;
   m.pending = '';
@@ -2900,6 +2925,7 @@ export function toggleManager(state: GameState, index: number): boolean {
   }
   if (!canPromote(state, index)) return false;
   m.manager = true;
+  m.tier = Math.max(m.tier, 2);
   m.pending = '';
   m.progress = 0;
   manage(state);
@@ -3561,6 +3587,7 @@ export function advanceResearch(state: GameState, seconds: number): void {
     state.researching[id] += researchRate(state, id) * seconds;
     if (state.researching[id] < p.hours * 3600) continue;
     state.researched.push(p.id);
+    if (p.opens === 'accounting') state.accountingOpen = true;
     delete state.researching[id];
     for (const i of researchTeam(state, id)) state.monkeys[i].project = '';
     if (p.opens) announce(state, `R&D finished ${p.name}: build its department on the office map.`);
@@ -3838,9 +3865,9 @@ export function publishFolio(state: GameState, id: string): boolean {
   return true;
 }
 
-/** How many plays a marketer can market: playsEach, and one more for each promotion (Justin, 2026-12-03). */
+/** How many plays a marketer can market: playsEach, and one more for each seniority step (Justin, 2026-12-03). */
 export function playsFor(m: MonkeyState): number {
-  return marketing.playsEach + m.promotions;
+  return marketing.playsEach + m.seniority;
 }
 
 /** Published plays no marketer markets yet. */
@@ -3920,8 +3947,8 @@ export function hrCost(state: GameState): number {
 /** Why an HR monkey can't be hired right now, money aside ('' if one can). */
 export function hrBlocker(state: GameState): string {
   const room = hrRoom(state);
-  if (!room) return 'HR Department needed';
-  if (hrStaff(state).length >= hr.maxStaff) return 'HR full';
+  if (!room) return `${hr.name} Department needed`;
+  if (hrStaff(state).length >= hr.maxStaff) return `${hr.short} full`;
   return freeSquares(state, room).length > 0 ? '' : 'desk needed';
 }
 
@@ -4195,7 +4222,7 @@ export function posts(state: GameState, managing = true): Post[] {
     ...(marketingRoom(state) ? [{ id: marketing.id, job: 'marketing' as Job, have: marketers(state).length, max: marketing.maxStaff, room: marketingRoom(state), name: `${marketing.name} Department needed` }] : []),
     ...(codebreakingRoom(state) ? [{ id: codebreaking.id, job: 'codebreaking' as Job, have: codebreakers(state).length, max: codebreaking.maxStaff, room: codebreakingRoom(state), name: `${codebreaking.name} Department needed` }] : []),
     ...(recordsRoom(state) ? [{ id: records.id, job: 'records' as Job, have: recorders(state).length, max: records.maxStaff, room: recordsRoom(state), name: `${records.name} Department needed` }] : []),
-    ...(accountingRoom(state) ? [{ id: accountingRules.id, job: 'accounting' as Job, have: clerks(state).length, max: accountingRules.duties.length, room: accountingRoom(state), name: `${accountingRules.name} Department needed` }] : []),
+    ...(accountingRoom(state) ? [{ id: accountingRules.id, job: 'accounting' as Job, have: clerks(state).length, max: accountingRules.duties.filter((d) => dutyOpen(state, d.id)).length, room: accountingRoom(state), name: `${accountingRules.name} Department needed` }] : []),
   ].map(({ room, name, full, ...p }: Omit<Post, 'blocked'> & { room?: Room; name: string; full?: boolean }) => ({ ...p, blocked: staffBlocker(room, full ? p.max : p.have, p.max, state, name) }));
   return inRevealOrder(state, [...typing, ...bosses, ...staff], (p) => `post:${p.id}`);
 }
@@ -4306,7 +4333,7 @@ function stepDown(state: GameState, m: MonkeyState): void {
  */
 export function canSwapManager(state: GameState, index: number): boolean {
   const m = state.monkeys[index];
-  if (!m || !isTypist(m) || isTemp(m)) return false;
+  if (!m || !isTypist(m) || isTemp(m) || tierBlocker(m, 2)) return false;
   const old = managerOf(state, monkeyGenre(state, m));
   return !!old && !isTemp(old);
 }
@@ -4320,6 +4347,7 @@ export function swapManager(state: GameState, index: number): boolean {
   removeDesk(state, index);
   stepDown(state, old);
   m.manager = true;
+  m.tier = Math.max(m.tier, 2);
   m.managerLevel = 0;
   m.sentenceStreak = 0;
   m.slotWait = 0;
@@ -4375,9 +4403,9 @@ function takeCandidate(state: GameState, from?: number): Partial<MonkeyState> {
  * monkey (temps aside), the second when `luck` falls under tempSecondTypewriter.
  */
 export function tempTypewriter(state: GameState, luck: number): number {
-  const tiers = state.monkeys.filter((m) => !isTemp(m)).map((m) => m.typewriter).sort((a, b) => b - a);
-  if (tiers.length === 0) return 0;
-  return luck < hr.tempSecondTypewriter ? (tiers[1] ?? tiers[0]) : tiers[0];
+  const grades = state.monkeys.filter((m) => !isTemp(m)).map((m) => m.typewriter).sort((a, b) => b - a);
+  if (grades.length === 0) return 0;
+  return luck < hr.tempSecondTypewriter ? (grades[1] ?? grades[0]) : grades[0];
 }
 
 /** Takes one thing out of a storage count. */
