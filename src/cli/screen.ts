@@ -856,8 +856,8 @@ function homeLines(state: GameState, message: string, columns: number, chosen = 
     ...shown.slice(0, maxMonkeyLines).map((i) => monkeyRow(state, i, room, i === chosen)),
     ...(shown.length > maxMonkeyLines ? [dim(` ...and ${shown.length - maxMonkeyLines} more monkeys typing`)] : []),
     '',
-    // Only an alphabet still to finish (Justin, 2026-10-17): Greek and Latin monkeys have all their letters from the start.
-    ...(state.letters.length < Object.keys(letterValues).length ? [`${label('Letters')} ${letterRow(state)}`] : []),
+    // Kept once complete, as an accomplishment (Justin, 2026-12-04; from 2026-10-17 it hid once complete).
+    `${label('Letters')} ${letterRow(state)}`,
     // Keys on the home screen once they open (Justin, 2026-12-04: they went unnoticed).
     ...(keysUnlocked(state) ? [`${label('Keys')} ${keysRow(state)}`] : []),
     ...(state.owned.length === 0 ? [] : [`${label('Script')} ${count(written)} / ${count(ownedLines)} lines written${dim(`   ${count(ownedScenes)} scene${ownedScenes === 1 ? '' : 's'} owned`)}`]),

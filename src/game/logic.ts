@@ -1471,7 +1471,9 @@ export function shortWords(letters: readonly string[]): number {
 
 /** Words owning these letters costs in all (letterShop): wordShare of their short words. */
 export function lettersWorth(letters: readonly string[]): number {
-  return Math.ceil(letterShop.wordShare * shortWords(letters));
+  const { wordShare, earlyShare, earlyLetters, shareFall } = letterShop;
+  const share = earlyShare + (wordShare - earlyShare) * Math.min(1, Math.max(0, (letters.length - earlyLetters) / shareFall));
+  return Math.ceil(share * shortWords(letters));
 }
 
 /** Words spent on letters so far; a save from before Words prices counts its letters but the last as paid for. */
@@ -2638,7 +2640,7 @@ export function noteLately(state: GameState, kind: 'word' | 'sentence', words: s
 function countWord(state: GameState, m: MonkeyState, word: string, paid: number, fromSlot: boolean): void {
   const st = state.stats;
   if (fromSlot) for (const l of word) st.letters[l] = (st.letters[l] ?? 0) + 1;
-  if (!st.words[word]) state.words++; // a new word for the dictionary
+  if ((st.words[word] ?? 0) + 1 === letterShop.spellsPerWord) state.words++; // a Word once a word has been spelled spellsPerWord times
   st.words[word] = (st.words[word] ?? 0) + 1;
   if (word.length > st.longestWord.length) st.longestWord = word;
   if (paid > st.bestWordPoints) {
