@@ -775,12 +775,15 @@ describe('typewriter keys', () => {
       s.letters = [...thirteen];
       earnKeys(s); // the first word spelled with keys open starts the count
       expect(s.keyMark).toBe(10);
+      expect(s.keyNote).toBe('*'); // a popup says keys are open
+      s.keyNote = '';
       expect(wordsToNextKey(s)).toBe(typewriterKeys.keyEvery);
       expect(nextEarnedKey(s)).toBe('TH'); // a combination first: TH turns up most (THE, THAN)
       s.wordsTyped = s.keyMark + typewriterKeys.keyEvery;
       s.stats.words.THE++;
       earnKeys(s);
       expect(s.keys).toEqual(['TH']);
+      expect(s.keyNote).toBe('TH'); // and one for each new key
       expect(s.currency).toBe(0);
       expect(wordsToNextKey(s)).toBe(Math.ceil(typewriterKeys.keyEvery * typewriterKeys.keyGrowth));
       expect(nextEarnedKey(s)).toBe('THE'); // then a word: the most spelled

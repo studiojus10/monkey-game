@@ -2379,6 +2379,7 @@ export function wordsToNextKey(state: GameState): number {
 /** Gives a typewriter key, with news of it. */
 function giveKey(state: GameState, key: string, how: string): void {
   state.keys.push(key);
+  state.keyNote = key; // a popup says so (Justin, 2026-12-04: keys must be noticed)
   announce(state, `A new typewriter key: ${key} (${how}).`);
 }
 
@@ -2387,6 +2388,8 @@ export function earnKeys(state: GameState): void {
   if (!keysUnlocked(state)) return;
   if (state.keyMark < 0) {
     state.keyMark = state.wordsTyped;
+    state.keyNote = '*'; // keys just opened: a popup explains them
+    announce(state, 'Typewriter keys are open: every so many words spelled bring a new key.');
     return;
   }
   if (wordsToNextKey(state) > 0) return;

@@ -8,6 +8,7 @@ import {
   renderLetterPicker,
   maxMonkeyLines,
   renderKeysMenu,
+  keyNoteText,
   renderLine,
   lineRoom,
   renderScreen,
@@ -589,6 +590,21 @@ describe('typewriter keys menu', () => {
     expect(text).toContain(` Next key  THE  in ${(Math.ceil(typewriterKeys.keyEvery * typewriterKeys.keyGrowth) - 500).toLocaleString('en-US')} words`); // a word now: one combination owned, no word yet
     expect(text.split('\n').slice(1).join('\n')).not.toContain('Bananas'); // only the title bar's balance
     expect(plain(renderKeysMenu(s, '', 80)).split('\n').every((r) => r.length <= 80)).toBe(true);
+  });
+
+  it('shows keys on the home screen and in a popup when they open or one comes', () => {
+    const s = started();
+    expect(plain(renderScreen(s))).not.toContain(' Keys ');
+    s.letters = 'ABDEGHILNORST'.split('');
+    s.keyMark = 0;
+    s.wordsTyped = 1000;
+    expect(plain(renderScreen(s))).toContain(` Keys     none yet   next in ${(typewriterKeys.keyEvery - 1000).toLocaleString('en-US')} words`);
+    s.keys.push('TH');
+    expect(plain(renderScreen(s))).toContain(' Keys     TH   next in');
+    s.keyNote = '*';
+    expect(keyNoteText(s)[0]).toBe('TYPEWRITER KEYS');
+    s.keyNote = 'TH';
+    expect(keyNoteText(s)[0]).toBe('A NEW TYPEWRITER KEY: TH');
   });
 });
 

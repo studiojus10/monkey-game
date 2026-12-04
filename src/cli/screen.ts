@@ -606,6 +606,31 @@ export function lineRoom(state: GameState, columns: number): number {
   return columns - monkeyPrefixWidth(state) - 2;
 }
 
+/** The typewriter keys owned, and when the next one comes. */
+export function keysRow(state: GameState): string {
+  const left = wordsToNextKey(state);
+  const next = Number.isFinite(left) ? dim(`   next in ${formatPrice(left)} words`) : '';
+  return (state.keys.length > 0 ? state.keys.map((k) => bold(k)).join(' ') : dim('none yet')) + next;
+}
+
+/** The popup when typewriter keys open or a new key comes (state.keyNote). */
+export function keyNoteText(state: GameState): string[] {
+  const left = wordsToNextKey(state);
+  const next = Number.isFinite(left) ? `The next key comes in ${formatPrice(left)} words.` : '';
+  if (state.keyNote === '*')
+    return [
+      'TYPEWRITER KEYS',
+      'Your typewriters have room for more keys now. Every so many words your monkeys spell, a new key comes: a common combination like TH or ING, or a word they spell often. One keystroke types the whole key, so long words and long chains come much more often.',
+      next,
+    ];
+  const word = !typewriterKeys.combinations.includes(state.keyNote);
+  return [
+    `A NEW TYPEWRITER KEY: ${state.keyNote}`,
+    `Your monkeys can now type ${state.keyNote} in one keystroke${word ? ', a word they have spelled again and again' : ''}. It shows on the home screen next to Keys.`,
+    next,
+  ].filter(Boolean);
+}
+
 /** The alphabet in order: letters you own in their places, the rest as blank slots. */
 function letterRow(state: GameState): string {
   const alphabet = Object.keys(letterValues).sort();
@@ -840,6 +865,8 @@ function homeLines(state: GameState, message: string, columns: number, chosen = 
     '',
     // Only an alphabet still to finish (Justin, 2026-10-17): Greek and Latin monkeys have all their letters from the start.
     ...(state.letters.length < Object.keys(letterValues).length ? [`${label('Letters')} ${letterRow(state)}`] : []),
+    // Keys on the home screen once they open (Justin, 2026-12-04: they went unnoticed).
+    ...(keysUnlocked(state) ? [`${label('Keys')} ${keysRow(state)}`] : []),
     ...(state.owned.length === 0 ? [] : [`${label('Script')} ${count(written)} / ${count(ownedLines)} lines written${dim(`   ${count(ownedScenes)} scene${ownedScenes === 1 ? '' : 's'} owned`)}`]),
     // Research under the script line, not in LATELY (Justin, 2026-11-27).
     ...(state.researchOpen ? [`${label('Research')} ${researchStatus(state)}`] : []),
