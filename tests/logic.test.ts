@@ -92,11 +92,11 @@ import {
   bankLetter,
   checkLetterGifts,
   buyComboStart,
-  availableKeys,
-  earnKeys,
+  giveKeyPack,
+  unlockedWordKeys,
+  usableKeys,
+  advanceResearch,
   isPangram,
-  nextEarnedKey,
-  wordsToNextKey,
   buyMonkey,
   monkeyName,
   renameMonkey,
@@ -740,54 +740,33 @@ describe('typewriter keys', () => {
     return s;
   };
 
-  it('unlock once you own enough letters', () => {
-    const s = fresh(thirteen.slice(0, typewriterKeys.unlockLetters - 1));
-    s.currency = s.sentences = 1e15;
-    expect(keysUnlocked(s)).toBe(false);
-    expect(availableKeys(s)).toEqual([]);
-    s.letters.push(thirteen[typewriterKeys.unlockLetters - 1]);
-    expect(keysUnlocked(s)).toBe(true);
-  });
-
-  it('offers combination keys spelled with your letters, once each', () => {
-    const s = fresh(thirteen);
-    expect(availableKeys(s)).toContain('QU');
-    expect(availableKeys(s)).not.toContain('THE'); // words must be spelled first
-    s.keys.push('QU');
-    expect(availableKeys(s)).not.toContain('QU');
-  });
-
-  it('come for words spelled, never for Bananas: combinations and words in turn', () => {
+  it('open with the first R&D key pack, never for Bananas', () => {
     const s = fresh(thirteen);
     s.currency = 0;
+    expect(keysUnlocked(s)).toBe(false); // letters alone don't open them
+    s.researching = { 'keys-1': research.projects.find((p) => p.id === 'keys-1')!.hours * 3600 };
+    advanceResearch(s, 1);
+    expect(s.researched).toContain('keys-1');
+    expect(keysUnlocked(s)).toBe(true);
+    expect(s.keys).toEqual(typewriterKeys.comboPacks[0]);
+    expect(s.keyNote).toBe(typewriterKeys.comboPacks[0].join(' ')); // a popup says so
+    expect(s.currency).toBe(0);
+  });
+
+  it('a word pack gives the most-spelled words, spelled with your letters, not owned yet', () => {
+    const s = fresh(thirteen);
     const first = typewriterKeys.wordSpellsToUnlock;
-    s.stats.words = { THE: first + 50, AND: first + 5, LORD: first - 1, AT: 500, THAN: 3 };
-    expect(availableKeys(s)).toContain('THE');
-    expect(availableKeys(s)).toContain('AND');
-    expect(availableKeys(s)).not.toContain('LORD'); // not spelled enough yet
-    expect(availableKeys(s)).not.toContain('AT'); // too short to be a word key
-    s.wordsTyped = 10;
-    s.letters = thirteen.slice(0, typewriterKeys.unlockLetters - 1);
-    {
-      expect(wordsToNextKey(s)).toBe(Infinity); // keys not open
-      earnKeys(s);
-      expect(s.keyMark).toBe(-1);
-      s.letters = [...thirteen];
-      earnKeys(s); // the first word spelled with keys open starts the count
-      expect(s.keyMark).toBe(10);
-      expect(s.keyNote).toBe('*'); // a popup says keys are open
-      s.keyNote = '';
-      expect(wordsToNextKey(s)).toBe(typewriterKeys.keyEvery);
-      expect(nextEarnedKey(s)).toBe('TH'); // a combination first: TH turns up most (THE, THAN)
-      s.wordsTyped = s.keyMark + typewriterKeys.keyEvery;
-      s.stats.words.THE++;
-      earnKeys(s);
-      expect(s.keys).toEqual(['TH']);
-      expect(s.keyNote).toBe('TH'); // and one for each new key
-      expect(s.currency).toBe(0);
-      expect(wordsToNextKey(s)).toBe(Math.ceil(typewriterKeys.keyEvery * typewriterKeys.keyGrowth));
-      expect(nextEarnedKey(s)).toBe('THE'); // then a word: the most spelled
-    }
+    s.stats.words = { THE: first + 50, AND: first + 5, LORD: first - 1, AT: 500, ZOO: first + 9 };
+    s.keys.push('AND');
+    expect(unlockedWordKeys(s)).toEqual(['THE']); // LORD too few, AT too short, AND owned, ZOO needs Z
+    expect(giveKeyPack(s, 0)).toEqual(['THE']);
+    expect(s.keys).toContain('THE');
+  });
+
+  it('a key works only once you own all its letters', () => {
+    const s = fresh(['A', 'B']);
+    s.keys.push('AB', 'QU');
+    expect(usableKeys(s)).toEqual(['AB']);
   });
 
   it('keys change what monkeys press', () => {

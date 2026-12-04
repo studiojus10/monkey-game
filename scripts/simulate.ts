@@ -262,6 +262,5 @@ while (t < end) {
     nextReport += 3600 * (hours > 24 ? 6 : 1);
   }
 }
-console.log(`typewriter keys unlock at ${typewriterKeys.unlockLetters} letters`);
 if (process.env.SIM_SAVE) writeFileSync(process.env.SIM_SAVE, serialize(s)); // and one at every report: <name>-<hours>h.json
 void monkeyGenre;

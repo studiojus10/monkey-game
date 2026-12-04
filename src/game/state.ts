@@ -264,9 +264,8 @@ export interface GameState {
   pinned: Pin[]; // lines pinned to the home screen
   lastLine: LastLine | null;
   comboStartLevel: number; // starting-combo upgrades bought
-  keys: string[]; // combination and word keys earned (typewriterKeys)
-  keyMark: number; // wordsTyped when the last key came (or keys opened); -1 until keys open
-  keyNote: string; // a popup to show: '*' keys just opened, else the newest key; '' none
+  keys: string[]; // combination and word keys from R&D key packs (typewriterKeys)
+  keyNote: string; // keys a finished R&D key pack just gave, for a popup; '' none
   slots: WordSlot[];
   letters: string[]; // owned letters; empty until the player picks one
   monkeys: MonkeyState[];
@@ -493,7 +492,6 @@ export function createInitialState(now = Date.now()): GameState {
     lastLine: null,
     comboStartLevel: 0,
     keys: [],
-    keyMark: -1,
     keyNote: '',
     slots: [],
     letters: [opening.letter],

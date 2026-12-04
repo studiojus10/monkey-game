@@ -206,25 +206,26 @@ export const lineRewards = {
 };
 
 /**
- * Typewriter keys, a mid-game upgrade earned (never bought) once you own
- * unlockLetters letters. Each key is one more option a monkey can hit, and
- * types its whole text in one keystroke:
- * - combination keys come from a curated list (junk clusters would just
- *   dilute the pool);
- * - a word key can come once your monkeys have spelled that word
- *   wordSpellsToUnlock times (words of wordMinLength+ letters).
+ * Typewriter keys: each key is one more option a monkey can hit, and types
+ * its whole text in one keystroke. They come only from R&D key packs (Justin,
+ * 2026-12-04: "have them as packs of 10 or so in the research department";
+ * keys open with the first pack), never bought:
+ * - two packs of combination keys from a curated list (junk clusters would
+ *   just dilute the pool); a key works only once you own all its letters;
+ * - word-key packs: each gives your monkeys' wordPack most-spelled words of
+ *   wordMinLength+ letters, spelled at least wordSpellsToUnlock times.
  */
 export const typewriterKeys = {
-  unlockLetters: 13,
-  // Keys are earned, never bought (Justin, 2026-12-04: no Bananas for letters or keys).
-  // Once keys open, every keyEvery words spelled (x keyGrowth for each key owned) bring
-  // a key: combinations and words in turn, the combination your words used most or the
-  // word spelled most (at least wordSpellsToUnlock times). Placeholders.
-  keyEvery: 30_000,
-  keyGrowth: 1.4,
   wordSpellsToUnlock: 100,
   wordMinLength: 3,
-  combinations: ['TH', 'HE', 'IN', 'ER', 'AN', 'ST', 'ND', 'OU', 'QU', 'SH', 'CH', 'ING', 'ION', 'ENT'],
+  wordPack: 10,
+  comboPacks: [
+    ['TH', 'HE', 'IN', 'ER', 'AN', 'RE', 'ON', 'AT', 'ND', 'ST'],
+    ['OU', 'QU', 'SH', 'CH', 'ING', 'ION', 'ENT', 'ED', 'ES', 'OR'],
+  ],
+  get combinations(): string[] {
+    return this.comboPacks.flat();
+  },
 };
 
 
@@ -684,6 +685,7 @@ export interface ResearchProject {
   after?: string; // listed only once this project is done
   level?: number; // the lowest staff level a researcher on it can have (0 if not given)
   team?: number; // researchers it needs at once (1 if not given)
+  keys?: number; // a typewriter key pack: 1 or 2 for typewriterKeys.comboPacks, 0 for a pack of word keys
 }
 
 export const research = {
@@ -704,6 +706,14 @@ export const research = {
     { id: 'dept-accounting', name: 'Accounting', text: 'Opens the Accounting Department.', hours: 12, cost: 100_000_000, opens: 'accounting', after: 'dept-hr', level: 1 },
     { id: 'dept-codebreaking', name: 'Codebreaking', text: 'Opens the Codebreaking Department.', hours: 12, cost: 1e10, opens: 'codebreaking', needs: 'safe', level: 2 },
     { id: 'dept-records', name: 'Records', text: 'Opens the Records Department.', hours: 24, cost: 1e12, opens: 'records', needs: 'library', level: 5, team: 2 },
+    // Typewriter key packs (Justin, 2026-12-04): keys open with the first. No Bananas: time and researchers only.
+    { id: 'keys-1', name: 'Key pack: common pairs', text: 'Typewriter keys TH HE IN ER AN RE ON AT ND ST.', hours: 2, cost: 0, keys: 1 },
+    { id: 'keys-2', name: 'Key pack: clusters', text: 'Typewriter keys OU QU SH CH ING ION ENT ED ES OR.', hours: 6, cost: 0, keys: 2, after: 'keys-1', level: 1 },
+    { id: 'keys-w1', name: 'Word keys I', text: "Your monkeys' 10 most-spelled words become keys.", hours: 4, cost: 0, keys: 0, after: 'keys-1', level: 1 },
+    { id: 'keys-w2', name: 'Word keys II', text: "Your monkeys' 10 most-spelled words become keys.", hours: 8, cost: 0, keys: 0, after: 'keys-w1', level: 2 },
+    { id: 'keys-w3', name: 'Word keys III', text: "Your monkeys' 10 most-spelled words become keys.", hours: 16, cost: 0, keys: 0, after: 'keys-w2', level: 3 },
+    { id: 'keys-w4', name: 'Word keys IV', text: "Your monkeys' 10 most-spelled words become keys.", hours: 32, cost: 0, keys: 0, after: 'keys-w3', level: 4, team: 2 },
+    { id: 'keys-w5', name: 'Word keys V', text: "Your monkeys' 10 most-spelled words become keys.", hours: 64, cost: 0, keys: 0, after: 'keys-w4', level: 5, team: 2 },
     { id: 'chairs', name: 'Ergonomic chairs', text: 'Monkeys tire 10% slower.', hours: 1, cost: 10_000, drain: 0.1 },
     { id: 'snacks', name: 'Banana snacks', text: 'Recovers 20% faster.', hours: 3, cost: 100_000, rest: 0.2, level: 1 },
     { id: 'spelling', name: 'Spelling theory', text: '+10% bananas.', hours: 8, cost: 1_000_000, points: 0.1, level: 2 },
@@ -1295,7 +1305,7 @@ export const achievements: Achievement[] = [
   { id: 'first-dye', name: 'Dressed to the nines', text: 'Dye a hat', stat: 'dyed', at: 1 },
   { id: 'first-faster', name: 'Practice', text: 'Teach a monkey to type faster', stat: 'skill', at: 1 },
   { id: 'first-typewriter', name: 'Raise', text: 'Give a monkey a raise', stat: 'typewriter', at: 1 },
-  { id: 'first-key', name: 'Shortcut', text: 'Earn a typewriter key', stat: 'keys', at: 1 },
+  { id: 'first-key', name: 'Shortcut', text: 'Get a typewriter key from R&D', stat: 'keys', at: 1 },
   { id: 'first-slot', name: 'Fill in the blank', text: 'Buy a word slot', stat: 'slots', at: 1 },
   { id: 'first-pet', name: 'Good monkey', text: 'Pet a monkey', stat: 'pets', at: 1 },
   { id: 'first-folio', name: 'First Folio', text: 'Publish a Folio', stat: 'folios', at: 1 },

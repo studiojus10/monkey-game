@@ -46,14 +46,14 @@ import {
 } from '../src/cli/screen';
 import { fitPage, fitRows, type PageFit } from '../src/cli/fit';
 import { bookRows } from '../src/cli/library';
-import { affordable, bold, coverBottom, fillHeight, fillUnderList, highlight, inverseSpan, cyan, forLightBackground, green, lightShade, terminalBackground, inverse, plainText, placeScreen, red, rule, scrollMarks, spreadHeight, terminalFrame, titleBar, wrapAnsi, yellow } from '../src/cli/style';
+import { affordable, bold, dim, coverBottom, fillHeight, fillUnderList, highlight, inverseSpan, cyan, forLightBackground, green, lightShade, terminalBackground, inverse, plainText, placeScreen, red, rule, scrollMarks, spreadHeight, terminalFrame, titleBar, wrapAnsi, yellow } from '../src/cli/style';
 import { labelPress } from '../src/cli/mouse';
 import { officeKeys, inspectSquare, officeMapWidth, renderLightsOff, renderOffice, renderOfficeHelp, renderFengShuiBook, renderManagerBook } from '../src/cli/office';
 import { renderRoster, rosterActions, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from '../src/cli/roster';
 import { columnBox, promptBox, keyBox, cheapestHire, hirePosts, overlay, renderCandidates, renderPostPopup, renderNightReport, nightReportLines } from '../src/cli/hiring';
 import { inventoryRows, renderInventory, renderMonkeyPicker } from '../src/cli/inventory';
 import { achievementPageRows, dictionaryRowFor, renderAchievements, renderDictionary, renderStats } from '../src/cli/stats';
-import { achievements, lately, monkeyNames, typewriterKeys } from '../src/game/config';
+import { achievements, lately, monkeyNames } from '../src/game/config';
 import { greekLetters, type PlayData } from '../src/game/plays';
 import { endWeek, drainCut, fitsAt, restBoost, posts, postCost, poke, typeLetter, buyRoom, hireManager, promoteMonkey, chooseFirstLetter, chooseStarterPlay, renameMonkey, setPlays, togglePin, openDepartment, noteLately, announce, monkeyName } from '../src/game/logic';
 import { deserialize, load, save, serialize } from '../src/game/save';
@@ -572,39 +572,35 @@ describe('bold prices', () => {
 });
 
 describe('typewriter keys menu', () => {
-  it('is locked in the shop until you own enough letters', () => {
-    expect(plain(renderScreen(started(), '', 'typewriters'))).toContain('     Typewriter keys come once you own 13 letters.');
+  it('points to R&D in the shop until the first key pack', () => {
+    expect(plain(renderScreen(started(), '', 'typewriters'))).toContain('Typewriter keys come from key packs in R&D.');
   });
 
-  it('shows the keys owned, the next one and the words closest to coming as keys', () => {
+  it('shows the keys owned and the words closest to coming in a word pack', () => {
     const s = started();
     s.letters = 'ABDEGHILNORST'.split('');
-    s.keys.push('TH');
-    s.keyMark = 0;
-    s.wordsTyped = 500;
+    s.keys.push('TH', 'QU', 'THE');
     s.stats.words = { THE: 100, LORD: 40, NOR: 12 };
-    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[2] Typewriter keys... 1 owned, earned with words');
+    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[2] Typewriter keys... 3 owned, from R&D key packs');
     const text = plain(renderKeysMenu(s));
-    expect(text).toContain(' Closest   LORD 40/100   NOR 12/100');
-    expect(text).toContain(' Owned  TH');
-    expect(text).toContain(` Next key  THE  in ${(Math.ceil(typewriterKeys.keyEvery * typewriterKeys.keyGrowth) - 500).toLocaleString('en-US')} words`); // a word now: one combination owned, no word yet
+    expect(text).toContain(' Combinations  TH QU');
+    expect(text).toContain(' Words         THE');
+    expect(text).toContain(' Closest       LORD 40/100   NOR 12/100');
     expect(text.split('\n').slice(1).join('\n')).not.toContain('Bananas'); // only the title bar's balance
     expect(plain(renderKeysMenu(s, '', 80)).split('\n').every((r) => r.length <= 80)).toBe(true);
   });
 
-  it('shows keys on the home screen and in a popup when they open or one comes', () => {
+  it('shows keys on the home screen once they open, and a popup for a new pack', () => {
     const s = started();
     expect(plain(renderScreen(s))).not.toContain(' Keys ');
     s.letters = 'ABDEGHILNORST'.split('');
-    s.keyMark = 0;
-    s.wordsTyped = 1000;
-    expect(plain(renderScreen(s))).toContain(` Keys     none yet   next in ${(typewriterKeys.keyEvery - 1000).toLocaleString('en-US')} words`);
-    s.keys.push('TH');
-    expect(plain(renderScreen(s))).toContain(' Keys     TH   next in');
-    s.keyNote = '*';
-    expect(keyNoteText(s)[0]).toBe('TYPEWRITER KEYS');
-    s.keyNote = 'TH';
-    expect(keyNoteText(s)[0]).toBe('A NEW TYPEWRITER KEY: TH');
+    s.researched.push('keys-1');
+    expect(plain(renderScreen(s))).toContain(' Keys     none yet');
+    s.keys.push('TH', 'QU', 'THE');
+    expect(renderScreen(s)).toContain(`${bold('TH')} ${dim('QU')}`); // QU needs a Q
+    expect(plain(renderScreen(s))).toContain(' Keys     TH QU   + 1 word key');
+    s.keyNote = 'TH QU';
+    expect(keyNoteText(s)[0]).toBe('NEW TYPEWRITER KEYS: TH QU');
   });
 });
 

@@ -26,8 +26,7 @@ import {
   comboStartCost,
   comboMultiplier,
   lettersPerSecond,
-  nextEarnedKey,
-  wordsToNextKey,
+  usableKeys,
   wordKeySpellsNeeded,
   keysUnlocked,
   letterCost,
@@ -606,29 +605,23 @@ export function lineRoom(state: GameState, columns: number): number {
   return columns - monkeyPrefixWidth(state) - 2;
 }
 
-/** The typewriter keys owned, and when the next one comes. */
+/** The typewriter keys owned: combinations, then how many word keys; keys missing a letter dimmed. */
 export function keysRow(state: GameState): string {
-  const left = wordsToNextKey(state);
-  const next = Number.isFinite(left) ? dim(`   next in ${formatPrice(left)} words`) : '';
-  return (state.keys.length > 0 ? state.keys.map((k) => bold(k)).join(' ') : dim('none yet')) + next;
+  const usable = usableKeys(state);
+  const show = (k: string) => (usable.includes(k) ? bold(k) : dim(k));
+  const combos = state.keys.filter((k) => typewriterKeys.combinations.includes(k));
+  const words = state.keys.length - combos.length;
+  return [combos.map(show).join(' '), words > 0 ? dim(`+ ${words} word key${words === 1 ? '' : 's'}`) : ''].filter(Boolean).join('   ') || dim('none yet');
 }
 
-/** The popup when typewriter keys open or a new key comes (state.keyNote). */
+/** The popup when an R&D key pack brings keys (state.keyNote holds them). */
 export function keyNoteText(state: GameState): string[] {
-  const left = wordsToNextKey(state);
-  const next = Number.isFinite(left) ? `The next key comes in ${formatPrice(left)} words.` : '';
-  if (state.keyNote === '*')
-    return [
-      'TYPEWRITER KEYS',
-      'Your typewriters have room for more keys now. Every so many words your monkeys spell, a new key comes: a common combination like TH or ING, or a word they spell often. One keystroke types the whole key, so long words and long chains come much more often.',
-      next,
-    ];
-  const word = !typewriterKeys.combinations.includes(state.keyNote);
+  const keys = state.keyNote.split(' ');
   return [
-    `A NEW TYPEWRITER KEY: ${state.keyNote}`,
-    `Your monkeys can now type ${state.keyNote} in one keystroke${word ? ', a word they have spelled again and again' : ''}. It shows on the home screen next to Keys.`,
-    next,
-  ].filter(Boolean);
+    `NEW TYPEWRITER KEYS: ${state.keyNote}`,
+    `Your monkeys can now type ${keys.length === 1 ? 'this' : 'each of these'} in one keystroke, so long words and long chains come much more often. A key works once you own all its letters.`,
+    'More key packs wait in R&D.',
+  ];
 }
 
 /** The alphabet in order: letters you own in their places, the rest as blank slots. */
@@ -1247,7 +1240,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
           : { id: 'letter', text: 'Buy a letter key', effect: 'every letter is yours', blocked: 'all owned' },
         // Shown once they matter: keys and slots once unlocked (Justin, 2026-10-26). Raises are in Payroll.
         ...(shopRevealed(state, 'shop:keys')
-          ? [keysUnlocked(state) ? { id: 'keys', text: 'Typewriter keys...', effect: `${state.keys.length} owned, earned with words` } : { text: `Typewriter keys come once you own ${typewriterKeys.unlockLetters} letters.` }]
+          ? [keysUnlocked(state) ? { id: 'keys', text: 'Typewriter keys...', effect: `${state.keys.length} owned, from R&D key packs` } : { text: 'Typewriter keys come from key packs in R&D.' }]
           : []),
         // Word slots come from managers (Justin, 2026-12-02); this shows them once one has any.
         ...(slotsUnlocked(state) ? [{ id: 'slots', text: 'Word slots...', effect: slotRequests(state) || `${state.slots.filter((x) => x.on && x.word).length} active` }] : []),
@@ -1295,7 +1288,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
             return { ...item, effect: `${Math.floor(researchShare(state, p.id) * 100)}% done, ${team} on it${more ? '; [enter] adds a free researcher' : ''}`, ...(more ? { star: true } : { blocked: 'under way' }) };
           }
           const why = researchBlocker(state, p);
-          return why ? { ...item, blocked: why } : { ...item, star: state.currency >= p.cost, cost: [[p.cost, 'currency']] };
+          return why ? { ...item, blocked: why } : { ...item, star: state.currency >= p.cost, ...(p.cost > 0 ? { cost: [[p.cost, 'currency']] as [number, Currency][] } : {}) };
         }),
         ...(rate === 0 ? [{ text: 'Nobody is researching, so no project moves: hire a researcher ([space] shop, Staff).' }] : []),
       ];
@@ -1698,23 +1691,22 @@ function nextWordKeys(state: GameState): string[] {
   return near.length > 0 ? [near.join('   ')] : [];
 }
 
-/** The typewriter keys page: the keys you own and when the next one comes. Keys are earned, never bought. */
+/** The typewriter keys page: the keys you own. Keys come from R&D key packs, never bought. */
 export function renderKeysMenu(state: GameState, message = '', columns = 0): string {
-  const owned = state.keys.length > 0 ? state.keys.join(' ') : dim('none yet');
-  const next = nextEarnedKey(state);
-  const left = wordsToNextKey(state);
+  const usable = usableKeys(state);
+  const show = (k: string) => (usable.includes(k) ? k : dim(k));
+  const combos = state.keys.filter((k) => typewriterKeys.combinations.includes(k));
+  const words = state.keys.filter((k) => !typewriterKeys.combinations.includes(k));
   return [
     titleBar(state, 'Typewriter keys', columns),
     '',
-    dim(' Each key types its whole text in one keystroke. Keys are earned, never'),
-    dim(' bought: every so many words your monkeys spell bring one, combinations'),
-    dim(` and words in turn. A word of ${typewriterKeys.wordMinLength}+ letters can come as a key once`),
-    dim(` spelled ${wordKeySpellsNeeded(state)} times.`),
+    dim(' Each key types its whole text in one keystroke. Keys come from key packs in'),
+    dim(` R&D, never bought. A word pack gives your ${typewriterKeys.wordPack} most-spelled words of ${typewriterKeys.wordMinLength}+ letters`),
+    dim(` spelled ${wordKeySpellsNeeded(state)}+ times. A key works once you own all its letters.`),
     '',
-    ` ${dim('Next key')}  ${next ? bold(next) : dim('none can come yet')}${Number.isFinite(left) ? `  in ${bold(formatPrice(left))} words` : ''}`,
-    ...nextWordKeys(state).map((r) => ` ${dim('Closest')}   ${r}`),
-    '',
-    ` ${dim('Owned')}  ${owned}`,
+    ` ${dim('Combinations')}  ${combos.length > 0 ? combos.map(show).join(' ') : dim('none yet')}`,
+    ` ${dim('Words')}         ${words.length > 0 ? words.map(show).join(' ') : dim('none yet')}`,
+    ...nextWordKeys(state).map((r) => ` ${dim('Closest')}       ${r}`),
     ...(message ? ['', ` ${bold(message)}`] : []),
     '',
     rule(columns),

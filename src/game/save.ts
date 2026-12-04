@@ -453,7 +453,6 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       lastLine,
       comboStartLevel: Math.max(0, Math.floor(num(s.comboStartLevel, 0))),
       keys: strings(s.keys).filter((k) => /^[A-Z]+$/.test(k)),
-      keyMark: Math.max(-1, Math.floor(num(s.keyMark, -1))),
       keyNote: typeof s.keyNote === 'string' ? s.keyNote : '',
       slots: Array.isArray(s.slots)
         ? s.slots

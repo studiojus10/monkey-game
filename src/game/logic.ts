@@ -2318,85 +2318,39 @@ function addToLine(m: MonkeyState, segment: Segment): void {
   m.line.push(segment);
 }
 
+/** Typewriter keys are open once R&D finishes the first key pack (Justin, 2026-12-04), or you own a key (older saves). */
 export function keysUnlocked(state: GameState): boolean {
-  return state.letters.length >= typewriterKeys.unlockLetters;
+  return state.keys.length > 0 || state.researched.includes('keys-1');
 }
 
-/** How many times a word must be spelled before it can come as a word key. */
+/** How many times a word must be spelled before a word-key pack can give it. */
 export function wordKeySpellsNeeded(_state: GameState): number {
   return typewriterKeys.wordSpellsToUnlock;
 }
 
-/** Words spelled often enough to come as word keys, most spelled first. */
+/** Words spelled often enough to come in a word-key pack, most spelled first, not owned yet. */
 export function unlockedWordKeys(state: GameState): string[] {
   const needed = wordKeySpellsNeeded(state);
   return Object.entries(state.stats.words)
-    .filter(([w, n]) => n >= needed && w.length >= typewriterKeys.wordMinLength)
+    .filter(([w, n]) => n >= needed && w.length >= typewriterKeys.wordMinLength && !state.keys.includes(w) && [...w].every((c) => state.letters.includes(c)))
     .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
     .map(([w]) => w);
 }
 
-/** Combination and word keys that could come next: not owned, and spelled with your letters. */
-export function availableKeys(state: GameState): string[] {
-  if (!keysUnlocked(state)) return [];
-  const usable = (list: string[]) =>
-    list.filter((k) => !state.keys.includes(k) && [...k].every((c) => state.letters.includes(c)));
-  // Alternate combinations and words so menus show both kinds.
-  const combos = usable(typewriterKeys.combinations);
-  const words = usable(unlockedWordKeys(state));
-  return Array.from({ length: Math.max(combos.length, words.length) }, (_, i) => [combos[i], words[i]])
-    .flat()
-    .filter((k): k is string => k !== undefined);
-}
-
-/** How often a combination turns up in the words your monkeys have spelled. */
-function comboUses(state: GameState, combo: string): number {
-  let n = 0;
-  for (const [w, count] of Object.entries(state.stats.words)) if (w.includes(combo)) n += count;
-  return n;
-}
-
-/**
- * The key that comes next: combinations and words in turn (whichever kind you
- * own fewer of), the combination your words used most or the word spelled most.
- */
-export function nextEarnedKey(state: GameState): string | undefined {
-  const options = availableKeys(state);
-  const isCombo = (k: string) => typewriterKeys.combinations.includes(k);
-  const combos = options.filter(isCombo).map((k) => [k, comboUses(state, k)] as const).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k);
-  const words = options.filter((k) => !isCombo(k)); // already most spelled first
-  const ownedCombos = state.keys.filter(isCombo).length;
-  return ownedCombos <= state.keys.length - ownedCombos ? (combos[0] ?? words[0]) : (words[0] ?? combos[0]);
-}
-
-/** Words to spell (state.wordsTyped) before the next key comes; Infinity until keys open. */
-export function wordsToNextKey(state: GameState): number {
-  if (!keysUnlocked(state) || state.keyMark < 0) return keysUnlocked(state) ? Math.ceil(typewriterKeys.keyEvery) : Infinity;
-  const due = state.keyMark + Math.ceil(typewriterKeys.keyEvery * typewriterKeys.keyGrowth ** state.keys.length);
-  return Math.max(0, due - state.wordsTyped);
-}
-
-/** Gives a typewriter key, with news of it. */
-function giveKey(state: GameState, key: string, how: string): void {
-  state.keys.push(key);
-  state.keyNote = key; // a popup says so (Justin, 2026-12-04: keys must be noticed)
-  announce(state, `A new typewriter key: ${key} (${how}).`);
-}
-
-/** Keys come with use (Justin, 2026-12-04): once keys open, every so many words spelled bring the next key. */
-export function earnKeys(state: GameState): void {
-  if (!keysUnlocked(state)) return;
-  if (state.keyMark < 0) {
-    state.keyMark = state.wordsTyped;
-    state.keyNote = '*'; // keys just opened: a popup explains them
-    announce(state, 'Typewriter keys are open: every so many words spelled bring a new key.');
-    return;
+/** The keys a finished key pack gives: its combinations, or your most-spelled words. Returns them. */
+export function giveKeyPack(state: GameState, pack: number): string[] {
+  const keys = pack > 0 ? (typewriterKeys.comboPacks[pack - 1] ?? []).filter((k) => !state.keys.includes(k)) : unlockedWordKeys(state).slice(0, typewriterKeys.wordPack);
+  state.keys.push(...keys);
+  if (keys.length > 0) {
+    state.keyNote = keys.join(' '); // a popup says so (Justin, 2026-12-04: keys must be noticed)
+    announce(state, `New typewriter keys: ${keys.join(' ')}.`);
   }
-  if (wordsToNextKey(state) > 0) return;
-  const key = nextEarnedKey(state);
-  if (!key) return; // waits until one can come
-  state.keyMark = state.wordsTyped;
-  giveKey(state, key, 'earned by your monkeys\' words');
+  return keys;
+}
+
+/** Keys a monkey can press: those whose letters you all own. */
+export function usableKeys(state: GameState): string[] {
+  return state.keys.filter((k) => [...k].every((c) => state.letters.includes(c)));
 }
 
 /** Everything a monkey can hit, with weights: your letters and your keys (a Greek department's monkeys: the Greek capitals). */
@@ -2404,7 +2358,7 @@ export function keyboard(state: GameState, genre?: Genre): { text: string; weigh
   if (isForeign(textGenre(state, genre))) return lettersFor(state, genre).map((l) => ({ text: l, weight: 1 }));
   return [
     ...state.letters.map((l) => ({ text: l, weight: 1 })),
-    ...state.keys.map((k) => ({ text: k, weight: 1 })),
+    ...usableKeys(state).map((k) => ({ text: k, weight: 1 })),
   ];
 }
 
@@ -2693,7 +2647,6 @@ function countWord(state: GameState, m: MonkeyState, word: string, paid: number,
   }
   st.longestChain = Math.max(st.longestChain, m.chainLength);
   if (word.length >= sentenceRules.wordMinLength) m.chainCounted++;
-  earnKeys(state);
 }
 
 /** The combo multiplier: the starting combo plus a step per word in the chain, up to the cap. */
@@ -3709,6 +3662,7 @@ export function advanceResearch(state: GameState, seconds: number): void {
     if (state.researching[id] < p.hours * 3600) continue;
     state.researched.push(p.id);
     if (p.opens === 'accounting') state.accountingOpen = true;
+    if (p.keys !== undefined) giveKeyPack(state, p.keys);
     delete state.researching[id];
     for (const i of researchTeam(state, id)) state.monkeys[i].project = '';
     if (p.opens) announce(state, `R&D finished ${p.name}: build its department on the office map.`);
