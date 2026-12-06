@@ -56,6 +56,20 @@ export interface PayrollEvent {
   until: number;
 }
 
+/** Who a fan letter is from: only this shows (Justin, 2026-12-05). */
+export interface FanSender {
+  name: string;
+  age: number;
+}
+
+/** Marketing's fan mail: the pile to answer from, the reply being written, and the replies written. */
+export interface FanMail {
+  pile: FanSender[]; // letters to pick from (drawn afresh each time; empty while a reply is being written or none have come)
+  letter: { from: FanSender; template: number; words: string[]; wait: number } | null; // the reply being written: its blanks filled so far, seconds to the next
+  replies: { from: FanSender; text: string }[]; // replies written, newest first
+  wait: number; // seconds until the next pile comes (a real day after the last reply began)
+}
+
 export interface MonkeyState {
   name: string; // player-given name; empty shows as M-<number>
   department: string; // genre of the department it works in; empty = the first department
@@ -234,6 +248,9 @@ export interface GameState {
   telegramWait: number; // seconds until the next telegram comes, once the last is read
   researching: Record<string, number>; // the projects under way, each with the researcher-seconds of work done on it
   researched: string[]; // finished projects
+  researchQueue: string[]; // projects R&D's manager starts next, in order, once a team is free (see staffManagers)
+  fanMail: FanMail; // Marketing's fan mail (see fanMail in config.ts)
+  recentWords: string[]; // the last words the typists finished, newest last, for fan mail's blanks
   researchersHired: number; // researchers hired, for their price
   candidates: Candidate[]; // monkeys HR could hire now (see hr in config.ts)
   temps: Candidate[]; // temps HR could hire now, on their own list (each with luck: its typewriter)
@@ -428,7 +445,7 @@ export interface BranchRecord {
  */
 export const branchKeys = [
   'currency', 'office', 'halls', 'doors', 'windows', 'researchOpen', 'managerChairs', 'safes', 'codebreakFocus', 'telegrams', 'telegramWait',
-  'researching', 'researchersHired', 'candidates', 'temps', 'bananaRate', 'applicants', 'applicantsFor', 'freeHires', 'candidatesIn',
+  'researching', 'researchQueue', 'fanMail', 'researchersHired', 'candidates', 'temps', 'bananaRate', 'applicants', 'applicantsFor', 'freeHires', 'candidatesIn',
   'squaresBought', 'furniture', 'departments', 'pinned', 'lastLine', 'slots', 'monkeys', 'monkeysBought', 'unassignedMonkeys', 'lastWord',
   'lastWordPoints', 'lately', 'clock', 'payroll', 'rent', 'night', 'branchWait', 'branchAuto',
 ] as const satisfies readonly (keyof GameState)[];
@@ -461,6 +478,9 @@ export function createInitialState(now = Date.now()): GameState {
     telegramWait: 0,
     researching: {},
     researched: [],
+    researchQueue: [],
+    fanMail: { pile: [], letter: null, replies: [], wait: 0 },
+    recentWords: [],
     researchersHired: 0,
     candidates: [],
     temps: [],

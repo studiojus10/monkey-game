@@ -40,10 +40,10 @@ describe('Accounting (opened by an R&D project)', () => {
 
   it('one clerk per duty: the clerk leaves typing for Accounting', () => {
     const s = withAccounting();
-    expect(openDuties(s)).toEqual(['payroll', 'rent']); // no power bill yet, and the Banker waits for the Bank
+    expect(openDuties(s)).toEqual(['payroll', 'billing']); // no power bill yet, and the Banker waits for the Bank
     expect(assignClerk(s, 1, 'banking', () => 0.5)).toBe(false);
     s.bankOpen = true;
-    expect(openDuties(s)).toEqual(['payroll', 'rent', 'banking']);
+    expect(openDuties(s)).toEqual(['payroll', 'billing', 'banking']);
     expect(assignClerk(s, 1, 'payroll', () => 0.5)).toBe(true);
     const m = s.monkeys[1];
     expect(isClerk(m) && !isTypist(m)).toBe(true);
@@ -69,13 +69,13 @@ describe('Accounting (opened by an R&D project)', () => {
 
   it('the rent clerk pays the rent; a duty-only trait only counts on its duty', () => {
     const s = withAccounting();
-    assignClerk(s, 1, 'rent', () => 0.5);
+    assignClerk(s, 1, 'billing', () => 0.5);
     s.monkeys[1].trait = 'haggler';
     s.monkeys[1].jobs.accounting = 'loves';
     expect(clerkDiscount(s.monkeys[1])).toBeCloseTo(0.2 + accounting.feelingDiscount * 0.2);
     s.monkeys[1].duty = 'payroll';
     expect(clerkDiscount(s.monkeys[1])).toBeCloseTo(accounting.feelingDiscount * 0.2);
-    s.monkeys[1].duty = 'rent';
+    s.monkeys[1].duty = 'billing';
     Object.assign(s.rent, { owed: 100, owedSince: 0 });
     s.currency = 50;
     expect(runAccounting(s)).toBe(0); // not the Bananas yet
@@ -117,17 +117,17 @@ describe('Accounting (opened by an R&D project)', () => {
     assignClerk(s, 1, 'payroll', () => 0.5);
     s.monkeys.push({ ...createMonkey(), number: 3, performer: 'none', department: accounting.id, duty: 'payroll' });
     giveDuties(s, () => 0.5);
-    expect(s.monkeys[2].duty).toBe('rent');
+    expect(s.monkeys[2].duty).toBe('billing');
     expect(s.monkeys[2].jobs.accounting).toBe('fine');
   });
 
   it('a clerk and its duty survive a save', () => {
     const s = withAccounting();
-    assignClerk(s, 1, 'rent', () => 0.5);
+    assignClerk(s, 1, 'billing', () => 0.5);
     s.monkeys[1].trait = 'haggler';
     const back = deserialize(serialize(s));
     expect(back.accountingOpen).toBe(true);
-    expect(back.monkeys[1].duty).toBe('rent');
+    expect(back.monkeys[1].duty).toBe('billing');
     expect(back.monkeys[1].trait).toBe('haggler');
     expect(back.monkeys[1].jobs.accounting).toBe('fine');
   });

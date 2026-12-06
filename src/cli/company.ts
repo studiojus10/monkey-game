@@ -1,7 +1,7 @@
 import { bank, branches as branchRules } from '../game/config';
 import { bankCurrencies, creditsFor, holding, type BankCurrency } from '../game/bank';
 import { branchCost, openBranchBlocker } from '../game/branches';
-import { branchChairBlocker, branchManager, branchPromoteBlocker, isBranchManager, monkeyName } from '../game/logic';
+import { branchChairBlocker, branchManager, branchPromoteBlocker, isBranchManager, isTypingManager, monkeyName } from '../game/logic';
 import type { GameState } from '../game/state';
 import { formatPrice } from '../format';
 import { affordable, bold, dim, highlight, isCursor, keyRow, rule, titleBar } from './style';
@@ -16,7 +16,7 @@ export const sellShare = 0.1;
 
 /** The manager the Company page offers to promote to branch manager: the one with the most upgrades. */
 export function branchCandidate(state: GameState): number {
-  const managers = state.monkeys.flatMap((m, i) => (m.manager && !m.tempLeft ? [i] : []));
+  const managers = state.monkeys.flatMap((m, i) => (isTypingManager(m) && !m.tempLeft ? [i] : []));
   return managers.sort((a, b) => state.monkeys[b].managerLevel - state.monkeys[a].managerLevel)[0] ?? -1;
 }
 

@@ -24,7 +24,6 @@ import {
   buyMonkey,
   buyRoom,
   buySection,
-  buySlot,
   buyTypewriter,
   buySeniority,
   seniorityCost,
@@ -62,7 +61,6 @@ import {
   setPlays,
   setWordList,
   skillCap,
-  slotsUnlocked,
   squareCost,
   starterPlays,
   tick,
@@ -192,8 +190,7 @@ function shop(): void {
     for (const i of s.monkeys.flatMap((m, k) => (m.manager ? [k] : []))) {
       if (s.sentences >= managerUpgradeCost(s, s.monkeys[i]) * 2 && upgradeManager(s, i)) bought = true;
     }
-    // Word slots (managers fill them); typewriter keys come on their own.
-    if (slotsUnlocked(s)) for (const g of departmentGenres(s)) if (buySlot(s, g)) bought = true;
+    // Word slots come with manager levels; typewriter keys come on their own.
     // A little furniture with spare points, and better hats with spare Sentences.
     const f = furnitureKinds.find((k) => s.sentences >= furnitureCost(s, k.id) * 10 && furnitureSpot(s, k.id));
     if (f && s.office.some((r) => r.kind === 'break') && buyFurniture(s, f.id)) bought = true;
