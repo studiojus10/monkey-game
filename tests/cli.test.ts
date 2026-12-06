@@ -1708,9 +1708,8 @@ describe('upgrade popups', () => {
     expect(columnBox('x', typists.cols, { col: 1, row: 0 }, '', 100).join('\n')).toContain(`\x1b[48;5;236m${typists.cols[1].cells[0][0]}`); // the chosen monkey
     const managers = upgradeColumns(s, 'manager');
     expect(managers.cols.map((c) => c.heading)).toEqual(['Tragedies']);
-    expect(plain(managers.cols[0].cells[0].join('\n'))).toMatch(/Boss: bonus\nbananas x1.0 -> x1.3/);
-    expect(plain(managers.cols[0].cells[1].join('\n'))).toMatch(/Boss: word slot\nword slots 0 -> 1/);
-    expect(managers.monkeys[0]).toHaveLength(2); // the same manager, two choices
+    expect(plain(managers.cols[0].cells[0].join('\n'))).toMatch(/Boss: level 0 -> 1\nbananas x1.0 -> x1.3\nword slots 0 -> 1/);
+    expect(managers.monkeys[0]).toHaveLength(1); // one Manager level does both (Justin, 2026-12-04)
   });
 });
 

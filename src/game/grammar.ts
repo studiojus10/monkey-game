@@ -191,3 +191,8 @@ export function sentencesIn(words: readonly string[], maxWords = 20): string[][]
   }
   return found;
 }
+
+/** Whether a word can be a part of speech, by its lexicon tags: N noun, V verb, J adjective, R adverb (fan mail's blanks, see fanMail in config.ts). */
+export function canBe(word: string, tag: string): boolean {
+  return (lexicon.get(word.toUpperCase()) ?? '').includes(tag);
+}

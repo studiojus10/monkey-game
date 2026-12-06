@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { accounting, wordSlots, rent as rentRules, achievements, safe, research, hr, marketing, codebreaking, records, library, departmentRules, desk, furnitureKinds, type RoomKind, hatColors, hats, maxMonkeyNameLength, maxPinnedLines, opening as openingRules, startingLetters, theme } from '../game/config';
+import { accounting, rent as rentRules, achievements, safe, research, hr, marketing, codebreaking, records, library, departmentRules, desk, furnitureKinds, type RoomKind, hatColors, hats, maxMonkeyNameLength, maxPinnedLines, opening as openingRules, startingLetters, theme } from '../game/config';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isForeign, textToWords, type Genre, type PlayData } from '../game/plays';
@@ -25,6 +25,11 @@ import {
   isTypist,
   jobTitle,
   addResearcher,
+  answerFanLetter,
+  isStaff,
+  staffManager,
+  toggleQueued,
+  queueBlocker,
   researchBlocker,
   projectOf,
   canBuildLab,
@@ -103,7 +108,6 @@ import {
   comboStart,
   monkeyName,
   renameMonkey,
-  buySlot,
   slotsWanted,
   chooseStarterPlay,
   chooseFirstLetter,
@@ -585,6 +589,8 @@ function buyItem(id: string): void {
     if (!p) return;
     const why = researchBlocker(state, p);
     if (p.id in state.researching) message = addResearcher(state, p.id) ? `Another researcher joins ${p.name}.` : `No free researcher of level ${p.level ?? 0} or more to add.`;
+    else if (state.researchQueue.includes(p.id)) message = toggleQueued(state, p.id) ? `${p.name} is out of the queue.` : '';
+    else if ((why || state.currency < p.cost) && !queueBlocker(state, p.id)) message = toggleQueued(state, p.id) ? `${p.name} is queued: ${research.name}'s manager starts it when it can.` : '';
     else if (why) message = `${p.name}: ${why}.`;
     else if (state.currency < p.cost) message = `Not enough ${theme.currency}.`;
     else if (startResearch(state, p.id)) message = `${research.name} is researching ${p.name}.`;
@@ -956,11 +962,6 @@ function buyUpgrade(i: number, act: UpgradeAct): string {
       return buyTyping(i, 'typewriter');
     case 'manager':
       return upgradeManager(state, i) ? `${name}'s department works harder.` : 'Not enough Sentences.';
-    case 'slot': {
-      const g = monkeyGenre(state, m);
-      if (departmentSlots(state, g).length >= wordSlots.maxSlots) return 'It has every slot.';
-      return buySlot(state, g) ? `${name} has ${departmentSlots(state, g).length} word slots now.` : 'Not enough Lines. Lines come from writing lines of the texts.';
-    }
     case 'level':
       return buyLevel(state, i) ? '' : `Not enough ${theme.currency}.`;
     case 'seniority':
@@ -1134,7 +1135,7 @@ function draw() {
     : hiring
     ? renderCandidates(state, choosingPost ? '' : shown, columns, choosingPost ? -1 : menuCursor, hiringManager)
     : showingScript && contents
-    ? fit('contents', (n, m) => renderContents(state, contentsPlay?.id ?? null, contentsCursor, m, columns, contentsTab, n), contentsPlay ? contentsPlay.scenes.length : contentsTab === 'codes' ? 0 : tabPlays(contentsTab).length)
+    ? fit('contents', (n, m) => renderContents(state, contentsPlay?.id ?? null, contentsCursor, m, columns, contentsTab, n), contentsPlay ? contentsPlay.scenes.length : contentsTab === 'codes' || contentsTab === 'mail' ? 0 : tabPlays(contentsTab).length)
     : showingCompany
     ? renderCompany(state, menuCursor, shown, columns)
     : showingOptions && showingProfiles
@@ -1652,18 +1653,18 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       if (i !== undefined) {
         if (u.kind === 'promote') {
           const why = promoteBlocker(state, i);
-          const boss = managerOf(state, monkeyGenre(state, state.monkeys[i]));
+          const pm = state.monkeys[i];
+          const staff = isStaff(pm);
+          const boss = staff ? staffManager(state, pm.department) : managerOf(state, monkeyGenre(state, pm));
           const bossName = boss ? monkeyName(state, state.monkeys.indexOf(boss)) : '';
+          const dept = staff ? viewName(state, pm.department) : departmentName(state, monkeyGenre(state, pm));
           if (canSwapManager(state, i) && swapManager(state, i)) {
-            message = `${monkeyName(state, i)} is the ${departmentName(state, monkeyGenre(state, state.monkeys[i]))} manager now; ${bossName} is back at a typewriter, without its upgrades.`;
+            message = `${monkeyName(state, i)} is the ${dept} manager now; ${bossName} is back ${staff ? 'at its old job' : 'at a typewriter'}, without its upgrades.`;
             upgrading = null;
           } else if (promoteMonkey(state, i)) {
-            message = `${monkeyName(state, i)} is the ${departmentName(state, monkeyGenre(state, state.monkeys[i]))} manager now.`;
+            message = `${monkeyName(state, i)} is the ${dept} manager now.`;
             upgrading = null;
           } else message = `${monkeyName(state, i)} can't be promoted: ${why}.${/office|door|desk/.test(why) ? ' See the office map ([o]).' : ''}`;
-        } else if (u.kind === 'manager' && u.row % 2 === 1) {
-          const g = monkeyGenre(state, state.monkeys[i]);
-          message = buySlot(state, g) ? `${monkeyName(state, i)} has ${departmentSlots(state, g).length} word slot${departmentSlots(state, g).length === 1 ? '' : 's'} now.` : departmentSlots(state, g).length >= wordSlots.maxSlots ? 'It has every slot.' : 'Not enough Lines. Lines come from writing lines of the texts.';
         } else if (u.kind === 'manager') message = upgradeManager(state, i) ? `${monkeyName(state, i)}'s department works harder.` : 'Not enough Sentences.';
         else message = buyTyping(i, u.kind === 'typewriter' ? 'typewriter' : 'skill') || (u.kind === 'skill' ? `${monkeyName(state, i)} types faster.` : '');
       }
@@ -1955,6 +1956,10 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
         contents = 'plays';
         contentsCursor = Math.max(0, listed.indexOf(play!));
       }
+    } else if (contents === 'plays' && contentsTab === 'mail' && str && /^[1-9]$/.test(str)) {
+      // Fan mail (Justin, 2026-12-05): pick a letter to answer.
+      const from = state.fanMail.pile[Number(str) - 1];
+      message = from && answerFanLetter(state, Number(str) - 1) ? `${marketing.name} is writing back to ${from.name}.` : '';
     } else if (contents === 'plays' && str && '[]'.includes(str)) {
       const tabs = textsTabs(state);
       contentsTab = tabs[(tabs.indexOf(contentsTab) + (str === ']' ? 1 : tabs.length - 1)) % tabs.length];
