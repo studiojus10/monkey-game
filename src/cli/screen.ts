@@ -1,5 +1,5 @@
 import { GAME_VERSION } from '../version';
-import { accounting, branches, records, staffLevels, seniority as seniorityRules, tiers, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, training, opening, workday, payroll } from '../game/config';
+import { staffManagers, accounting, branches, records, staffLevels, seniority as seniorityRules, tiers, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, training, opening, workday, payroll } from '../game/config';
 import {
   folioMultiplier,
   furnitureSpot,
@@ -51,7 +51,7 @@ import {
   starterPlays,
   starterGenre,
   missingLetters,
-  slotCost,
+  slotsAtLevel,
   slotsUnlocked,
   slotsWanted,
   monkeyName,
@@ -93,9 +93,6 @@ import {
   qualifiedResearchers,
   teamNeeded,
   researchSecondsLeft,
-  researchShare,
-  managerSpeed,
-  slotDelay,
   isCodebreaker,
   isBranchManager,
   canBuildCodebreaking,
@@ -128,11 +125,24 @@ import {
   shopRevealsNow,
   researchList,
   canSwapManager,
+  staffWorkers,
+  staffManager,
+  researchPoints,
+  researchPointsDone,
+  researchPointsPerHour,
+  queueBlocker,
+  queueSize,
+  knownCharacters,
+  combinationsLeft,
+  marketingInRole,
+  fanReplyText,
+  blanksOf,
+  correspondent,
 } from '../game/logic';
 import { departmentOf, isForeign, lineLocation, sceneName, textToWords, type Genre, type Play } from '../game/plays';
 import { devTools } from '../game/dev';
 
-import type { GameState, MonkeyState, PayrollEvent, Pin } from '../game/state';
+import type { FanSender, GameState, MonkeyState, PayrollEvent, Pin } from '../game/state';
 import { formatAmount, formatDuration, formatMultiplier, formatNumber, formatPrice } from '../format';
 import { inGroups, rotorNames } from '../game/enigma';
 import { shortKeyRow, flipChanceText, affordable, coverBottom, fillHeight, blue, bold, currencyColors, dim, furnitureColor, green, inverse, cursorsOn, isCursor, keyRow, padVisible, plainText, red, rule, scrollMarks, spreadHeight, titleBar, wrapAnsi, yellow, highlight } from './style';
@@ -332,7 +342,7 @@ export function speedText(n: number): string {
 
 /** A typist's energy as a percent, green when fresh, yellow when tiring, red when nearly spent; Break or Lunch in blue, Home dim, off its shift. */
 function energyText(state: GameState, m: MonkeyState): string {
-  if (!isTypist(m)) return dim('-'.padStart(col.energy));
+  if (!isTypist(m) && !(m.manager && !isTemp(m))) return dim('-'.padStart(col.energy)); // managers tire too (Justin, 2026-12-04)
   const phase = monkeyPhase(state, m);
   if (phase.kind === 'break') return blue(phase.name.padStart(col.energy));
   if (phase.kind === 'home') return dim(phase.name.padStart(col.energy));
@@ -499,7 +509,8 @@ export function researchStatus(state: GameState): string {
   return `Researching ${ids
     .map((id) => {
       const left = researchSecondsLeft(state, id);
-      return `${projectOf(id)?.name}: ${Math.floor(researchShare(state, id) * 100)}%, ${Number.isFinite(left) ? `${formatDuration(left)} left` : 'waiting for its team'}`;
+      const p = projectOf(id);
+      return `${p?.name}: ${formatNumber(Math.floor(researchPointsDone(state, id)))}/${formatNumber(p ? researchPoints(p) : 0)} RP, ${Number.isFinite(left) ? `${formatDuration(left)} left` : 'waiting for its team'}`;
     })
     .join('; ')}`;
 }
@@ -557,7 +568,7 @@ export function codebreakingStatus(state: GameState): string {
 
 function researcherLine(state: GameState, m: MonkeyState): string {
   const p = m.project in state.researching ? projectOf(m.project) : undefined;
-  return p ? `RESEARCHING ${p.name.toUpperCase()} ${Math.floor(researchShare(state, p.id) * 100)}%` : dim('RESEARCHING nothing yet');
+  return p ? `RESEARCHING ${p.name.toUpperCase()} ${formatNumber(Math.floor(researchPointsDone(state, p.id)))}/${formatNumber(researchPoints(p))} RP` : dim('RESEARCHING nothing yet');
 }
 
 /** What Codebreaking can turn to, by name: a department's safe, or the scroll. */
@@ -595,7 +606,7 @@ function codeRows(state: GameState, columns = 0): string[] {
     const lock = `${lockOf(x.level).name} (${formatAmount(lockCombinations(x.level))} combinations)`;
     return x.open
       ? ` ${bold(name)}  ${green(x.combo)}  ${dim(`${lock}, cracked after ${formatAmount(Math.floor(x.tries))} tries`)}`
-      : ` ${bold(name)}  ${'?'.repeat(x.combo.length)}  ${dim(`${lock}, ${formatAmount(Math.floor(x.tries))} tried${state.codebreakFocus === g ? '' : ' (not in focus)'}`)}`;
+      : ` ${bold(name)}  ${x.combo.slice(0, knownCharacters(state, x.level))}${'?'.repeat(x.combo.length - knownCharacters(state, x.level))}  ${dim(`${lock}, ${formatAmount(Math.floor(x.tries))} tried${knownCharacters(state, x.level) > 0 ? `, ${formatAmount(combinationsLeft(state, x.level))} left to try` : ''}${state.codebreakFocus === g ? '' : ' (not in focus)'}`)}`;
   });
   return [...(found.length > 0 ? [dim(' SAFES'), ...safeRows, ''] : []), ...(state.telegrams.length > 0 ? [dim(' TELEGRAMS'), ...telegramRows(state, columns)] : [])];
 }
@@ -856,8 +867,8 @@ function homeLines(state: GameState, message: string, columns: number, chosen = 
     ...shown.slice(0, maxMonkeyLines).map((i) => monkeyRow(state, i, room, i === chosen)),
     ...(shown.length > maxMonkeyLines ? [dim(` ...and ${shown.length - maxMonkeyLines} more monkeys typing`)] : []),
     '',
-    // Only an alphabet still to finish (Justin, 2026-10-17): Greek and Latin monkeys have all their letters from the start.
-    ...(state.letters.length < Object.keys(letterValues).length ? [`${label('Letters')} ${letterRow(state)}`] : []),
+    // Kept once complete, as an accomplishment (Justin, 2026-12-04; from 2026-10-17 it hid once complete).
+    `${label('Letters')} ${letterRow(state)}`,
     // Keys on the home screen once they open (Justin, 2026-12-04: they went unnoticed).
     ...(keysUnlocked(state) ? [`${label('Keys')} ${keysRow(state)}`] : []),
     ...(state.owned.length === 0 ? [] : [`${label('Script')} ${count(written)} / ${count(ownedLines)} lines written${dim(`   ${count(ownedScenes)} scene${ownedScenes === 1 ? '' : 's'} owned`)}`]),
@@ -911,15 +922,11 @@ export function upgradeColumns(state: GameState, kind: UpgradeKind): { cols: { h
       for (const i of team) {
         const m = state.monkeys[i];
         const now = 1 + managers.bonusPerLevel * m.managerLevel;
-        const next = managers.secondsPerSlot / (managerSpeed(state, m) + managers.speedPerLevel);
         const cost = managerUpgradeCost(state, m);
-        const bonus = [`${monkeyName(state, i)}: bonus`, `bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}`, `sentences x${sentenceMultiplier(m).toFixed(1)}`, `a slot ${slotDelay(state, m).toFixed(1)}s -> ${next.toFixed(1)}s`, `${formatPrice(cost)} Sentences`];
-        const owned = departmentSlots(state, g).length;
-        const full = owned >= wordSlots.maxSlots;
-        const slotCostNow = slotCost(owned);
-        const slot = [`${monkeyName(state, i)}: word slot`, `word slots ${owned} -> ${full ? owned : owned + 1}`, owned === 0 ? 'it fills them with its line' : `${slotRequestText(state, g)}`, full ? 'all slots' : `${formatPrice(slotCostNow)} Lines`];
-        cells.push(state.sentences >= cost ? bonus.map(affordable) : bonus, !full && state.lines >= slotCostNow ? slot.map(affordable) : full ? slot.map(dim) : slot);
-        who.push(i, i);
+        const slots = slotsAtLevel(m.managerLevel);
+        const cell = [`${monkeyName(state, i)}: level ${m.managerLevel} -> ${m.managerLevel + 1}`, `bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}`, slotsAtLevel(m.managerLevel + 1) > slots ? `word slots ${slots} -> ${slots + 1}` : nextSlotText(m.managerLevel), `${formatPrice(cost)} Sentences`];
+        cells.push(state.sentences >= cost ? cell.map(affordable) : cell);
+        who.push(i);
       }
       cols.push({ heading: departmentName(state, g), cells });
       monkeys.push(who);
@@ -945,6 +952,24 @@ export function upgradeColumns(state: GameState, kind: UpgradeKind): { cols: { h
       }),
     });
     monkeys.push(team);
+  }
+  // Staff departments' managers come up from their own workers too (Justin, 2026-12-04).
+  if (kind === 'promote') {
+    for (const id of staffManagers.departments) {
+      const team = staffWorkers(state, id).filter((i) => !isTemp(state.monkeys[i]));
+      if (team.length === 0) continue;
+      const boss = staffManager(state, id);
+      cols.push({
+        heading: viewName(state, id),
+        cells: team.map((i) => {
+          if (boss && canSwapManager(state, i)) return [affordable(`${monkeyName(state, i)}  swap with ${monkeyName(state, state.monkeys.indexOf(boss))}`)];
+          const why = promoteBlocker(state, i);
+          const cell = `${monkeyName(state, i)}  ${why || 'free'}`;
+          return [why ? dim(cell) : affordable(cell)];
+        }),
+      });
+      monkeys.push(team);
+    }
   }
   return { cols, monkeys };
 }
@@ -979,6 +1004,29 @@ function levelEffect(m: MonkeyState): string {
   return `${Math.round(staffLevels.clerkPerLevel * 100)}% off its bills`;
 }
 
+/** When a typing manager's next word slot comes, e.g. "next slot at level 4". */
+function nextSlotText(level: number): string {
+  const slots = slotsAtLevel(level);
+  if (slots >= wordSlots.maxSlots) return 'every word slot';
+  let at = level + 1;
+  while (slotsAtLevel(at) <= slots) at++;
+  return `next slot at level ${at}`;
+}
+
+/** What a manager's next Manager level does, in a few words: a typing manager's bonus and slots, a staff manager's bonus and perk. */
+export function managerLevelEffect(m: MonkeyState): string {
+  const next = m.managerLevel + 1;
+  const perk = (what: string) => (Math.floor(next / managers.slotEvery) > Math.floor(m.managerLevel / managers.slotEvery) ? `, ${what}` : '');
+  const pct = (id: string) => `+${Math.round((staffManagers.perLevel[id] ?? 0) * 100)}%`;
+  if (isResearcher(m)) return `${pct(research.id)} research speed${perk('one more project queued')}`;
+  if (isHR(m)) return `${pct(hr.id)} happiness for everyone${perk('one more candidate')}`;
+  if (isMarketer(m)) return `${pct(marketing.id)} royalties${perk('markets one more play itself')}`;
+  if (isCodebreaker(m)) return `${pct(codebreaking.id)} combinations tried${perk('works out one more character of a lock')}`;
+  const now = 1 + managers.bonusPerLevel * m.managerLevel;
+  const slots = slotsAtLevel(m.managerLevel);
+  return `bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}, quicker slots${slotsAtLevel(next) > slots ? `, word slots ${slots} -> ${slots + 1}` : ''}`;
+}
+
 /** What a monkey's next seniority step does besides its title (see seniority in config.ts). */
 function seniorityEffect(m: MonkeyState): string {
   if (isMarketer(m)) return 'markets one more play';
@@ -988,7 +1036,7 @@ function seniorityEffect(m: MonkeyState): string {
 }
 
 /** What an Upgrades cell buys: a typist's skill or raise, a manager's bonus or word slot, a staff monkey's level or seniority; none for a temp. */
-export type UpgradeAct = 'skill' | 'raise' | 'manager' | 'slot' | 'level' | 'seniority' | 'training' | 'none';
+export type UpgradeAct = 'skill' | 'raise' | 'manager' | 'level' | 'seniority' | 'training' | 'none';
 
 /**
  * The Upgrades popup for one department: a cell for each monkey (two for a
@@ -1014,16 +1062,9 @@ export function upgradeCells(state: GameState, dept: string): { heading: string;
       who.push({ i, act: 'none', can });
       can = false;
     } else if (m.manager) {
-      const g = monkeyGenre(state, m)!;
-      const now = 1 + managers.bonusPerLevel * m.managerLevel;
-      const cost = managerUpgradeCost(state, m);
-      cells.push([priced(`${name} (${jobTitle(m)}): manager bonus, bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}, quicker slots`, cost, state.sentences, 'Sentences')]);
+      // One Manager level (Justin, 2026-12-04): its bonus every level, and word slots (or a staff perk) every few.
+      cells.push([priced(`${name} (${jobTitle(m)}): ${managerLevelEffect(m)}, level ${m.managerLevel} -> ${m.managerLevel + 1}`, managerUpgradeCost(state, m), state.sentences, 'Sentences')]);
       who.push({ i, act: 'manager', can });
-      can = false;
-      const owned = departmentSlots(state, g).length;
-      const full = owned >= wordSlots.maxSlots;
-      cells.push([full ? dim(`${name}: every word slot`) : priced(`${name}: word slots ${owned} -> ${owned + 1}`, slotCost(owned), state.lines, 'Lines')]);
-      who.push({ i, act: 'slot', can });
       can = false;
     } else if (hasStaffLevel(m) || isTypist(m)) {
       // A level (a typist's skill) up to its raises' cap, then a raise, then after every seniority.raisesPer raises a seniority step.
@@ -1070,7 +1111,7 @@ export function upgradesDo(dept: string, managed: boolean, trains = false): stri
     [accounting.id]: 'lower bills',
     [branches.id]: 'more actions',
   };
-  return [main[dept] ?? 'typing speed', 'raises', 'seniority', ...(trains && !(dept in main) ? [training.name.toLowerCase()] : []), ...(managed ? ['manager bonus', 'word slots'] : [])].join(', ');
+  return [main[dept] ?? 'typing speed', 'raises', 'seniority', ...(trains && !(dept in main) ? [training.name.toLowerCase()] : []), ...(managed ? (main[dept] ? ['manager level'] : ['manager level, word slots']) : [])].join(', ');
 }
 
 /** An Upgrades department's name. */
@@ -1197,7 +1238,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
               {
                 id: 'boss',
                 text: 'Promote to manager',
-                effect: `free; a typist needs to be ${seniorityRules.ranks[tiers[1].seniority]} first`,
+                effect: `free; a typist (or R&D, ${hr.short}, Marketing or Codebreaking monkey) needs to be ${seniorityRules.ranks[tiers[1].seniority]} first`,
                 ...(promotable ? { star: true } : { blocked: freeChairs.length > 0 ? `no ${seniorityRules.ranks[tiers[1].seniority]} typist` : chairs[0]?.blocked ?? 'no free chair' }),
               } as ShopItem,
             ]
@@ -1296,20 +1337,26 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
         { text: researchStatus(state) },
         // Every project stays in its place, done or under way, so new ones go at the bottom.
         ...researchList(state).map((p): ShopItem => {
-          // How long it takes: with the team it needs at today's speed (one researcher's if there are none), or its team's under way.
+          // What it costs in research points (Justin, 2026-12-04), and about how long that takes with the team it needs at today's speed.
           const one = Math.max(1, rate / Math.max(1, researchers(state).length));
           const needs = [(p.level ?? 0) > 0 ? `level ${p.level}` : '', teamNeeded(p) > 1 ? `${teamNeeded(p)} researchers` : ''].filter(Boolean).join(', ');
-          const time = formatDuration((p.hours * 3600) / (one * teamNeeded(p)));
+          const time = `${formatNumber(researchPoints(p))} RP, about ${formatDuration((p.hours * 3600) / (one * teamNeeded(p)))}`;
           const item: ShopItem = { id: `research:${p.id}`, text: p.name, effect: `${p.text} ${time}${needs ? `; needs ${needs}` : ''}` };
           if (state.researched.includes(p.id)) return { ...item, effect: p.text, blocked: 'done' };
           if (p.id in state.researching) {
             const team = researchTeam(state, p.id).length;
             const more = qualifiedResearchers(state, p).length > 0;
-            return { ...item, effect: `${Math.floor(researchShare(state, p.id) * 100)}% done, ${team} on it${more ? '; [enter] adds a free researcher' : ''}`, ...(more ? { star: true } : { blocked: 'under way' }) };
+            const rp = `${formatNumber(Math.floor(researchPointsDone(state, p.id)))} / ${formatNumber(researchPoints(p))} RP, ${formatNumber(Math.round(researchPointsPerHour(state, p.id)))} RP an hour`;
+            return { ...item, effect: `${rp}, ${team} on it${more ? '; [enter] adds a free researcher' : ''}`, ...(more ? { star: true } : { blocked: 'under way' }) };
           }
-          const why = researchBlocker(state, p);
-          return why ? { ...item, blocked: why } : { ...item, star: state.currency >= p.cost, ...(p.cost > 0 ? { cost: [[p.cost, 'currency']] as [number, Currency][] } : {}) };
+          // With a manager, a project that can't start yet can wait in its queue (Justin, 2026-12-04).
+          const queued = state.researchQueue.indexOf(p.id);
+          if (queued >= 0) return { ...item, effect: `${item.effect}; [enter] takes it out of the queue`, blocked: `queued #${queued + 1}` };
+          const why = researchBlocker(state, p) || (state.currency < p.cost ? `not enough ${theme.currency}` : '');
+          if (why && !queueBlocker(state, p.id)) return { ...item, effect: `${item.effect}; [enter] queues it (${why})`, star: true };
+          return researchBlocker(state, p) ? { ...item, blocked: researchBlocker(state, p) } : { ...item, star: state.currency >= p.cost, ...(p.cost > 0 ? { cost: [[p.cost, 'currency']] as [number, Currency][] } : {}) };
         }),
+        ...(staffManager(state, research.id) ? [{ text: `${research.name}'s manager starts queued projects as teams come free: ${state.researchQueue.length}/${queueSize(state)} queued.` }] : []),
         ...(rate === 0 ? [{ text: 'Nobody is researching, so no project moves: hire a researcher ([space] shop, Staff).' }] : []),
       ];
     }
@@ -2011,11 +2058,12 @@ export function renderScript(state: GameState, playId: string, cursor: number, m
 export const contentsPageSize = 20;
 
 /** The table of contents' tabs: plays, then foreign texts and codes once you have any (Justin: the scripts page "turns into the texts page"). */
-export type TextsTab = 'plays' | 'foreign' | 'codes';
-const textsTabNames: Record<TextsTab, string> = { plays: 'Plays', foreign: 'Foreign texts', codes: 'Codes' };
+export type TextsTab = 'plays' | 'foreign' | 'codes' | 'mail';
+const textsTabNames: Record<TextsTab, string> = { plays: 'Plays', foreign: 'Foreign texts', codes: 'Codes', mail: 'Fan mail' };
 
 export function textsTabs(state: GameState): TextsTab[] {
-  const later: TextsTab[] = [...(departmentGenres(state).includes('greek') ? ['foreign' as const] : []), ...(state.telegrams.length > 0 || Object.keys(state.safes).length > 0 ? ['codes' as const] : [])];
+  const mail = marketingInRole(state, 'correspondent').length > 0 || state.fanMail.replies.length > 0 || !!state.fanMail.letter;
+  const later: TextsTab[] = [...(departmentGenres(state).includes('greek') ? ['foreign' as const] : []), ...(state.telegrams.length > 0 || Object.keys(state.safes).length > 0 ? ['codes' as const] : []), ...(mail ? ['mail' as const] : [])];
   return ['plays', ...inRevealOrder(state, later, (t) => `tab:${t}`)];
 }
 
@@ -2051,9 +2099,34 @@ export function revealKeys(state: GameState): string[] {
   ];
 }
 
+/**
+ * The Fan mail tab (Justin, 2026-12-05): the letters waiting to be answered
+ * (only who each is from), the reply being written, filling in as the
+ * Correspondent finds words, and the last few replies.
+ */
+export function fanMailRows(state: GameState, columns = 0): string[] {
+  const fm = state.fanMail;
+  const width = Math.max(30, (columns || 80) - 4);
+  const from = (f: FanSender) => `${f.name}, ${f.age}`;
+  const wrap = (text: string) => wrapWords(text, width).map((l) => `   ${l}`);
+  const writer = correspondent(state);
+  const rows: string[] = [dim(' FAN MAIL'), ''];
+  if (fm.letter) {
+    const left = blanksOf(fm.letter.template).length - fm.letter.words.length;
+    rows.push(` Writing back to ${bold(from(fm.letter.from))}: ${left} blank${left === 1 ? '' : 's'} to go`, ...wrap(fanReplyText(fm.letter)));
+  } else if (fm.pile.length > 0) {
+    rows.push(staffManager(state, marketing.id) ? ` Letters came. ${marketing.name}'s manager will pick one.` : ' Letters came. Which one gets an answer?', ...fm.pile.map((f, i) => `   [${i + 1}] From ${from(f)}`));
+  } else rows.push(dim(writer ? ` The next letters come in ${formatDuration(fm.wait)}.` : ` A Correspondent in ${marketing.name} answers fan mail (hire or move one there).`));
+  if (fm.replies.length > 0) {
+    rows.push('', dim(' REPLIES'));
+    for (const r of fm.replies.slice(0, 3)) rows.push(` To ${from(r.from)}`, ...wrap(r.text), '');
+  }
+  return rows;
+}
+
 /** The plays (or foreign texts) a tab lists, in availablePlays() order. */
 export function tabPlays(tab: TextsTab): Play[] {
-  return tab === 'codes' ? [] : availablePlays().filter((p) => isForeign(p.genre) === (tab === 'foreign'));
+  return tab === 'codes' || tab === 'mail' ? [] : availablePlays().filter((p) => isForeign(p.genre) === (tab === 'foreign'));
 }
 
 /**
@@ -2067,6 +2140,18 @@ export function renderContents(state: GameState, playId: string | null, cursor: 
   const tabRow = tabs.length > 1 && !play ? [tabs.map((t) => (t === tab ? bold(inverse(` ${textsTabNames[t]} `)) : dim(` ${textsTabNames[t]} `))).join(' '), ''] : [];
   if (!play && tab === 'codes') {
     return [titleBar(state, 'Texts', columns), '', ...tabRow, ...codeRows(state, columns), ...(message ? [` ${bold(message)}`, ''] : []), rule(columns), keyRow([['[/]', 'tab'], ['esc', 'back']], columns)].join('\n');
+  }
+  if (!play && tab === 'mail') {
+    const pick = state.fanMail.pile.length > 0 && !state.fanMail.letter;
+    return [
+      titleBar(state, 'Texts', columns),
+      '',
+      ...tabRow,
+      ...fanMailRows(state, columns),
+      ...(message ? [` ${bold(message)}`, ''] : []),
+      rule(columns),
+      keyRow([...(pick ? [[`1-${state.fanMail.pile.length}`, 'answer'] as [string, string]] : []), ['[/]', 'tab'], ['esc', 'back']], columns),
+    ].join('\n');
   }
   const open = departmentGenres(state);
   type Row = { cols: string[]; faded?: boolean; finished?: boolean; header?: string };
@@ -2142,12 +2227,6 @@ export function slotHighlight(state: GameState, text: string, genre: Genre | und
     position++;
     return slotAt.get(position) === word ? bold(token) : token;
   });
-}
-
-/** The shop's note on the Word slots item when managers ask for more slots, e.g. "managers ask for 3 more"; '' when none do. */
-function slotRequestText(state: GameState, g: Genre | undefined): string {
-  const n = slotsWanted(state, g);
-  return n > 0 ? `its line wants ${n} more` : 'steers one more word';
 }
 
 function slotRequests(state: GameState): string {

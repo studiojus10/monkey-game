@@ -37,6 +37,7 @@ import {
   safeAt,
   lockOf,
   lockCombinations,
+  knownCharacters,
   worksIn,
 } from '../game/logic';
 import { connectedRooms, doorAt, isHall, loungeOf, officeBounds, roomAt, servedBy, windowAt } from '../game/layout';
@@ -515,7 +516,10 @@ export function safeText(state: GameState, index: number): string {
       ? `${codebreaking.name} is on it: ${formatNumber(Math.floor(s.tries))} combinations tried.`
       : `${codebreaking.name} is working on another safe ([space] shop, Staff store, to switch).`
     : `Perhaps a ${codebreaking.name} Department could crack it (office map, [n]).`;
-  return `${safes.found} Its lock: ${lockOf(s.level).name} (${formatAmount(lockCombinations(s.level))} combinations). ${at}`;
+  // Codebreaking's manager works out a lock's first characters (Justin, 2026-12-04).
+  const known = knownCharacters(state, s.level);
+  const hint = known > 0 ? ` ${codebreaking.name}'s manager has worked out that it starts ${s.combo.slice(0, known)}.` : '';
+  return `${safes.found} Its lock: ${lockOf(s.level).name} (${formatAmount(lockCombinations(s.level))} combinations).${hint} ${at}`;
 }
 
 /** A sentence on a monkey's trait, for once the manager's book is read: "Bo is a night owl: ... (now +15% speed)". */

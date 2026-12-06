@@ -1,5 +1,5 @@
-import { hr, monkeyStats, opening, theme } from '../game/config';
-import { applicantJob, traitsShown, jobsInGame, getPlay, hirePrice, tempEarnings, tempMonkey, tempPrice, skillCap, jobFeeling, postCost, posts, traitOf, type Post } from '../game/logic';
+import { hr, marketing, monkeyStats, opening, theme } from '../game/config';
+import { applicantJob, managerPick, traitsShown, jobsInGame, getPlay, hirePrice, tempEarnings, tempMonkey, tempPrice, skillCap, jobFeeling, postCost, posts, traitOf, type Post } from '../game/logic';
 import { createMonkey, type GameState } from '../game/state';
 import { formatDuration, formatPrice } from '../format';
 import { lettersTyped, priceNamed, promptChoices, typeOut, viewName, wrapWords } from './screen';
@@ -31,6 +31,7 @@ export function cheapestHire(state: GameState, from?: number, managers = false):
  * [0] hires someone unseen.
  */
 export function renderCandidates(state: GameState, message = '', columns = 0, cursor = -1, managers = false): string {
+  const pick = managerPick(state, (i) => cheapestHire(state, i, managers)); // Monkey Resources' manager's pick (Justin, 2026-12-04)
   const rows = state.candidates.map((c, i) => {
     const monkey = { ...createMonkey(), ...c };
     const best = jobsInGame().map((j) => ({ j, f: jobFeeling(monkey, j.id) })).sort((a, b) => b.f.bonus - a.f.bonus)[0];
@@ -44,7 +45,8 @@ export function renderCandidates(state: GameState, message = '', columns = 0, cu
       padVisible(likes, 19),
       padVisible(trait, 15),
       Number.isFinite(price) ? bold(state.currency >= price ? yellow(formatPrice(price)) : formatPrice(price)) : red('no room'),
-    ].join(' ');
+      i === pick ? green("* manager's pick") : '',
+    ].join(' ').trimEnd();
   }).map((r, i) => (isCursor(i, cursor) ? highlight(r) : r));
   const unseenPrice = cheapestHire(state, undefined, managers);
   const unseen = ` [0]  someone unseen: random stats and trait   ${Number.isFinite(unseenPrice) ? `from ${priceNamed(unseenPrice, state.currency)}` : red('no room')}`;
@@ -144,6 +146,7 @@ export function confirmBox(question: string, yes: string, cursor = -1): string[]
 /** A post's name in the department popup: its department, or "<department> manager". */
 export function postName(state: GameState, p: Post): string {
   if (p.job === 'hr') return `${hr.name} ${hr.roles.find((r) => `${hr.id}:${r.id}` === p.id)?.name ?? ''}`.trim();
+  if (p.job === 'marketing') return p.id === marketing.id ? `${marketing.name} Marketer` : `${marketing.name} Correspondent`;
   return p.job === 'managing' ? `${viewName(state, p.genre!)} manager` : viewName(state, p.genre ?? p.id) || 'The office';
 }
 

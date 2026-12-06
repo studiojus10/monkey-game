@@ -1,7 +1,7 @@
-import { accounting, accountingTraits, branches as branchRules, desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
+import { fanMail as fanMailRules, managers, accounting, accountingTraits, branches as branchRules, desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
 import { earlyShopKeys, furnishOffice, slotCost } from './logic';
 import { addWindow, layOutOffice, tidyDoors } from './layout';
-import { branchKeys, monkeyNameFor, createInitialState, createMonkey, type Door, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats, type WeekStats } from './state';
+import { branchKeys, monkeyNameFor, createInitialState, createMonkey, type Door, type FanMail, type FanSender, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats, type WeekStats } from './state';
 
 import { GAME_VERSION } from '../version';
 import { replacedTexts, textMap } from './replacedTexts';
@@ -14,7 +14,7 @@ import { replacedTexts, textMap } from './replacedTexts';
  * Version 2 had one chosen play (`play`) and pins as line numbers in it; it
  * loads as owning that whole play.
  */
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 interface SaveFile {
   version: number; // the save format (SAVE_VERSION)
@@ -174,10 +174,34 @@ export const migrations: Record<number, (s: RawState) => void> = {
       m.tier = m.manager === true ? 2 : 1;
     }
   },
-  // Format 12 (Justin, 2026-12-04): the Starting combo upgrade, one for the
+  // Format 12 (Justin, 2026-12-04/05): a typing manager's bonus and word slots
+  // are one Manager level, with a slot at level 1 and one more every
+  // managers.slotEvery levels, so a manager keeps its slots and gets the level
+  // they call for if that's more than it had; Accounting's rent and power
+  // clerks are one Billing clerk (the second one loses its duty and takes the
+  // next free one).
+  11: (s) => {
+    const depts = Array.isArray(s.departments) ? (s.departments as unknown[]) : [];
+    const deptOf = (d: unknown) => (typeof d === 'string' && d ? d : typeof depts[0] === 'string' ? depts[0] : '');
+    const slots = (Array.isArray(s.slots) ? s.slots : []) as { department?: unknown }[];
+    let billing = false;
+    for (const m of (Array.isArray(s.monkeys) ? s.monkeys : []) as { manager?: unknown; department?: unknown; managerLevel?: unknown; duty?: unknown }[]) {
+      if (!m) continue;
+      if (m.manager === true) {
+        const n = slots.filter((x) => x && deptOf(x.department) === deptOf(m.department)).length;
+        const level = typeof m.managerLevel === 'number' ? m.managerLevel : 0;
+        if (n > 0) m.managerLevel = Math.max(level, 1 + managers.slotEvery * (n - 1));
+      }
+      if (m.department === accounting.id && (m.duty === 'rent' || m.duty === 'power')) {
+        m.duty = billing ? '' : 'billing';
+        billing = true;
+      }
+    }
+  },
+  // Format 13 (Justin, 2026-12-04): the Starting combo upgrade, one for the
   // whole company, became Training, bought for each monkey: every monkey
   // (temps and other branches' too) keeps the starting combo it had.
-  11: (s) => {
+  12: (s) => {
     const level = typeof s.comboStartLevel === 'number' && s.comboStartLevel > 0 ? Math.floor(s.comboStartLevel) : 0;
     delete s.comboStartLevel;
     for (const m of (Array.isArray(s.monkeys) ? s.monkeys : []) as Record<string, unknown>[]) if (m && typeof m === 'object') m.training = level;
@@ -185,6 +209,25 @@ export const migrations: Record<number, (s: RawState) => void> = {
     for (const b of (Array.isArray(s.branches) ? s.branches : []) as { fields?: RawState }[]) if (b?.fields && typeof b.fields === 'object') b.fields.comboStartLevel = level;
   },
 };
+
+/** Fan mail from a save, with defaults for anything missing (see FanMail in state.ts). */
+function fanMailOf(v: unknown): FanMail {
+  const f = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const n = (x: unknown, fallback: number) => (typeof x === 'number' && Number.isFinite(x) ? x : fallback);
+  const sender = (x: unknown): FanSender | null => {
+    const o = x as Partial<FanSender> | null;
+    return o && typeof o.name === 'string' && typeof o.age === 'number' ? { name: o.name, age: Math.floor(o.age) } : null;
+  };
+  const pile = (Array.isArray(f.pile) ? f.pile : []).map(sender).filter((x): x is FanSender => !!x);
+  const l = f.letter as Record<string, unknown> | null | undefined;
+  const from = l ? sender(l.from) : null;
+  const letter = l && from && typeof l.template === 'number' && fanMailRules.templates[l.template] ? { from, template: l.template, words: (Array.isArray(l.words) ? l.words : []).filter((w): w is string => typeof w === 'string'), wait: Math.max(0, n(l.wait, 0)) } : null;
+  const replies = (Array.isArray(f.replies) ? f.replies : []).flatMap((r: { from?: unknown; text?: unknown }) => {
+    const who = sender(r?.from);
+    return who && typeof r.text === 'string' ? [{ from: who, text: r.text }] : [];
+  });
+  return { pile, letter, replies: replies.slice(0, fanMailRules.keepReplies), wait: Math.max(0, n(f.wait, 0)) };
+}
 
 /** A save's versions (format and game), or null if it isn't a save. Saves from before game versions say ''. */
 export function saveVersions(raw: string | null): { version: number; gameVersion: string } | null {
@@ -439,6 +482,9 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
         }),
       },
       researched: strings(s.researched).filter((id) => research.projects.some((p) => p.id === id)),
+      researchQueue: strings(s.researchQueue).filter((id) => research.projects.some((p) => p.id === id) && !strings(s.researched).includes(id)),
+      fanMail: fanMailOf(s.fanMail),
+      recentWords: strings(s.recentWords).filter((w) => /^[A-Z]+$/.test(w)).slice(-50),
       researchersHired: Math.max(0, Math.floor(num(s.researchersHired, 0))),
       squaresBought: Math.max(0, Math.floor(num(s.squaresBought, 0))),
       furniture: (Array.isArray(s.furniture) ? s.furniture : [])

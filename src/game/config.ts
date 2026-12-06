@@ -128,8 +128,17 @@ export const greekLetterValues: Record<string, number> = {
  * makes the next one cheap or free.
  */
 export const letterShop = {
-  wordShare: 0.9, // placeholder (2026-12-03 sim: 8 letters ~22 min, 10 ~33 min, 13 ~2h15m; Bananas had 8 ~52 min, 12 ~3h20m)
-  shortWordLength: 4,
+  // Justin 2026-12-04: "letters are coming way too fast. probably twice as fast as they should";
+  // "it should take minimum 5 days to get all 26 letters", "something like 5 letters a day. more at first fewer later".
+  // Then "maybe 10 letters maximum on the first day": early letters cost a bigger share.
+  // 2026-12-04 sim (seed 1): 10 letters ~12h, 14 at day 2, 19 day 3, 22 day 4-5, 26 ~5.6 days
+  // (before: 13 ~4h, 18 ~33h, 26 ~100h). A price above the short words monkeys can find stalls for days.
+  wordShare: 0.35, // placeholder
+  earlyShare: 0.6, // the share up to earlyLetters letters, falling to wordShare over shareFall more letters
+  earlyLetters: 10,
+  shareFall: 8,
+  shortWordLength: 5,
+  spellsPerWord: 2, // a word pays its Word the 2nd time it is spelled
 };
 
 /**
@@ -701,7 +710,11 @@ export interface ResearchProject {
 export const research = {
   id: 'research', // a researcher's department
   name: 'R&D',
-  maxResearchers: 10,
+  maxResearchers: 4, // plus a manager (Justin, 2026-12-04: "4 researchers and one manager max"); old saves keep any extra
+  // Research points (Justin, 2026-12-04: "some kind of research currency or counter that is essentially
+  // equivalent to a timer"): a researcher makes pointsPerHour RP an hour of work at x1, and a project costs
+  // its hours x pointsPerHour RP. RP count toward their project only.
+  pointsPerHour: 10,
   // Justin, 2026-11-27: the lab costs more than another room but comes with a
   // free researcher (not counted in the hire price), so a player who can
   // build it can start a project right away. Placeholder.
@@ -755,7 +768,7 @@ export const hr = {
   id: 'hr', // an HR monkey's department
   name: 'Monkey Resources', // HR until 2026-12-04 (Justin)
   short: 'MR', // where space is tight
-  maxStaff: 5,
+  maxStaff: 4, // plus a manager (Justin, 2026-12-04)
   happierEach: 0.02, // every HR monkey, whatever its role
   // Roles (Justin, 2026-12-03: "HR can have a few different roles"), chosen when hired or moved in (MonkeyState.duty):
   // a Recruiter shows candidates' stats and traits (only while one works), adds a candidate to the list, and its
@@ -853,7 +866,7 @@ export const safes = {
 export const codebreaking = {
   id: 'codebreaking', // a codebreaker's department
   name: 'Codebreaking',
-  maxStaff: 5,
+  maxStaff: 4, // plus a manager (Justin, 2026-12-04)
   triesPerSecond: 1,
 };
 
@@ -968,9 +981,47 @@ export const enigma = {
 export const marketing = {
   id: 'marketing', // a marketing monkey's department
   name: 'Marketing',
-  maxStaff: 5,
-  perLine: 10,
+  maxStaff: 4, // plus a manager (Justin, 2026-12-04)
+  // Royalties are paid in credits (Justin, 2026-12-05: Marketing as the "real world" side): perLine credits a
+  // second for each line of each play marketed (10 Bananas' worth at the Bank's rate before). Placeholder.
+  perLine: 0.00001,
   playsEach: 1,
+  // Roles (Justin, 2026-12-05): marketers market published plays; a Correspondent answers fan mail instead.
+  roles: [
+    { id: 'marketer', name: 'Marketer', text: 'Markets published plays for royalties, in credits.' },
+    { id: 'correspondent', name: 'Correspondent', text: 'Answers fan mail, one letter a day, with words the typists type.' },
+  ],
+};
+
+/**
+ * Fan mail (Justin, 2026-12-05: "fun madlib type letters"; no gifts, just for
+ * fun). Letters come to Marketing; only who each is from shows (a random
+ * name and age), and a pile of pileSize turns up, drawn afresh, whenever its
+ * Correspondent is free and replyEverySeconds (a real day) has passed since
+ * the last reply began. The player picks one (Marketing's manager picks on
+ * its own), and the Correspondent writes the reply: a template of blanks,
+ * each filled every secondsPerBlank (quicker with its level, seniority and
+ * feeling) with the most recent word any typist finished that fits its part
+ * of speech (N noun, V verb, A adjective, D adverb; see grammar.ts). Replies
+ * are kept, newest first, up to keepReplies. Templates are placeholders
+ * (Justin: "as many blanks as possible even at the expense of it making
+ * sense"); names are made up.
+ */
+export const fanMail = {
+  replyEverySeconds: 24 * 3600,
+  pileSize: 3,
+  secondsPerBlank: 1800,
+  keepReplies: 50,
+  ages: [7, 99],
+  firstNames: ['Edna', 'Walter', 'Mabel', 'Otis', 'Ruth', 'Clyde', 'Ida', 'Homer', 'Pearl', 'Virgil', 'Hazel', 'Rufus', 'Opal', 'Elmer', 'Agnes', 'Floyd', 'Ethel', 'Chester', 'Myrtle', 'Lloyd', 'Gladys', 'Percy', 'Bertha', 'Milton'],
+  lastNames: ['Pollock', 'Huxley', 'Barnaby', 'Whitlock', 'Pennywhistle', 'Grubb', 'Fairweather', 'Tumble', 'Oddsworth', 'Puddle', 'Crumb', 'Haverford', 'Nettles', 'Bramble', 'Quill', 'Mopsy', 'Thistle', 'Buckle', 'Ploughman', 'Wexley'],
+  // {N} noun, {V} verb, {A} adjective, {D} adverb; {name} the fan.
+  templates: [
+    'Dear {name}, {A} {N}! Your {A} {N} {V} our {A} {N} so {D} that the {N} {V} and the {A} {N} {V} {D}. We {V} {N}, {N} and {A} {N}. {D} {A}, the {N} of {N}.',
+    'Dear {name}, Thank you for your {A} {N}. We {V} it to the {A} {N}, who {V} {D} and {V} the {N}. Our {A} {N} {V} {N} and {N} {D}. Please {V} this {A} {N} as a {N} of our {A} {N}. Yours {D}, the {A} {N}.',
+    'Dear {name}, {D}, the {N} {V} {A} {N}! {A} {N} {V} {A} {N}; {N} {V} {D}. {V} the {N}, {V} the {N}, {V} the {A} {N}! {A} {N} and {A} {N}, {N}.',
+    'Dear {name}, We {V} your {N} {D}. Every {A} {N} {V} a {A} {N}, and every {N} {V} {D} {A}. Do not {V} the {N}. {V} {A} {N} {D}. With {A} {N}, the {N} {N}.',
+  ],
 };
 
 /**
@@ -1183,8 +1234,8 @@ export const accounting = {
   name: 'Accounting',
   duties: [
     { id: 'payroll', name: 'Payroll clerk', text: 'Signs every paycheck the moment it comes due.', bill: 'paychecks' },
-    { id: 'rent', name: 'Rent clerk', text: 'Pays the rent the moment it comes due.', bill: 'rent' },
-    { id: 'power', name: 'Power clerk', text: 'Pays the power bill the moment it comes due.', bill: 'power' }, // no power bill yet
+    // Rent and power are one duty (Justin, 2026-12-05); no power bill yet.
+    { id: 'billing', name: 'Billing clerk', text: 'Pays the rent and power bills the moment they come due.', bill: 'rent' },
     // Justin, 2026-12-03: "another position ... for banking": puts a share of every paycheck into the bank (bank.depositShare)
     // and lets the bank's interest be raised (bank.interestLevels). Works only once the Bank is open too.
     { id: 'banking', name: 'Banker', text: 'Puts a share of every paycheck into the bank, and can raise its interest.', bill: '' },
@@ -1204,7 +1255,7 @@ export const accounting = {
  */
 export const accountingTraits: Trait[] = [
   { id: 'pennypincher', name: 'Penny pincher', discount: 0.1, text: 'Pays 10% less on any bill it handles.' },
-  { id: 'haggler', name: 'Haggler', discount: 0.2, duties: ['rent'], text: 'Talks the landlord down: pays 20% less rent.' },
+  { id: 'haggler', name: 'Haggler', discount: 0.2, duties: ['billing'], text: 'Talks the landlord down: pays 20% less rent.' },
   { id: 'softie', name: 'Softie', discount: -0.05, duties: ['payroll'], text: 'Rounds every paycheck up: pays 5% more in wages.' },
   { id: 'abacus', name: 'Abacus', discount: 0.05, text: 'Never misplaces a decimal: pays 5% less on any bill it handles.' },
   { id: 'fumbler', name: 'Fumbler', discount: -0.1, text: 'Drops the change: pays 10% more on any bill it handles.' },
@@ -1462,6 +1513,33 @@ export const managers = {
   // plus its office's furniture and feng shui (managerOffice). Placeholders.
   secondsPerSlot: 30,
   speedPerLevel: 0.5,
+  // One upgrade, the Manager level (Justin, 2026-12-04: "one upgrade that did both the bonus and the word
+  // slot, but the word slots came every few levels spread out"): a typing manager gets its first word slot
+  // at level 1, then one more every slotEvery levels, up to wordSlots.maxSlots. Staff managers' levels add
+  // a perk every slotEvery levels the same way (see staffManagers).
+  slotEvery: 3,
+  // Managers tire like typists (Justin, 2026-12-04): a worn-out manager's level bonus falls to tiredBonus of
+  // itself, and a typing manager's slot changes slow down as a typist's typing does (energy.maxSlowdown).
+  tiredBonus: 0.5,
+};
+
+/**
+ * Managers of staff departments (Justin, 2026-12-04): R&D, Monkey Resources,
+ * Marketing and Codebreaking each take one manager on top of their workers,
+ * promoted from its own Senior workers like a typing manager (tier 2). It
+ * keeps its desk in the department's room. Its Manager level (Sentences, as a
+ * typing manager's) raises its department's work by perLevel each level, and
+ * every managers.slotEvery levels gives a perk: R&D one more project in its
+ * queue, Monkey Resources one more candidate, Marketing one more published
+ * play it markets itself, Codebreaking one more character of a lock worked
+ * out. Its bonus fades as it tires (managers.tiredBonus). Accounting has no
+ * manager for now (Justin, 2026-12-05). Placeholders.
+ */
+export const staffManagers = {
+  departments: ['research', 'hr', 'marketing', 'codebreaking'],
+  minWorkers: 3, // workers a staff department needs before one can be promoted
+  perLevel: { research: 0.1, hr: 0.01, marketing: 0.1, codebreaking: 0.1 } as Record<string, number>, // research speed, happiness, royalties, tries
+  sentencesPerMonkey: 50, // Manager level price, as typing managers' (managers.sentencesPerMonkey, upgradeCostGrowth)
 };
 
 /** Letters per typewriter line until a front end sets its own (the terminal sets it to reach the screen's edge). */

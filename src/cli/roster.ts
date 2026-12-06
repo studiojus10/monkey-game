@@ -32,9 +32,11 @@ import {
   hasStaffLevel,
   levelCap,
   projectOf,
+  isStaff,
+  managerFade,
 } from '../game/logic';
 import type { GameState, MonkeyState } from '../game/state';
-import { bySeniority, codebreakingStatus, recordsStatus, departmentName as deptName, dyed, hatEffect, staffViews, iconOf, speedText, traitNow } from './screen';
+import { bySeniority, codebreakingStatus, recordsStatus, departmentName as deptName, dyed, hatEffect, staffViews, iconOf, speedText, traitNow, viewName } from './screen';
 import { formatDuration, formatPrice } from '../format';
 import { bold, dim, green, isCursor, shortKeyRow, red, rule, scrollMarks, titleBar, highlight, wrapAnsi } from './style';
 
@@ -162,8 +164,9 @@ function detailsOf(state: GameState, i: number, exact = true): string[] {
     ? []
     : [
         ` ${bold(`${iconOf(m)} ${monkeyName(state, i)}`)}${dim(`   hired #${i + 1}`)}`,
-        `${label('Job')} ${m.manager ? `Manager of ${departmentName(state, i)} (level ${m.managerLevel})` : isResearcher(m) ? `${jobTitle(m)} in ${research.name}` : isHR(m) ? `${jobTitle(m)} in ${hr.name}` : isMarketer(m) ? `${jobTitle(m)} in ${marketing.name}: ${m.markets.length > 0 ? `markets ${m.markets.map((id) => getPlay(id)?.title ?? id).join(', ')}` : 'no published play to market'} (${m.markets.length}/${playsFor(m)})` : isCodebreaker(m) ? `Works in ${codebreaking.name}: ${codebreakingStatus(state)}` : isRecorder(m) ? `Works in ${records.name}: ${recordsStatus(state)}` : isClerk(m) ? `Works in ${accounting.name}: ${accounting.duties.find((d) => d.id === m.duty)?.name ?? 'no duty yet'}` : `${jobTitle(m)} for ${departmentName(state, i)}`}`,
-        ...(m.manager ? [`${label('Slots')} changes one every ${exact ? slotDelay(state, m).toFixed(1) : '999.9'}s (x${exact ? managerSpeed(state, m).toFixed(2) : '99.99'} speed: upgrades, office furniture${state.fengShuiBook ? ', chi' : ''})`] : []),
+        `${label('Job')} ${m.manager ? `Manager of ${isStaff(m) ? viewName(state, m.department) : departmentName(state, i)} (level ${m.managerLevel}${isMarketer(m) && m.markets.length > 0 ? `; markets ${m.markets.map((id) => getPlay(id)?.title ?? id).join(', ')}` : ''})` : isResearcher(m) ? `${jobTitle(m)} in ${research.name}` : isHR(m) ? `${jobTitle(m)} in ${hr.name}` : isMarketer(m) ? `${jobTitle(m)} in ${marketing.name}: ${m.markets.length > 0 ? `markets ${m.markets.map((id) => getPlay(id)?.title ?? id).join(', ')}` : 'no published play to market'} (${m.markets.length}/${playsFor(m, state)})${m.duty === 'correspondent' ? ', answers fan mail' : ''}` : isCodebreaker(m) ? `Works in ${codebreaking.name}: ${codebreakingStatus(state)}` : isRecorder(m) ? `Works in ${records.name}: ${recordsStatus(state)}` : isClerk(m) ? `Works in ${accounting.name}: ${accounting.duties.find((d) => d.id === m.duty)?.name ?? 'no duty yet'}` : `${jobTitle(m)} for ${departmentName(state, i)}`}`,
+        ...(m.manager ? [`${label('Energy')} ${Math.round(m.energy * 100)}%: its level bonus is ${Math.round(managerFade(m) * 100)}% of itself (managers tire)`] : []),
+        ...(m.manager && !isStaff(m) ? [`${label('Slots')} changes one every ${exact ? slotDelay(state, m).toFixed(1) : '999.9'}s (x${exact ? managerSpeed(state, m).toFixed(2) : '99.99'} speed: upgrades, office furniture${state.fengShuiBook ? ', chi' : ''})`] : []),
         ...(hasStaffLevel(m) ? [`${label('Level')} ${m.level}/${levelCap(m)}${isResearcher(m) && m.project in state.researching ? `, on ${projectOf(m.project)?.name}` : ''}`] : []),
         ...(isTemp(m) ? [] : [`${label('Tier')} ${m.tier} ${tierName(m.tier)}${m.seniority > 0 ? `, seniority: ${seniorityRules.ranks[Math.min(m.seniority, seniorityRules.ranks.length - 1)]}` : ''}`]),
         `${label('Worked')} ${formatDuration(m.worked)} at the company`,

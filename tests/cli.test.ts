@@ -169,8 +169,8 @@ describe('terminal screen', () => {
     );
     expect(plain(text)).toContain(' Letters  _ _ _ _ _ _ _ _ I _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _   (1 of 26)'); // the alphabet, owned letters in their places
     expect(plain(text)).toContain(' Script   0 / 2 lines written   2 scenes owned');
-    // A finished alphabet leaves the home screen.
-    expect(plain(renderScreen({ ...s, letters: [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] }, '', null))).not.toContain(' Letters ');
+    // A finished alphabet stays on the home screen, as an accomplishment (Justin, 2026-12-04).
+    expect(plain(renderScreen({ ...s, letters: [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] }, '', null))).toContain(' Letters  A B C D E F G H I J K L M N O P Q R S T U V W X Y Z');
     const rows = plain(text).split('\n');
     expect(rows[3]).toBe(' MONKEY                SPEED   ENERGY  COMBO  TYPING');
     expect(rows[4]).toBe('  @ M-1               0.50/s     100%   x1.0  I_');
@@ -1708,9 +1708,8 @@ describe('upgrade popups', () => {
     expect(columnBox('x', typists.cols, { col: 1, row: 0 }, '', 100).join('\n')).toContain(`\x1b[48;5;236m${typists.cols[1].cells[0][0]}`); // the chosen monkey
     const managers = upgradeColumns(s, 'manager');
     expect(managers.cols.map((c) => c.heading)).toEqual(['Tragedies']);
-    expect(plain(managers.cols[0].cells[0].join('\n'))).toMatch(/Boss: bonus\nbananas x1.0 -> x1.3/);
-    expect(plain(managers.cols[0].cells[1].join('\n'))).toMatch(/Boss: word slot\nword slots 0 -> 1/);
-    expect(managers.monkeys[0]).toHaveLength(2); // the same manager, two choices
+    expect(plain(managers.cols[0].cells[0].join('\n'))).toMatch(/Boss: level 0 -> 1\nbananas x1.0 -> x1.3\nword slots 0 -> 1/);
+    expect(managers.monkeys[0]).toHaveLength(1); // one Manager level does both (Justin, 2026-12-04)
   });
 });
 

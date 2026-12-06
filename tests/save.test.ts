@@ -150,7 +150,7 @@ describe('combo upgrades in old saves', () => {
 
   it("gives every monkey, in every branch, the old company-wide starting combo as its training", () => {
     const old = JSON.parse(serialize(startedGame(0)));
-    old.version = 11;
+    old.version = 12;
     for (const m of old.state.monkeys) delete m.training;
     old.state.comboStartLevel = 4;
     old.state.branches = [{ name: 'Other', fields: { monkeys: [{ ...old.state.monkeys[0] }] }, ranUntil: 0 }];
