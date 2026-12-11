@@ -1,5 +1,6 @@
 import {
   combo,
+  training,
   letterGifts,
   pangram,
   hireLetterGift,
@@ -2273,26 +2274,32 @@ export function renameMonkey(state: GameState, index: number, name: string): boo
   return true;
 }
 
-/** Cost in Sentences of the next starting-combo upgrade. */
-export function comboStartCost(level: number): number {
-  return Math.ceil(combo.startBaseCost * Math.pow(combo.startCostGrowth, level));
+/** Cost in Sentences of a monkey's next training course, after `taken` courses. */
+export function trainingCost(taken: number): number {
+  return Math.ceil(training.baseCost * Math.pow(training.costGrowth, taken));
 }
 
 export function comboCap(state: GameState): number {
   return combo.maxMultiplier + researchBonus(state, 'combo');
 }
 
-/** Where every chain's combo starts: x1 plus a step per upgrade bought. */
-export function comboStart(state: GameState): number {
-  return Math.round((1 + combo.step * state.comboStartLevel) * 10) / 10;
+/** Where a monkey's chains start their combo: x1 plus a step per training course it has taken. */
+export function comboStart(m: MonkeyState, courses = m.training): number {
+  return Math.round((1 + combo.step * courses) * 10) / 10;
 }
 
-/** Raises every chain's starting combo by one step, until it reaches the combo cap. */
-export function buyComboStart(state: GameState): boolean {
-  const cost = comboStartCost(state.comboStartLevel);
-  if (state.letters.length === 0 || state.sentences < cost || comboStart(state) >= comboCap(state)) return false;
-  state.sentences -= cost;
-  state.comboStartLevel++;
+/** Whether monkey `i` can take another training course: a typist (not a temp) whose chains don't start at the cap yet. */
+export function canTrain(state: GameState, i: number): boolean {
+  const m = state.monkeys[i];
+  return !!m && isTypist(m) && !isTemp(m) && comboStart(m) < comboCap(state);
+}
+
+/** Sends monkey `i` on a training course for Sentences: its chains start one combo step higher (Justin, 2026-12-04). */
+export function buyTraining(state: GameState, i: number): boolean {
+  const m = state.monkeys[i];
+  if (!canTrain(state, i) || state.sentences < trainingCost(m.training)) return false;
+  state.sentences -= trainingCost(m.training);
+  m.training++;
   return true;
 }
 
@@ -2643,7 +2650,7 @@ function countWord(state: GameState, m: MonkeyState, word: string, paid: number,
 
 /** The combo multiplier: the starting combo plus a step per word in the chain, up to the cap. */
 export function comboMultiplier(state: GameState, m: MonkeyState): number {
-  return Math.min(comboCap(state) + wearing(m, 'combo'), Math.round((comboStart(state) + combo.step * m.chainWords.length) * 10) / 10);
+  return Math.min(comboCap(state) + wearing(m, 'combo'), Math.round((comboStart(m) + combo.step * m.chainWords.length) * 10) / 10);
 }
 
 /**
@@ -4486,6 +4493,8 @@ export function tempMonkey(state: GameState, i: number, genre?: Genre): MonkeySt
   const m: MonkeyState = { ...createMonkey(), ...stats, jobs: { ...stats.jobs }, typewriter: tempTypewriter(state, luck ?? 0), department: genre ?? departmentGenres(state)[0] ?? '' };
   const best = Math.max(0, ...state.monkeys.filter((o) => isTypist(o) && !isTemp(o)).map((o) => o.skill));
   m.skill = Math.min(best, skillCap(m));
+  // A temp comes as trained as the office's best-trained typist, as it came with everyone's starting combo before training.
+  m.training = Math.max(0, ...state.monkeys.filter((o) => isTypist(o) && !isTemp(o)).map((o) => o.training));
   return m;
 }
 

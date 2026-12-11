@@ -103,8 +103,8 @@ import {
   departmentSlots,
   upgradeManager,
   openDepartment,
-  buyComboStart,
-  comboCap,
+  buyTraining,
+  canTrain,
   comboStart,
   monkeyName,
   renameMonkey,
@@ -594,8 +594,6 @@ function buyItem(id: string): void {
     else if (why) message = `${p.name}: ${why}.`;
     else if (state.currency < p.cost) message = `Not enough ${theme.currency}.`;
     else if (startResearch(state, p.id)) message = `${research.name} is researching ${p.name}.`;
-  } else if (id === 'combo') {
-    if (!buyComboStart(state)) message = comboStart(state) >= comboCap(state) ? 'Combos already start at the cap.' : noSentences;
   } else if (id === 'keys') {
     showingKeys = true;
     menuCursor = 0;
@@ -966,6 +964,9 @@ function buyUpgrade(i: number, act: UpgradeAct): string {
       return buyLevel(state, i) ? '' : `Not enough ${theme.currency}.`;
     case 'seniority':
       return buySeniority(state, i) ? `${name} gains seniority: ${jobTitle(m)} now.` : `Not enough ${theme.currency}.`;
+    case 'training':
+      if (!canTrain(state, i)) return `${name}'s combos already start at the cap.`;
+      return buyTraining(state, i) ? `${name} finishes a course of combo training: its combos start at x${comboStart(m).toFixed(1)}.` : 'Not enough Sentences.';
     default:
       return 'Temps can\'t be upgraded.';
   }

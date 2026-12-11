@@ -140,12 +140,24 @@ describe('office space in saves', () => {
 });
 
 describe('combo upgrades in old saves', () => {
-  it("turns an old save's combo cap raises into starting-combo upgrades", () => {
+  it("turns an old save's combo cap raises into every monkey's training", () => {
     const old = JSON.parse(serialize(startedGame(0)));
     old.version = 3;
-    delete old.state.comboStartLevel;
+    for (const m of old.state.monkeys) delete m.training;
     old.state.comboCapLevel = 3;
-    expect(deserialize(JSON.stringify(old)).comboStartLevel).toBe(3);
+    expect(deserialize(JSON.stringify(old)).monkeys.map((m) => m.training)).toEqual([3]);
+  });
+
+  it("gives every monkey, in every branch, the old company-wide starting combo as its training", () => {
+    const old = JSON.parse(serialize(startedGame(0)));
+    old.version = 12;
+    for (const m of old.state.monkeys) delete m.training;
+    old.state.comboStartLevel = 4;
+    old.state.branches = [{ name: 'Other', fields: { monkeys: [{ ...old.state.monkeys[0] }] }, ranUntil: 0 }];
+    const loaded = deserialize(JSON.stringify(old));
+    expect(loaded.monkeys.every((m) => m.training === 4)).toBe(true);
+    expect('comboStartLevel' in loaded).toBe(false);
+    expect(loaded.branches[0].fields.monkeys?.map((m) => m.training)).toEqual([4]);
   });
 });
 

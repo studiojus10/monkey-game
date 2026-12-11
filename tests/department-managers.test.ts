@@ -212,7 +212,7 @@ describe('saves from before Manager levels (format 11)', () => {
     const raw = JSON.parse(serialize(s));
     raw.version = 11;
     const back = deserialize(JSON.stringify(raw));
-    expect(SAVE_VERSION).toBe(12);
+    expect(SAVE_VERSION).toBeGreaterThan(11);
     expect(back.monkeys[1].managerLevel).toBe(1 + 2 * managers.slotEvery);
     expect(L.slotsAtLevel(back.monkeys[1].managerLevel)).toBe(3);
     expect(back.monkeys[2].duty).toBe('billing');

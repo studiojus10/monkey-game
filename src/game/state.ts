@@ -116,6 +116,7 @@ export interface MonkeyState {
   payCut: number; // its starting pay talked down by HR's Negotiators when it was hired (0.1 = paid 10% less), for good
   project: string; // a researcher's project (a research.projects id), '' for none
   duty: string; // an Accounting clerk's duty (an accounting.duties id), '' for none
+  training: number; // training courses taken (Sentences): its chains start at a higher combo (see training in config.ts)
 }
 
 /**
@@ -280,7 +281,6 @@ export interface GameState {
   speedBonus: number; // from finished acts: typing speed x (1 + speedBonus)
   pinned: Pin[]; // lines pinned to the home screen
   lastLine: LastLine | null;
-  comboStartLevel: number; // starting-combo upgrades bought
   keys: string[]; // combination and word keys from R&D key packs (typewriterKeys)
   keyNote: string; // keys a finished R&D key pack just gave, for a popup; '' none
   slots: WordSlot[];
@@ -374,7 +374,7 @@ export function createStats(): Stats {
 }
 
 export function createMonkey(): MonkeyState {
-  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, performer: '', week: emptyWeek(), lastWeek: emptyWeek(), owed: 0, owedSince: -1, event: '', eventUntil: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0, duty: '', level: 0, seniority: 0, tier: 1, markets: [], payCut: 0, project: '' };
+  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, performer: '', week: emptyWeek(), lastWeek: emptyWeek(), owed: 0, owedSince: -1, event: '', eventUntil: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0, duty: '', level: 0, seniority: 0, tier: 1, markets: [], payCut: 0, project: '', training: 0 };
 }
 
 /** A name with the sounds before each word's first vowel swapped for `onset` (King Kong -> Bing Bong); words without a vowel stay. */
@@ -510,7 +510,6 @@ export function createInitialState(now = Date.now()): GameState {
     speedBonus: 0,
     pinned: [],
     lastLine: null,
-    comboStartLevel: 0,
     keys: [],
     keyNote: '',
     slots: [],
