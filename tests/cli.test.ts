@@ -1195,7 +1195,7 @@ describe('achievements on screen', () => {
     s.stats.pets = 37;
     s.achievements = ['first-pet'];
     const text = plain(renderAchievements(s, 0));
-    expect(text).toContain(`1 of ${achievements.length} unlocked`);
+    expect(text).toContain(`1 of ${achievements.filter((a) => !a.group).length} unlocked`);
     expect(plain(renderAchievements(s, 2))).toMatch(/\[x\] Good monkey +Pet a monkey/);
     expect(plain(renderAchievements(s, 5))).toMatch(/\[ \] Best friends +Pet the monkeys 100 times   37 \/ 100/);
     expect(renderAchievements(s, 2)).toContain('\x1b[32m[x]\x1b[39m'); // unlocked: a green mark
@@ -1451,7 +1451,7 @@ describe('scrolling lists', () => {
     s.monkeys = Array.from({ length: 30 }, (_, i) => ({ ...createMonkey(), department: 'comedy', number: i + 1 }));
     expect(plain(renderRoster(s, 0, '', 100, 20))).toContain('v 10 more monkeys below');
     expect(plain(renderRoster(s, 0, '', 100))).toContain('v 18 more monkeys below'); // default: 12
-    expect(plain(renderAchievements(s, 0, 100, 5))).toContain(`v ${achievements.length - 5} more below`);
+    expect(plain(renderAchievements(s, 0, 100, 5))).toContain(`v ${achievements.filter((a) => !a.group).length - 5} more below`) // Greek and Latin show up with their unlock;
     s.stats.words = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`W${String(i).padStart(2, '0')}`, 1]));
     expect(plain(renderDictionary(s, 0, 100, 5))).toContain(`v ${40 - 5 * 4} more words below`);
     expect(plain(renderContents(s, null, 0, '', 100, 'plays', 5))).toContain('v 7 more below');

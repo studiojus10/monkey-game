@@ -1,4 +1,4 @@
-import { achievements, letterGifts, theme } from '../game/config';
+import { achievements, codebreaking, foreignLetterGifts, letterGifts, theme } from '../game/config';
 import { achievementOpen, achievementValue, folioMultiplier, getPlay } from '../game/logic';
 import { lineLocation } from '../game/plays';
 import type { GameState } from '../game/state';
@@ -159,10 +159,13 @@ const measure = (n: number) => (n < 1e6 ? Math.floor(n).toLocaleString('en-US') 
  * unlocked. (Milestones are on the statistics page.)
  */
 export function renderAchievements(state: GameState, row: number, columns = 0, pageRows = achievementPageRows): string {
-  const nameWidth = Math.max(...achievements.map((a) => a.name.length)) + 2;
-  const all = achievements.map((a) => {
+  // A group (Greek, Latin) shows up only with its unlock (Justin, 2026-12-11).
+  const listed = achievements.filter((a) => !a.group || achievementOpen(state, a));
+  const nameWidth = Math.max(...listed.map((a) => a.name.length)) + 2;
+  const all = listed.map((a) => {
     const done = state.achievements.includes(a.id);
-    const reward = letterGifts.includes(a.id) ? (done ? dim('   Reward: a free letter') : '   Reward: a free letter') : '';
+    const gift = letterGifts.includes(a.id) ? '   Reward: a free letter' : foreignLetterGifts[a.id] ? `   Reward: a free ${codebreaking.languages[foreignLetterGifts[a.id]] ?? ''} letter` : '';
+    const reward = gift && done ? dim(gift) : gift;
     if (done) return ` ${green('[x]')} ${a.name.padEnd(nameWidth)}${dim(a.text)}${reward}`;
     if (a.secret) return dim(` [ ] ${'???'.padEnd(nameWidth)}A secret`) + reward;
     if (!achievementOpen(state, a)) return dim(` [ ] ${'???'.padEnd(nameWidth)}Hidden achievement`) + reward;
@@ -174,7 +177,7 @@ export function renderAchievements(state: GameState, row: number, columns = 0, p
   return [
     titleBar(state, 'Achievements', columns),
     '',
-    ` ${state.achievements.length} of ${achievements.length} unlocked`,
+    ` ${listed.filter((a) => state.achievements.includes(a.id)).length} of ${listed.length} unlocked`,
     '',
     ...scrollMarks(top, all.length - top - pageRows)[0],
     ...all.slice(top, top + pageRows),

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { achievements, codebreaking, codeMessages, managers } from '../src/game/config';
+import { achievements, codebreaking, codeMessages, foreignLetterGifts, managers } from '../src/game/config';
 import * as L from '../src/game/logic';
 import { setLexicon } from '../src/game/grammar';
 import { deserialize, migrations, serialize } from '../src/game/save';
@@ -142,6 +142,23 @@ describe('foreign alphabets, a letter at a time (Justin, 2026-12-05 and 2026-12-
     } finally {
       L.setPlays([]);
     }
+  });
+
+  it('give half the Greek letters for goals the player can aim for (Justin, 2026-12-11)', () => {
+    const greek = Object.entries(foreignLetterGifts).filter(([, lang]) => lang === 'greek');
+    expect(greek).toHaveLength(11);
+    for (const [id] of greek) expect(achievements.some((a) => a.id === id && a.group === 'greek'), id).toBe(true);
+    const s = startedGame(0);
+    s.departments = ['comedy', 'greek'];
+    s.monkeys.push({ ...createMonkey(), department: 'greek', hat: 'cap', training: 1 }, { ...createMonkey(), department: 'greek', typewriter: 1 });
+    expect(L.achievementValue(s, 'foreign:greek:typists')).toBe(2);
+    expect(L.achievementValue(s, 'foreign:greek:training')).toBe(1);
+    expect(L.achievementValue(s, 'foreign:greek:typewriter')).toBe(1);
+    expect(L.achievementValue(s, 'foreign:greek:hats')).toBe(0); // not every one yet
+    s.monkeys[2].hat = 'cap';
+    expect(L.achievementValue(s, 'foreign:greek:hats')).toBe(1);
+    s.owned.push('generatione:1.1');
+    expect(L.achievementValue(s, 'foreign:greek:generatione')).toBe(1);
   });
 
   it("keep a Greek group of achievements hidden until the Greek text turns up", () => {

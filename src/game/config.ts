@@ -166,7 +166,9 @@ export const letterGifts: string[] = ['chain-10', 'pets-100', 'flip-won', 'first
  * language). Each is given once, ever.
  */
 export const foreignLetterGifts: Record<string, string> = {
-  'greek-word': 'greek', 'greek-words-25': 'greek', 'greek-words-100': 'greek', 'greek-line': 'greek', 'greek-lines-25': 'greek', 'greek-typists': 'greek',
+  // Greek: 11 of the 22 letters it doesn't start with (Justin, 2026-12-11: "about one half of the letters as rewards").
+  'greek-word': 'greek', 'greek-line': 'greek', 'greek-agora': 'greek', 'greek-scribes': 'greek', 'greek-archon': 'greek', 'greek-tutor': 'greek',
+  'greek-stylus': 'greek', 'greek-laurel': 'greek', 'greek-chapter': 'greek', 'greek-scroll': 'greek', 'greek-aristotle': 'greek',
   'latin-word': 'latin', 'latin-words-25': 'latin', 'latin-words-100': 'latin', 'latin-line': 'latin', 'latin-lines-25': 'latin',
 };
 
@@ -1454,12 +1456,18 @@ export const achievements: Achievement[] = [
   { id: 'word-infinite', name: 'To infinity', text: 'The monkeys spelled INFINITE', stat: 'word:INFINITE', at: 1, secret: true },
   // Groups that open with a major unlock (Justin, 2026-12-11: "groups of achievements that unlock with different major game
   // unlocks ... many of these achievements can unlock greek letters"). Hidden until then; foreignLetterGifts give letters.
+  // Greek (Justin, 2026-12-11: goals "the player could intentionally shoot for instead of completely random"; placeholders to change later).
   { id: 'greek-word', name: "It's all Greek", text: 'Spell your first Greek word', stat: 'foreign:greek:words', at: 1, group: 'greek' },
-  { id: 'greek-words-25', name: 'Philhellene', text: 'Spell 25 different Greek words', stat: 'foreign:greek:words', at: 25, group: 'greek' },
-  { id: 'greek-words-100', name: 'Lexicon', text: 'Spell 100 different Greek words', stat: 'foreign:greek:words', at: 100, group: 'greek' },
   { id: 'greek-line', name: 'Lost in translation', text: 'Write your first line of Greek', stat: 'foreign:greek:lines', at: 1, group: 'greek' },
-  { id: 'greek-lines-25', name: 'Peripatetic', text: 'Write 25 lines of Greek', stat: 'foreign:greek:lines', at: 25, group: 'greek' },
-  { id: 'greek-typists', name: 'Symposium', text: 'Five monkeys in the Greek department', stat: 'foreign:greek:typists', at: 5, group: 'greek' },
+  { id: 'greek-agora', name: 'Agora', text: "Furnish the Greek department's room with 3 pieces of furniture", stat: 'foreign:greek:furniture', at: 3, group: 'greek' },
+  { id: 'greek-scribes', name: 'Scribes', text: 'Hire 3 typists into the Greek department', stat: 'foreign:greek:typists', at: 3, group: 'greek' },
+  { id: 'greek-archon', name: 'Archon', text: 'Promote a manager in the Greek department', stat: 'foreign:greek:manager', at: 1, group: 'greek' },
+  { id: 'greek-tutor', name: 'Tutor', text: 'Buy a Greek typist its first Training course', stat: 'foreign:greek:training', at: 1, group: 'greek' },
+  { id: 'greek-stylus', name: 'Bronze stylus', text: 'Give a Greek typist a better typewriter', stat: 'foreign:greek:typewriter', at: 1, group: 'greek' },
+  { id: 'greek-laurel', name: 'Laurel', text: 'Put a hat on every Greek typist', stat: 'foreign:greek:hats', at: 1, group: 'greek' },
+  { id: 'greek-chapter', name: 'Chapter and verse', text: 'Finish a chapter of a Greek text', stat: 'foreign:greek:scenes', at: 1, group: 'greek' },
+  { id: 'greek-scroll', name: 'The scroll, read', text: 'Finish all of Metaphysics I.4', stat: 'foreign:greek:scroll', at: 1, group: 'greek' },
+  { id: 'greek-aristotle', name: 'Library of Aristotle', text: 'Buy De generatione et corruptione', stat: 'foreign:greek:generatione', at: 1, group: 'greek' },
   { id: 'greek-half', name: 'Halfway to omega', text: 'Know 12 Greek letters', stat: 'foreign:greek:letters', at: 12, group: 'greek' },
   { id: 'greek-all', name: 'Alpha to omega', text: 'Know every Greek letter', stat: 'foreign:greek:letters', at: 24, group: 'greek' },
   { id: 'latin-word', name: 'Lingua franca', text: 'Spell your first Latin word', stat: 'foreign:latin:words', at: 1, group: 'latin' },

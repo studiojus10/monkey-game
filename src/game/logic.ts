@@ -3465,8 +3465,24 @@ function foreignValue(state: GameState, lang: string, what: string): number {
   if (what === 'letters') return foreignLetters(state, lang).length;
   if (what === 'words') return (vocabulary.get(lang) ?? []).filter((w) => (state.stats.words[w] ?? 0) > 0).length;
   if (what === 'lines') return [...plays.values()].filter((p) => p.genre === lang).reduce((n, p) => n + (state.completed[p.id]?.length ?? 0), 0);
-  if (what === 'typists') return state.monkeys.filter((m) => isTypist(m) && monkeyGenre(state, m) === departmentOf(lang as Genre)).length;
-  return 0;
+  const dept = departmentOf(lang as Genre);
+  const team = state.monkeys.filter((m) => isTypist(m) && !isTemp(m) && monkeyGenre(state, m) === dept);
+  const texts = [...plays.values()].filter((p) => p.genre === lang).map((p) => p.id);
+  switch (what) {
+    case 'typists': return team.length;
+    case 'furniture': {
+      const room = departmentRoom(state, dept);
+      return room ? state.furniture.filter((f) => f.room === room.id && f.kind !== desk.id).length : 0;
+    }
+    case 'manager': return managerOf(state, dept) ? 1 : 0;
+    case 'training': return team.filter((m) => m.training > 0).length;
+    case 'typewriter': return team.filter((m) => m.typewriter > 0).length;
+    case 'hats': return team.length > 0 && team.every((m) => m.hat) ? 1 : 0;
+    case 'scenes': return state.scenesDone.filter((k) => texts.includes(k.split(':')[0])).length;
+    case 'scroll': return state.playsDone.includes(translation.firstText) ? 1 : 0;
+    case 'generatione': return state.owned.some((k) => k.startsWith('generatione:')) ? 1 : 0;
+    default: return 0;
+  }
 }
 
 /** Whether an achievement can be worked toward yet: its mechanic has shown up, so listing it spoils nothing. A group's open with its unlock. */
