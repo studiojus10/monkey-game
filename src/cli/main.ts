@@ -149,7 +149,13 @@ import {
   galleryCost,
   libraryFull,
   buyGallery,
-  cycleCodebreakFocus,
+  setCodebreakFocus,
+  toggleCodebreakQueued,
+  codebreakQueueSize,
+  buyForeignLetter,
+  bankForeignLetter,
+  foreignLanguages,
+  foreignLetterCost,
   switchClassical,
   latinUnlocked,
   noteRevealed,
@@ -205,6 +211,8 @@ import {
   textsTabs,
   type TextsTab,
   focusName,
+  focusChoices,
+  pickerLetters,
   dyeColorPrompt,
   dyePick,
   hatPick,
@@ -331,6 +339,9 @@ function typingOut(): boolean {
   return !!state.manuscript && !state.manuscriptNote && !manuscriptTyped(state, Date.now() - manuscriptStart, process.stdout.columns || 80);
 }
 let pickingLetter: boolean | 'free' = false; // picking a letter to buy, or to take for a free letter
+let letterLang = ''; // the letter picker's language: '' for English, else 'greek' or 'latin' (Justin, 2026-12-11)
+const foreignSeen: Record<string, number> = {}; // free foreign letters already offered, by language
+let choosingFocus: '' | 'focus' | 'queue' = ''; // Codebreaking's focus or queue popup (Justin, 2026-12-05)
 let showingScript = false;
 let scriptCursor = 0;
 let contents: '' | 'plays' | 'scenes' = ''; // the script's table of contents, when open
@@ -549,6 +560,7 @@ function buyItem(id: string): void {
       message = '';
     }
   } else if (id === 'letter') {
+    letterLang = '';
     // Saved letters first; otherwise buying pays now and the letter can be chosen now or saved for later.
     if (unownedLetters(state).length === 0) message = 'Every letter is yours.';
     else if (state.freeLetters > 0 || bankLetter(state)) {
@@ -578,7 +590,18 @@ function buyItem(id: string): void {
       message = deptPrompt('Which department gets the new monkey?');
     }
   } else if (id === 'codefocus') {
-    message = cycleCodebreakFocus(state) ? `${codebreaking.name} turns to ${focusName(state.codebreakFocus)}.` : 'Nothing else to work on.';
+    openFocus('focus');
+  } else if (id.startsWith('fletter:')) {
+    // Greek and Latin letters, as English ones: a saved one first, else buy one (Justin, 2026-12-11).
+    const lang = id.slice('fletter:'.length);
+    if (pickerLetters(state, lang).length === 0) message = 'Every letter is known.';
+    else if ((state.foreignFree[lang] ?? 0) > 0 || bankForeignLetter(state, lang)) {
+      foreignSeen[lang] = state.foreignFree[lang] ?? 0;
+      letterLang = lang;
+      pickingLetter = 'free';
+      letterCursor = 0;
+      message = '';
+    } else message = state.words < foreignLetterCost(state, lang) ? 'Not enough Words.' : '';
   } else if (id === 'telegram') {
     readingTelegrams = true;
   } else if (id === 'classical') {
@@ -802,6 +825,7 @@ function goHome(): void {
   confirmingFire = false;
   contents = '';
   pickingDeptFor = '';
+  choosingFocus = '';
   flipping = '';
   shop = officeShop = null;
   giving = picker = choosingPost = readingShelf = invHeld = null;
@@ -818,7 +842,7 @@ function goHome(): void {
  * nothing under them moves.
  */
 function currentPage(drawn = false): Page | null {
-  const over = upgrading || picker || choosingPost || keyMenu || pageMenu || pickerOpen() || namingMonkey >= 0 || confirmingFire;
+  const over = upgrading || picker || choosingPost || keyMenu || pageMenu || choosingFocus || pickerOpen() || namingMonkey >= 0 || confirmingFire;
   if ((over && !drawn) || flipping || readingTelegrams || readingShelf || showingLibrary || pickingLetter || giving || hiring || hiringTemps) return null;
   if (confirmingReset || showingHelp || showingDev || showingKeys || showingSlots) return null;
   if (showingOffice) return readingBook || readingManagerBook || officeHelp ? null : 'office';
@@ -1063,8 +1087,20 @@ function draw() {
   if (state.freeLetters < freeLettersSeen) freeLettersSeen = state.freeLetters;
   if (!pickingLetter && state.freeLetters > freeLettersSeen && unownedLetters(state).length > 0 && !pickerOpen() && !giving && namingMonkey < 0) {
     freeLettersSeen = state.freeLetters;
+    letterLang = '';
     pickingLetter = 'free';
     letterCursor = 0;
+  }
+  // The same for a free Greek or Latin letter.
+  for (const lang of foreignLanguages(state)) {
+    const free = state.foreignFree[lang] ?? 0;
+    if (free < (foreignSeen[lang] ?? 0)) foreignSeen[lang] = free;
+    if (!pickingLetter && free > (foreignSeen[lang] ?? 0) && pickerLetters(state, lang).length > 0 && !pickerOpen() && !giving && namingMonkey < 0) {
+      foreignSeen[lang] = free;
+      letterLang = lang;
+      pickingLetter = 'free';
+      letterCursor = 0;
+    }
   }
   // New achievements get a message (offline ones too, on the first draw).
   const fresh = state.achievements.slice(achievementsSeen);
@@ -1126,7 +1162,7 @@ function draw() {
     : showingLibrary
     ? renderLibrary(state, libraryCursor, shown, columns)
     : pickingLetter
-    ? renderLetterPicker(state, pickingLetter === 'free', letterCursor, message, columns)
+    ? renderLetterPicker(state, pickingLetter === 'free', letterCursor, message, columns, letterLang)
     : pick
     ? renderMonkeyPicker(state, pick.title, pick.notes, menuCursor, shown, columns)
     : showingInventory
@@ -1183,7 +1219,7 @@ function draw() {
   const upgrade = upgrading && (deptCells ? { cols: [{ heading: deptCells.heading, cells: deptCells.cells }] } : upgradeColumns(state, upgrading.kind));
   const upgradeTitle = deptCells ? 'Upgrade which monkey?' : upgrading?.kind === 'promote' ? 'Promote which monkey to manager?' : upgrading?.kind === 'manager' ? 'Upgrade which manager?' : upgrading?.kind === 'typewriter' ? 'Give a raise to which monkey?' : 'Faster typing for which monkey?';
   // The newspaper covers everything until a monkey is hired from it.
-  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.keyNote && !state.newspaper.length ? renderLetter(keyNoteText(state)) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
+  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.keyNote && !state.newspaper.length ? renderLetter(keyNoteText(state)) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : choosingFocus ? menuBox(choosingFocus === 'focus' ? `What should ${codebreaking.name} work on?` : `Queue for ${codebreaking.name}'s manager (${state.codebreakQueue.length}/${codebreakQueueSize(state)}): pick to add or take out`, focusChoices(state).map((c) => c.text), menuCursor) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
   // The popup's message wraps inside the popup's indent (see overlay).
   const box = popup && [...popup, ...(message && !pickerOpen() ? ['', ...wrapAnsi(` ${bold(message)}`, Math.max(20, columns - 4))] : [])];
   const full = wrapped(withNav);
@@ -1265,7 +1301,7 @@ function toFirstChoice(): boolean {
   else if (pickingLetter) letterCursor = 0;
   else if (flipping || readingTelegrams || readingShelf || namingMonkey >= 0 || confirmingReset || confirmingFire) return false;
   else if (showingLibrary) libraryCursor = 0;
-  else if (giving || hiring || hiringTemps || showingOptions || showingDev || showingKeys) menuCursor = 0;
+  else if (giving || hiring || hiringTemps || choosingFocus || showingOptions || showingDev || showingKeys) menuCursor = 0;
   else if (showingInventory) invRow = invCol = 0;
   else if (showingOffice) {
     if (!officeShop) return false;
@@ -1366,6 +1402,17 @@ function linePicker(): string {
 
 function pickerOpen(): boolean {
   return !!(pickingDeptFor || pickingDyeColor || pickingDepartment || buyingRoom);
+}
+
+/** Opens Codebreaking's focus or queue popup (Justin, 2026-12-05: one focus for the whole department; a manager queues). */
+function openFocus(kind: 'focus' | 'queue') {
+  if (focusChoices(state).length === 0) {
+    message = `${codebreaking.name} has nothing to work on.`;
+    return;
+  }
+  choosingFocus = kind;
+  menuCursor = 0;
+  message = '';
 }
 
 /** Opens the coin flip screen (with nothing to bet it only says so). */
@@ -1499,8 +1546,10 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
 
   // The letter picker: a popup until a letter is chosen (free letters can't be put off).
   if (pickingLetter) {
-    const open = unownedLetters(state);
+    const lang = letterLang;
+    const open = pickerLetters(state, lang);
     const free = pickingLetter === 'free';
+    const saved = () => (lang ? (state.foreignFree[lang] ?? 0) : state.freeLetters);
     if (['left', 'right', 'up', 'down'].includes(key.name ?? '')) {
       const back = key.name === 'left' || key.name === 'up';
       letterCursor = (Math.min(letterCursor, open.length - 1) + (back ? open.length - 1 : 1)) % open.length;
@@ -1508,21 +1557,23 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     }
     const letter = key.name === 'return' || key.name === 'enter' ? open[Math.min(letterCursor, open.length - 1)] : (str ?? '').toUpperCase();
     if (!open.includes(letter)) {
-      if (free && /^[A-Z]$/.test(letter)) message = `You have ${letter} already. Choose another letter.`;
+      if (free && !lang && /^[A-Z]$/.test(letter)) message = `You have ${letter} already. Choose another letter.`;
       else if (free && key.name !== 'escape') message = 'Choose a letter first, or [esc] to save it for later.';
       else if (free) {
         pickingLetter = false;
-        message = `${state.freeLetters === 1 ? 'Letter' : `${state.freeLetters} letters`} saved for later: choose from the shop's Typewriters.`;
+        message = `${saved() === 1 ? 'Letter' : `${saved()} letters`} saved for later: choose from the shop's Typewriters.`;
       } else {
         pickingLetter = false;
         message = '';
       }
-    } else if (buyLetter(state, letter, free)) {
+    } else if (lang ? buyForeignLetter(state, lang, letter, free) : buyLetter(state, letter, free)) {
       const done = `You ${free ? 'took' : 'bought'} ${letter}.`;
-      pickingLetter = unownedLetters(state).length === 0 ? false : free ? (state.freeLetters > 0 ? 'free' : false) : canAffordLetter(state);
-      freeLettersSeen = state.freeLetters;
+      const canBuy = lang ? state.words >= foreignLetterCost(state, lang) : canAffordLetter(state);
+      pickingLetter = pickerLetters(state, lang).length === 0 ? false : free ? (saved() > 0 ? 'free' : false) : canBuy;
+      if (lang) foreignSeen[lang] = saved();
+      else freeLettersSeen = state.freeLetters;
       letterCursor = 0;
-      message = pickingLetter && free ? `${done} ${state.freeLetters} more to choose.` : done;
+      message = pickingLetter && free ? `${done} ${saved()} more to choose.` : done;
     } else {
       pickingLetter = false;
       message = 'Not enough to buy that letter.';
@@ -1860,6 +1911,24 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       choosingPost = null;
       message = '';
     } else if (p && str !== '0') pickPost(p);
+    return draw();
+  }
+
+  if (choosingFocus) {
+    const choices = focusChoices(state);
+    const row = menuKey(key, choices.length);
+    if (row >= 0) str = String(row + 1);
+    const pick = str && /^[1-9]$/.test(str) ? choices[Number(str) - 1] : undefined;
+    if (key.name === 'escape' || key.name === 'q' || choices.length === 0) choosingFocus = '';
+    else if (pick && choosingFocus === 'focus') {
+      setCodebreakFocus(state, pick.target);
+      message = `${codebreaking.name} turns to ${focusName(pick.target)}.`;
+      choosingFocus = '';
+    } else if (pick) {
+      message = toggleCodebreakQueued(state, pick.target)
+        ? state.codebreakQueue.includes(pick.target) ? `${focusName(pick.target)} is queued.` : `${focusName(pick.target)} is out of the queue.`
+        : pick.target === state.codebreakFocus ? `${codebreaking.name} is on it now.` : 'The queue is full.';
+    }
     return draw();
   }
 
@@ -2604,6 +2673,11 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       showingRoster = true;
       rosterCursor = Math.max(0, rosterOrder(state).indexOf(i));
     }
+  } else if (str === 'f' && homeView(state) === codebreaking.id) {
+    openFocus('focus');
+  } else if (str === 'u' && homeView(state) === codebreaking.id) {
+    if (codebreakQueueSize(state) > 0) openFocus('queue');
+    else message = `${codebreaking.name}'s manager keeps a queue: promote one first.`;
   } else if (str === 'h' && playerTyping(state)) {
     playerPress(state);
   } else if (str === 'h') {

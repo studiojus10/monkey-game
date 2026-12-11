@@ -70,6 +70,14 @@ export interface FanMail {
   wait: number; // seconds until the next pile comes (a real day after the last reply began)
 }
 
+/** A message a telegram paid Codebreaking to decode (see codeMessages in config.ts): its template, the words decoded so far, the word being worked on, and the tries spent on it. */
+export interface CodeMessage {
+  n: number; // which message this is (from 0): its template and pay
+  words: string[]; // the message's words decoded so far, in order
+  current: string; // the word being decoded now ('' while a blank waits for a fitting word)
+  tries: number; // tries spent on the current word
+}
+
 export interface MonkeyState {
   name: string; // player-given name; empty shows as M-<number>
   department: string; // genre of the department it works in; empty = the first department
@@ -244,7 +252,15 @@ export interface GameState {
   researchOpen: boolean; // R&D is open
   managerChairs: string[]; // departments whose manager's chair is open for good: they once had minDepartmentMonkeys typists (or a manager)
   safes: Record<string, SafeState>; // safes found, by the genre of the manager's office they stand in
-  codebreakFocus: string; // what Codebreaking works on: a safe's genre, 'telegram', or '' for nothing
+  codebreakFocus: string; // what the whole of Codebreaking works on: a safe's genre, 'telegram', 'message', 'alphabet:greek' or 'alphabet:latin', or '' for nothing
+  codebreakQueue: string[]; // what Codebreaking's manager turns to next, in order (see codebreaking in config.ts)
+  codeMessage: CodeMessage | null; // the message a telegram is paying to decode, if any
+  codeMessages: { n: number; text: string; pay: number }[]; // messages decoded, newest first (n: which message, as CodeMessage)
+  messageWait: number; // seconds until the next paid message comes, once the last is decoded
+  foreignLetters: Record<string, string[]>; // the letters of each foreign alphabet ('greek', 'latin') worked out so far, in the order learned
+  alphabetTries: Record<string, number>; // Codebreaking's tries toward each foreign alphabet's next letter
+  foreignFree: Record<string, number>; // free or bought foreign letters still to be chosen, by language (as freeLetters)
+  foreignLetterWords: Record<string, number>; // Words spent on each foreign alphabet's letters (as letterWords)
   telegrams: TelegramState[]; // telegrams in Enigma that have come, oldest first
   telegramWait: number; // seconds until the next telegram comes, once the last is read
   researching: Record<string, number>; // the projects under way, each with the researcher-seconds of work done on it
@@ -444,7 +460,7 @@ export interface BranchRecord {
  * achievements, stats and options.
  */
 export const branchKeys = [
-  'currency', 'office', 'halls', 'doors', 'windows', 'researchOpen', 'managerChairs', 'safes', 'codebreakFocus', 'telegrams', 'telegramWait',
+  'currency', 'office', 'halls', 'doors', 'windows', 'researchOpen', 'managerChairs', 'safes', 'codebreakFocus', 'codebreakQueue', 'codeMessage', 'codeMessages', 'messageWait', 'telegrams', 'telegramWait',
   'researching', 'researchQueue', 'fanMail', 'researchersHired', 'candidates', 'temps', 'bananaRate', 'applicants', 'applicantsFor', 'freeHires', 'candidatesIn',
   'squaresBought', 'furniture', 'departments', 'pinned', 'lastLine', 'slots', 'monkeys', 'monkeysBought', 'unassignedMonkeys', 'lastWord',
   'lastWordPoints', 'lately', 'clock', 'payroll', 'rent', 'night', 'branchWait', 'branchAuto',
@@ -474,6 +490,14 @@ export function createInitialState(now = Date.now()): GameState {
     managerChairs: [],
     safes: {},
     codebreakFocus: '',
+    codebreakQueue: [],
+    codeMessage: null,
+    codeMessages: [],
+    messageWait: 0,
+    foreignLetters: {},
+    alphabetTries: {},
+    foreignFree: {},
+    foreignLetterWords: {},
     telegrams: [],
     telegramWait: 0,
     researching: {},

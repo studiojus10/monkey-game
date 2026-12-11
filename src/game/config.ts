@@ -160,6 +160,17 @@ export const hireLetterGift = false; // off (Justin, 2026-12-04: letters never c
 export const letterGifts: string[] = ['chain-10', 'pets-100', 'flip-won', 'first-hat', 'word-banana', 'first-scene', 'first-act', 'first-play'];
 
 /**
+ * Free foreign letters (Justin, 2026-12-11: Greek and Latin letters "unlocked
+ * similarly to english letters"): one of the language's letters, chosen by the
+ * player, for each of these achievements (in the groups that open with that
+ * language). Each is given once, ever.
+ */
+export const foreignLetterGifts: Record<string, string> = {
+  'greek-word': 'greek', 'greek-words-25': 'greek', 'greek-words-100': 'greek', 'greek-line': 'greek', 'greek-lines-25': 'greek', 'greek-typists': 'greek',
+  'latin-word': 'latin', 'latin-words-25': 'latin', 'latin-words-100': 'latin', 'latin-line': 'latin', 'latin-lines-25': 'latin',
+};
+
+/**
  * You start with one monkey. More monkeys are paid in Points, and every hire
  * costs the same whichever department it goes to (Justin, 2026-10-21): the
  * n-th monkey hired (from 0; typists, managers and staff alike, not free ones)
@@ -868,6 +879,46 @@ export const codebreaking = {
   name: 'Codebreaking',
   maxStaff: 4, // plus a manager (Justin, 2026-12-04)
   triesPerSecond: 1,
+  // One focus for the whole department (Justin, 2026-12-05): the player picks it. A manager keeps a queue of
+  // what comes next, queueBase long plus one every managers.slotEvery levels, and from autoFillLevel fills
+  // the queue itself (whatever should be done soonest). With no manager and nothing queued, the department
+  // takes the next job only when there's just one to take; otherwise it waits for the player.
+  queueBase: 1,
+  autoFillLevel: 6,
+  // Foreign alphabets (Justin, 2026-12-05): a letter at a time. Each opens with startLetters letters, the first in
+  // `order` (the letters that spell the most of the language's text words first). More come as English letters do
+  // (Justin, 2026-12-11): bought with Words (letterShop's pricing, over the language's own text words), free from
+  // the language's achievements (foreignLetterGifts), and from Codebreaking's alphabet focus, which works out the
+  // next one in `order`: the n-th letter after the first ones takes alphabetTries x alphabetGrowth^n tries. Placeholders.
+  startLetters: 2,
+  alphabetTries: 7200,
+  alphabetGrowth: 1.25,
+  order: { greek: 'ΔΗΙΕΤΟΝΑΥΣΠΡΜΚΩΛΘΓΧΦΒΞΖΨ', latin: 'USITANMERPOCDLVBGFQHXYZJKW' } as Record<string, string>,
+  languages: { greek: 'Greek', latin: 'Latin' } as Record<string, string>,
+};
+
+/**
+ * Paid messages (Justin, 2026-12-05): once the first telegram is read, more
+ * telegrams come offering credits for decoding messages in Enigma. Codebreaking
+ * decodes one word every triesPerWord tries; each blank ({N} noun, {V} verb,
+ * {A} adjective, {D} adverb, as fan mail's) turns out to be the most recent
+ * word a typist finished that fits it. A decoded message pays creditsPerWord
+ * for each of its words, and the next offer comes hoursBetween later. The
+ * messages are placeholder nonsense (Justin: story stuff is nonsense until he
+ * specifies it). Placeholders.
+ */
+export const codeMessages = {
+  triesPerWord: 1800,
+  creditsPerWord: 500,
+  hoursBetween: 12,
+  keep: 50,
+  templates: [
+    'THE {A} {N} {V} AT MIDNIGHT. DO NOT {V} THE {N}. IT REMEMBERS YOUR {N}.',
+    'WE HAVE SEEN THE {N}. IT WAS {A} AND IT {V} {D}. BURN THE {A} {N} BEFORE THURSDAY.',
+    'SEND MORE {N}. THE {A} ONES {V} TOO {D}. THE {N} IS WATCHING THE {N}.',
+    'NOBODY {V} THE {N} TWICE. COUNT THE {A} {N}. THEN COUNT THEM {D} AGAIN.',
+    'THE {N} UNDER THE FLOOR {V} {D}. FEED IT {A} {N}. TELL NO {N}.',
+  ],
 };
 
 /**
@@ -1339,6 +1390,7 @@ export interface Achievement {
   stat: string;
   at: number;
   secret?: boolean;
+  group?: string; // a group of achievements that opens with a major unlock (Justin, 2026-12-11): 'greek' or 'latin' once that language's first text turns up
 }
 
 export const achievements: Achievement[] = [
@@ -1400,6 +1452,23 @@ export const achievements: Achievement[] = [
   { id: 'word-bard', name: 'The Bard', text: 'The monkeys spelled BARD', stat: 'word:BARD', at: 1, secret: true },
   { id: 'word-typewriter', name: 'Know your tools', text: 'The monkeys spelled TYPEWRITER', stat: 'word:TYPEWRITER', at: 1, secret: true },
   { id: 'word-infinite', name: 'To infinity', text: 'The monkeys spelled INFINITE', stat: 'word:INFINITE', at: 1, secret: true },
+  // Groups that open with a major unlock (Justin, 2026-12-11: "groups of achievements that unlock with different major game
+  // unlocks ... many of these achievements can unlock greek letters"). Hidden until then; foreignLetterGifts give letters.
+  { id: 'greek-word', name: "It's all Greek", text: 'Spell your first Greek word', stat: 'foreign:greek:words', at: 1, group: 'greek' },
+  { id: 'greek-words-25', name: 'Philhellene', text: 'Spell 25 different Greek words', stat: 'foreign:greek:words', at: 25, group: 'greek' },
+  { id: 'greek-words-100', name: 'Lexicon', text: 'Spell 100 different Greek words', stat: 'foreign:greek:words', at: 100, group: 'greek' },
+  { id: 'greek-line', name: 'Lost in translation', text: 'Write your first line of Greek', stat: 'foreign:greek:lines', at: 1, group: 'greek' },
+  { id: 'greek-lines-25', name: 'Peripatetic', text: 'Write 25 lines of Greek', stat: 'foreign:greek:lines', at: 25, group: 'greek' },
+  { id: 'greek-typists', name: 'Symposium', text: 'Five monkeys in the Greek department', stat: 'foreign:greek:typists', at: 5, group: 'greek' },
+  { id: 'greek-half', name: 'Halfway to omega', text: 'Know 12 Greek letters', stat: 'foreign:greek:letters', at: 12, group: 'greek' },
+  { id: 'greek-all', name: 'Alpha to omega', text: 'Know every Greek letter', stat: 'foreign:greek:letters', at: 24, group: 'greek' },
+  { id: 'latin-word', name: 'Lingua franca', text: 'Spell your first Latin word', stat: 'foreign:latin:words', at: 1, group: 'latin' },
+  { id: 'latin-words-25', name: 'Veni, vidi', text: 'Spell 25 different Latin words', stat: 'foreign:latin:words', at: 25, group: 'latin' },
+  { id: 'latin-words-100', name: 'Verbatim', text: 'Spell 100 different Latin words', stat: 'foreign:latin:words', at: 100, group: 'latin' },
+  { id: 'latin-line', name: 'Ab initio', text: 'Write your first line of Latin', stat: 'foreign:latin:lines', at: 1, group: 'latin' },
+  { id: 'latin-lines-25', name: "Cicero's scribes", text: 'Write 25 lines of Latin', stat: 'foreign:latin:lines', at: 25, group: 'latin' },
+  { id: 'latin-half', name: 'Et cetera', text: 'Know 13 Latin letters', stat: 'foreign:latin:letters', at: 13, group: 'latin' },
+  { id: 'latin-all', name: 'Alphabetum', text: 'Know every Latin letter', stat: 'foreign:latin:letters', at: 26, group: 'latin' },
 ];
 
 /**

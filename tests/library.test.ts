@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { library } from '../src/game/config';
+import { codebreaking, library } from '../src/game/config';
 import {
   buyGallery,
   buyRoom,
@@ -153,6 +153,7 @@ describe('the Latin book', () => {
     s.owned.push('metaphysics-1-4:1.4');
     s.departments.push('greek');
     s.playsDone.push('a');
+    s.foreignLetters = { greek: [...codebreaking.order.greek], latin: [...codebreaking.order.latin] }; // every letter known
     buyRoom(s, 'library');
     expect(textGenre(s, 'greek')).toBe('greek');
     expect(managerLine(s, 'greek')?.play).toBe('metaphysics-1-4');

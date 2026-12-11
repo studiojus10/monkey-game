@@ -1,7 +1,7 @@
-import { fanMail as fanMailRules, managers, accounting, accountingTraits, branches as branchRules, desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
+import { codebreaking, codeMessages as codeMessageRules, fanMail as fanMailRules, managers, accounting, accountingTraits, branches as branchRules, desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
 import { earlyShopKeys, furnishOffice, slotCost } from './logic';
 import { addWindow, layOutOffice, tidyDoors } from './layout';
-import { branchKeys, monkeyNameFor, createInitialState, createMonkey, type Door, type FanMail, type FanSender, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats, type WeekStats } from './state';
+import { branchKeys, monkeyNameFor, createInitialState, createMonkey, type CodeMessage, type Door, type FanMail, type FanSender, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats, type WeekStats } from './state';
 
 import { GAME_VERSION } from '../version';
 import { replacedTexts, textMap } from './replacedTexts';
@@ -14,7 +14,7 @@ import { replacedTexts, textMap } from './replacedTexts';
  * Version 2 had one chosen play (`play`) and pins as line numbers in it; it
  * loads as owning that whole play.
  */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 interface SaveFile {
   version: number; // the save format (SAVE_VERSION)
@@ -208,7 +208,35 @@ export const migrations: Record<number, (s: RawState) => void> = {
     // Each branch's fields run this migration next (see deserialize): they take the company's level with them.
     for (const b of (Array.isArray(s.branches) ? s.branches : []) as { fields?: RawState }[]) if (b?.fields && typeof b.fields === 'object') b.fields.comboStartLevel = level;
   },
+  // Format 14 (Justin, 2026-12-05): foreign alphabets come a letter at a time. A save that already has a
+  // Greek or Latin text keeps its whole alphabet. (Branches' fields hold no owned texts: they skip it.)
+  13: (s) => {
+    if (!Array.isArray(s.owned)) return;
+    const has = (prefix: string[]) => (s.owned as unknown[]).some((k) => typeof k === 'string' && prefix.some((p) => k.startsWith(`${p}:`)));
+    const letters: Record<string, string[]> = {};
+    if (has(['metaphysics-1-4', 'generatione'])) letters.greek = [...codebreaking.order.greek];
+    if (has(['natura'])) letters.latin = [...codebreaking.order.latin];
+    s.foreignLetters = letters;
+  },
 };
+
+/** A number for each foreign language (codebreaking.order) from a save: 0 or more, whole with `whole`. */
+function perLanguage(v: unknown, whole = false): Record<string, number> {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+  return Object.fromEntries(
+    Object.keys(codebreaking.order)
+      .filter((lang) => typeof o[lang] === 'number' && Number.isFinite(o[lang]))
+      .map((lang) => [lang, whole ? Math.floor(Math.max(0, o[lang] as number)) : Math.max(0, o[lang] as number)]),
+  );
+}
+
+/** A paid message under way from a save (see CodeMessage in state.ts), or null. */
+function codeMessageOf(v: unknown): CodeMessage | null {
+  const m = v as Record<string, unknown> | null | undefined;
+  if (!m || typeof m !== 'object' || typeof m.n !== 'number') return null;
+  const words = (Array.isArray(m.words) ? m.words : []).filter((w): w is string => typeof w === 'string');
+  return { n: Math.max(0, Math.floor(m.n)), words, current: typeof m.current === 'string' ? m.current : '', tries: Math.max(0, typeof m.tries === 'number' ? m.tries : 0) };
+}
 
 /** Fan mail from a save, with defaults for anything missing (see FanMail in state.ts). */
 function fanMailOf(v: unknown): FanMail {
@@ -448,6 +476,22 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
           .map(([g, x], i) => [g, { level: Math.max(0, Math.floor(num(x.level, i))), combo: x.combo!, tries: Math.max(0, num(x.tries, 0)), open: x.open === true, held: str(x.held) }]),
       ),
       codebreakFocus: str(s.codebreakFocus),
+      codebreakQueue: strings(s.codebreakQueue),
+      codeMessage: codeMessageOf(s.codeMessage),
+      codeMessages: (Array.isArray(s.codeMessages) ? (s.codeMessages as Record<string, unknown>[]) : [])
+        .filter((x) => x && typeof x.text === 'string')
+        .map((x) => ({ n: Math.max(0, Math.floor(num(x.n, 0))), text: x.text as string, pay: Math.max(0, num(x.pay, 0)) }))
+        .slice(0, codeMessageRules.keep),
+      messageWait: Math.max(0, num(s.messageWait, 0)),
+      foreignLetters: Object.fromEntries(
+        Object.entries(codebreaking.order).map(([lang, order]) => {
+          const had = (s.foreignLetters as Record<string, unknown> | undefined)?.[lang];
+          return [lang, (Array.isArray(had) ? had : []).filter((c, k, all): c is string => typeof c === 'string' && order.includes(c) && all.indexOf(c) === k)];
+        }).filter(([, l]) => l.length > 0),
+      ),
+      alphabetTries: perLanguage(s.alphabetTries),
+      foreignFree: perLanguage(s.foreignFree, true),
+      foreignLetterWords: perLanguage(s.foreignLetterWords),
       telegrams: (Array.isArray(s.telegrams) ? (s.telegrams as Partial<TelegramState>[]) : [])
         .filter((t) => t && t.key && Array.isArray(t.key.rotors) && t.key.rotors.length === 3 && t.key.rotors.every((r) => Number.isInteger(r) && r >= 0 && r < 5) && /^[A-Z]{3}$/.test(str(t.key.start)) && /^([A-Z]{2})*$/.test(str(t.key.plugs)))
         .map((t) => ({ key: { rotors: [...t.key!.rotors], start: t.key!.start, plugs: t.key!.plugs }, tested: Math.max(0, num(t.tested, 0)), keyAt: Math.max(1, num(t.keyAt, 1)), read: t.read === true })),

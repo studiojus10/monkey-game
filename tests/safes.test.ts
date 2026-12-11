@@ -11,7 +11,8 @@ import {
   codebreakers,
   codebreakingRate,
   crackSafes,
-  cycleCodebreakFocus,
+  setCodebreakFocus,
+  openAlphabets,
   departmentRoom,
   findSafe,
   hireCodebreaker,
@@ -116,7 +117,7 @@ describe('safes', () => {
     expect(lockCombinations(4)).toBe(36 ** 6);
     for (let k = 1; k < 8; k++) expect(lockCombinations(k)).toBeGreaterThan(lockCombinations(k - 1));
     expect(lockedSafes(s)).toEqual(['comedy', 'tragedy']);
-    expect(cycleCodebreakFocus(s)).toBe(true);
+    expect(setCodebreakFocus(s, 'tragedy')).toBe(true); // the player picks the focus
     expect(s.codebreakFocus).toBe('tragedy');
     expect(codebreakerBlocker(s)).toBe('Codebreaking Department needed');
     s.researched.push('dept-codebreaking'); // R&D opens it
@@ -164,7 +165,11 @@ describe('safes', () => {
       expect(departmentGenres(s)).toContain('greek');
       const play = getPlay(translation.firstText)!;
       expect(play.scenes.every((sc) => ownsScene(s, play.id, sc))).toBe(true);
-      // Greek monkeys type the 24 Greek capitals, and only the text's own words count.
+      // Greek monkeys start with two Greek letters (Justin, 2026-12-05); more come one at a time.
+      openAlphabets(s);
+      expect(keyboard(s, 'greek').map((k) => k.text)).toEqual(['Δ', 'Η']);
+      s.foreignLetters.greek = [...greekLetters];
+      // With all 24 Greek capitals, only the text's own words count.
       expect(keyboard(s, 'greek').map((k) => k.text)).toEqual(greekLetters);
       const dict = dictionaryFor(s, 'greek');
       expect(dict.isWord('ΛΕΥΚΙΠΠΟΣ')).toBe(true);

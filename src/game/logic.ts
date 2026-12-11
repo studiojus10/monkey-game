@@ -62,6 +62,8 @@ import {
   hr,
   marketing,
   codebreaking,
+  codeMessages as codeMessageRules,
+  foreignLetterGifts,
   records,
   library,
   safe,
@@ -100,7 +102,7 @@ export function setWordList(list: readonly string[]): void {
 }
 
 const plays = new Map<string, Play>();
-let latinLetters: string[] = []; // the capitals in the Latin texts, which Latin monkeys type
+const vocabulary = new Map<string, string[]>(); // each foreign language's text words, for its letters' prices and achievements
 let longestLine = 0;
 let scriptLetters = new Set<string>(); // every line of every text, as its letters: Records skips sentences that are lines
 
@@ -110,8 +112,9 @@ export function setPlays(list: readonly PlayData[]): void {
   // Foreign texts come after the plays, so the script opens on a play.
   const foreign = (d: PlayData) => Number(isForeign(d.genre));
   for (const data of [...list].sort((a, b) => foreign(a) - foreign(b))) plays.set(data.id, buildPlay(data));
-  latinLetters = [...new Set([...plays.values()].filter((p) => p.genre === 'latin').flatMap((p) => p.lines.flatMap((l) => [...l.letters])))].sort();
   longestLine = Math.max(0, ...[...plays.values()].map((p) => p.longestLine));
+  vocabulary.clear();
+  for (const lang of Object.keys(codebreaking.order)) vocabulary.set(lang, [...new Set([...plays.values()].filter((p) => p.genre === lang).flatMap((p) => p.lines.flatMap((l) => l.words)))]);
   scriptLetters = new Set([...plays.values()].flatMap((p) => p.lines.map((l) => l.letters)));
   cached.clear();
   ownedCache.clear();
@@ -1368,7 +1371,7 @@ export function lettersFor(state: GameState, genre: Genre | undefined): string[]
 
 /** The letters a genre's texts are typed in: the Greek capitals, the Latin texts' capitals, or your letters. */
 function alphabet(state: GameState, genre: Genre | undefined): string[] {
-  return genre === 'greek' ? greekLetters : genre === 'latin' ? latinLetters : state.letters;
+  return genre === 'greek' || genre === 'latin' ? foreignLetters(state, genre) : state.letters; // a foreign alphabet comes a letter at a time (Justin, 2026-12-05)
 }
 
 /** The genre a department types now: the Greek department's language once it can type Latin too (see switchClassical), else its own. */
@@ -1432,15 +1435,16 @@ export function dictionaryFor(state: GameState, department = departmentGenres(st
   const genre = textGenre(state, department);
   let entry = cached.get(genre ?? '');
   // Checking the snapshots first skips building the key on almost every letter.
-  if (entry && unchanged(entry.letters, state.letters) && unchanged(entry.owned, state.owned)) return entry.dict;
-  const key = [...state.letters].sort().join('') + '|' + state.owned.join('|');
+  const letters = lettersFor(state, genre); // a foreign text's alphabet grows a letter at a time
+  if (entry && unchanged(entry.letters, letters) && unchanged(entry.owned, state.owned)) return entry.dict;
+  const key = [...letters].sort().join('') + '|' + state.owned.join('|');
   if (entry?.key !== key) {
     // A foreign text scores only its own words.
     const words = [...(isForeign(genre) ? [] : wordList), ...ownedLines(state, genre).words].filter((w) => !isOneLetterRun(w));
-    entry = { key, dict: new Dictionary(words, lettersFor(state, genre)), letters: snapshot(state.letters), owned: snapshot(state.owned) };
+    entry = { key, dict: new Dictionary(words, letters), letters: snapshot(letters), owned: snapshot(state.owned) };
     cached.set(genre ?? '', entry);
   }
-  entry.letters = snapshot(state.letters);
+  entry.letters = snapshot(letters);
   entry.owned = snapshot(state.owned);
   return entry.dict;
 }
@@ -1540,7 +1544,16 @@ export function checkLetterGifts(state: GameState): string[] {
     state.freeLetters++;
     state.letterGiftFor = `"${achievements.find((a) => a.id === id)?.name ?? id}"`;
   }
-  return given;
+  // A foreign language's achievements give one of its letters (Justin, 2026-12-11).
+  const foreign = Object.keys(foreignLetterGifts).filter((id) => !state.letterGifts.includes(id) && state.achievements.includes(id));
+  for (const id of foreign) {
+    const lang = foreignLetterGifts[id];
+    state.letterGifts.push(id);
+    if (unknownForeignLetters(state, lang).length <= (state.foreignFree[lang] ?? 0)) continue; // nothing left to choose
+    state.foreignFree[lang] = (state.foreignFree[lang] ?? 0) + 1;
+    state.letterGiftFor = `"${achievements.find((a) => a.id === id)?.name ?? id}"`;
+  }
+  return [...given, ...foreign];
 }
 
 /** Cost in points of a monkey when `bought` have been hired before it, in any department. */
@@ -3363,7 +3376,9 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
   unlockGreek(state);
   shelveBooks(state);
   unlockLatin(state);
+  openAlphabets(state);
   deliverTelegrams(state, seconds, rng);
+  deliverMessages(state, seconds);
   deliverManuscript(state, rng);
   // Alone at the typewriter, the player types at the slowest pace.
   if (state.player && playerTyping(state)) {
@@ -3397,6 +3412,7 @@ export function achievementValue(state: GameState, stat: string): number {
   const most = (f: (m: MonkeyState) => number) => ms.reduce((n, m) => Math.max(n, f(m)), 0);
   if (stat.startsWith('word:')) return state.stats.words[stat.slice(5)] ?? 0;
   if (stat.startsWith('wearing:')) return ms.filter((m) => m.hat === stat.slice(8)).length;
+  if (stat.startsWith('foreign:')) return foreignValue(state, stat.split(':')[1], stat.split(':')[2]);
   switch (stat) {
     case 'wordsSpelled': return state.wordsTyped;
     case 'lettersOwned': return state.letters.length;
@@ -3444,8 +3460,18 @@ export function achievementValue(state: GameState, stat: string): number {
   }
 }
 
-/** Whether an achievement can be worked toward yet: its mechanic has shown up, so listing it spoils nothing. */
+/** A foreign language's achievement measures: 'letters' known, different 'words' spelled, 'lines' written, 'typists' in its department. */
+function foreignValue(state: GameState, lang: string, what: string): number {
+  if (what === 'letters') return foreignLetters(state, lang).length;
+  if (what === 'words') return (vocabulary.get(lang) ?? []).filter((w) => (state.stats.words[w] ?? 0) > 0).length;
+  if (what === 'lines') return [...plays.values()].filter((p) => p.genre === lang).reduce((n, p) => n + (state.completed[p.id]?.length ?? 0), 0);
+  if (what === 'typists') return state.monkeys.filter((m) => isTypist(m) && monkeyGenre(state, m) === departmentOf(lang as Genre)).length;
+  return 0;
+}
+
+/** Whether an achievement can be worked toward yet: its mechanic has shown up, so listing it spoils nothing. A group's open with its unlock. */
 export function achievementOpen(state: GameState, a: Achievement): boolean {
+  if (a.group) return foreignLanguages(state).includes(a.group);
   if (a.stat.startsWith('wearing:')) return shopRevealed(state, 'store:hats');
   switch (a.stat) {
     case 'linesWritten':
@@ -3858,7 +3884,7 @@ export function findSafe(state: GameState, index: number, rng: Rng = Math.random
   let combo = '';
   for (let i = 0; i < lock.length; i++) combo += lock.symbols[Math.min(lock.symbols.length - 1, Math.floor(rng() * lock.symbols.length))];
   state.safes[genre] = { level, combo, tries: 0, open: false, held: '' };
-  if (!codebreakTargets(state).includes(state.codebreakFocus)) state.codebreakFocus = genre;
+  tidyCodebreaking(state); // Codebreaking turns to it if it's the one thing to do
   return true;
 }
 
@@ -3904,18 +3930,179 @@ export function unlockGreek(state: GameState): boolean {
   return true;
 }
 
-/** What Codebreaking can work on: locked safes in the order found, then a telegram once the Bombe is built. */
+/**
+ * What Codebreaking can work on (Justin, 2026-12-05): locked safes in the
+ * order found, a telegram once the Bombe is built, a message a telegram is
+ * paying to decode, and each foreign alphabet with letters still to work out.
+ */
 export function codebreakTargets(state: GameState): string[] {
-  return [...lockedSafes(state), ...(bombeBuilt(state) && unreadTelegram(state) ? ['telegram'] : [])];
+  return [
+    ...lockedSafes(state),
+    ...(bombeBuilt(state) && unreadTelegram(state) ? ['telegram'] : []),
+    ...(state.codeMessage ? ['message'] : []),
+    ...foreignLanguages(state).filter((l) => nextForeignLetter(state, l)).map(alphabetTarget),
+  ];
 }
 
-/** Turns Codebreaking to the next thing it can work on (Justin: "the option at any time to shift the focus of the department"). */
-export function cycleCodebreakFocus(state: GameState): boolean {
-  const targets = codebreakTargets(state);
-  if (targets.length === 0) return false;
-  state.codebreakFocus = targets[(targets.indexOf(state.codebreakFocus) + 1) % targets.length];
+/** A foreign alphabet as a Codebreaking focus ('alphabet:greek'). */
+export function alphabetTarget(lang: string): string {
+  return `alphabet:${lang}`;
+}
+
+/** How long Codebreaking's queue can be: none without a manager, else codebreaking.queueBase plus one every managers.slotEvery levels. */
+export function codebreakQueueSize(state: GameState): number {
+  return staffManager(state, codebreaking.id) ? codebreaking.queueBase + staffManagerPerks(state, codebreaking.id) : 0;
+}
+
+/** Whether Codebreaking's manager fills the focus and queue itself (Manager level codebreaking.autoFillLevel or more). */
+export function codebreakAutoFills(state: GameState): boolean {
+  const boss = staffManager(state, codebreaking.id);
+  return !!boss && boss.managerLevel >= codebreaking.autoFillLevel;
+}
+
+/** Puts the whole of Codebreaking on a target now (Justin: one focus for the department, the player's pick); it leaves the queue. */
+export function setCodebreakFocus(state: GameState, target: string): boolean {
+  if (!codebreakTargets(state).includes(target)) return false;
+  state.codebreakFocus = target;
+  state.codebreakQueue = state.codebreakQueue.filter((t) => t !== target);
   return true;
 }
+
+/** Puts a target at the end of the manager's queue, or takes it out (false: no room, no manager, or it's the focus). */
+export function toggleCodebreakQueued(state: GameState, target: string): boolean {
+  if (state.codebreakQueue.includes(target)) {
+    state.codebreakQueue = state.codebreakQueue.filter((t) => t !== target);
+    return true;
+  }
+  if (!codebreakTargets(state).includes(target) || target === state.codebreakFocus || state.codebreakQueue.length >= codebreakQueueSize(state)) return false;
+  state.codebreakQueue.push(target);
+  return true;
+}
+
+/** Tries a target has left (its next letter, for an alphabet): how a manager ranks what's done soonest. */
+export function codebreakWorkLeft(state: GameState, target: string): number {
+  if (target === 'telegram') {
+    const tg = unreadTelegram(state);
+    return tg ? (telegramSettings(state.telegrams.indexOf(tg)) - tg.tested) / (enigma.settingsPerTry * (1 + researchBonus(state, 'bombe'))) : Infinity;
+  }
+  if (target === 'message') {
+    const m = state.codeMessage;
+    return m ? (messageTokens(m.n).length - m.words.length) * codeMessageRules.triesPerWord - m.tries : Infinity;
+  }
+  if (target.startsWith('alphabet:')) {
+    const lang = target.slice('alphabet:'.length);
+    return alphabetCost(state, lang) - (state.alphabetTries[lang] ?? 0);
+  }
+  const s = state.safes[target];
+  return s ? combinationsLeft(state, s.level) : Infinity;
+}
+
+/** What a manager would turn to next: targets not in focus or queued, the soonest done first. */
+export function nextCodebreakFocus(state: GameState): string {
+  return codebreakTargets(state)
+    .filter((t) => t !== state.codebreakFocus && !state.codebreakQueue.includes(t))
+    .sort((a, b) => codebreakWorkLeft(state, a) - codebreakWorkLeft(state, b))[0] ?? '';
+}
+
+/**
+ * Keeps Codebreaking's focus and queue to what can be worked on. Once the
+ * focus is done, the queue's first takes over; with nothing queued the
+ * department takes the one job there is, or with several waits for the
+ * player (Justin, 2026-12-05: the player picks; a manager queues, and later
+ * fills the queue itself: see codebreaking.autoFillLevel).
+ */
+export function tidyCodebreaking(state: GameState): void {
+  const targets = codebreakTargets(state);
+  const size = codebreakQueueSize(state);
+  state.codebreakQueue = state.codebreakQueue.filter((t, k, q) => targets.includes(t) && t !== state.codebreakFocus && q.indexOf(t) === k).slice(0, size);
+  const done = state.codebreakFocus !== '' && !targets.includes(state.codebreakFocus);
+  if (done) state.codebreakFocus = state.codebreakQueue.shift() ?? '';
+  const auto = codebreakAutoFills(state);
+  if (!state.codebreakFocus && (auto || targets.length === 1)) state.codebreakFocus = auto ? nextCodebreakFocus(state) : targets[0];
+  if (auto) while (state.codebreakQueue.length < size && nextCodebreakFocus(state)) state.codebreakQueue.push(nextCodebreakFocus(state));
+  if (done && !state.codebreakFocus && targets.length > 1) announce(state, `${codebreaking.name} is done and waits for its next focus ([f] on its home tab).`);
+}
+
+/** Foreign languages the company has texts in, in the order they turn up: Greek (the scroll), then Latin (the Library's book). */
+export function foreignLanguages(state: GameState): string[] {
+  return ['greek', 'latin'].filter((g) => state.owned.some((k) => plays.get(k.split(':')[0])?.genre === g));
+}
+
+/** A foreign alphabet, in the order its letters are worked out (codebreaking.order). */
+export function foreignAlphabet(lang: string): string[] {
+  return [...(codebreaking.order[lang] ?? '')];
+}
+
+/** The letters of a foreign alphabet worked out so far. */
+export function foreignLetters(state: GameState, lang: string): string[] {
+  return state.foreignLetters[lang] ?? [];
+}
+
+/** A foreign alphabet's next letter to work out, if any is left. */
+export function nextForeignLetter(state: GameState, lang: string): string | undefined {
+  const known = foreignLetters(state, lang);
+  return foreignAlphabet(lang).find((c) => !known.includes(c));
+}
+
+/** Tries Codebreaking needs for a foreign alphabet's next letter: alphabetTries, x alphabetGrowth for each letter past the first ones. */
+export function alphabetCost(state: GameState, lang: string): number {
+  return codebreaking.alphabetTries * Math.pow(codebreaking.alphabetGrowth, Math.max(0, foreignLetters(state, lang).length - codebreaking.startLetters));
+}
+
+/** Adds a foreign alphabet's next letter, with a LATELY note saying how it came (`how`); returns it ('' with none left). */
+export function learnForeignLetter(state: GameState, lang: string, how: string): string {
+  const c = nextForeignLetter(state, lang);
+  if (!c) return '';
+  (state.foreignLetters[lang] ??= []).push(c);
+  announce(state, `${how}: the ${codebreaking.languages[lang] ?? lang} letter ${c}.`);
+  return c;
+}
+
+/** Words owning these letters of a foreign language costs in all: letterShop's share (as lettersWorth) of the short words of its texts they spell. */
+export function foreignLettersWorth(lang: string, letters: readonly string[]): number {
+  const { wordShare, earlyShare, earlyLetters, shareFall } = letterShop;
+  const share = earlyShare + (wordShare - earlyShare) * Math.min(1, Math.max(0, (letters.length - earlyLetters) / shareFall));
+  const have = new Set(letters);
+  const short = (vocabulary.get(lang) ?? []).filter((w) => w.length <= letterShop.shortWordLength && !isOneLetterRun(w) && [...w].every((c) => have.has(c))).length;
+  return Math.ceil(share * short);
+}
+
+/** Cost in Words of a foreign language's next letter: what its letters are worth, less what you've paid for them (never below 0). */
+export function foreignLetterCost(state: GameState, lang: string): number {
+  return Math.max(0, foreignLettersWorth(lang, foreignLetters(state, lang)) - (state.foreignLetterWords[lang] ?? 0));
+}
+
+/** A foreign language's letters not yet yours, in alphabetical order. */
+export function unknownForeignLetters(state: GameState, lang: string): string[] {
+  return foreignAlphabet(lang).filter((c) => !foreignLetters(state, lang).includes(c)).sort();
+}
+
+/** Pays for a foreign letter to choose now or later (as bankLetter): not while one waits to be chosen. */
+export function bankForeignLetter(state: GameState, lang: string): boolean {
+  const cost = foreignLetterCost(state, lang);
+  if (!foreignLanguages(state).includes(lang) || (state.foreignFree[lang] ?? 0) > 0 || unknownForeignLetters(state, lang).length === 0 || state.words < cost) return false;
+  state.foreignLetterWords[lang] = (state.foreignLetterWords[lang] ?? 0) + cost;
+  state.words -= cost;
+  state.foreignFree[lang] = 1;
+  state.letterGiftFor = '';
+  return true;
+}
+
+/** Takes a foreign letter you don't know yet: bought now, or with `free` for one already free or paid for (foreignFree). */
+export function buyForeignLetter(state: GameState, lang: string, letter: string, free = false): boolean {
+  if (!unknownForeignLetters(state, lang).includes(letter)) return false;
+  if (!free && !bankForeignLetter(state, lang)) return false;
+  if ((state.foreignFree[lang] ?? 0) <= 0) return false;
+  state.foreignFree[lang]--;
+  (state.foreignLetters[lang] ??= []).push(letter);
+  return true;
+}
+
+/** Gives each foreign language its first codebreaking.startLetters letters once its first text turns up (Justin, 2026-12-05). */
+export function openAlphabets(state: GameState): void {
+  for (const lang of foreignLanguages(state)) if (foreignLetters(state, lang).length === 0) state.foreignLetters[lang] = foreignAlphabet(lang).slice(0, codebreaking.startLetters);
+}
+
 
 /** Codebreaking's office, if built. */
 export function codebreakingRoom(state: GameState): Room | undefined {
@@ -3985,56 +4172,123 @@ export function combinationsLeft(state: GameState, level: number): number {
 }
 
 /**
- * What Codebreaking turns to when it's done with something: the first target,
- * or with a manager (Justin, 2026-12-04) whichever should crack soonest.
- */
-export function nextCodebreakFocus(state: GameState): string {
-  const targets = codebreakTargets(state);
-  if (!staffManager(state, codebreaking.id) || targets.length < 2) return targets[0] ?? '';
-  const work = (t: string) => {
-    if (t === 'telegram') {
-      const tg = unreadTelegram(state);
-      return tg ? (telegramSettings(state.telegrams.indexOf(tg)) - tg.tested) / (enigma.settingsPerTry * (1 + researchBonus(state, 'bombe'))) : Infinity;
-    }
-    return combinationsLeft(state, state.safes[t].level);
-  };
-  return [...targets].sort((a, b) => work(a) - work(b))[0];
-}
-
-/**
- * Codebreaking works on the safe in focus for `seconds`: every try is a
- * random combination (repeats and all), so each opens it with a chance of
- * 1 in its lock's combinations; the chance over all of a stretch's tries is drawn once, so
- * it's exact over any stretch, offline too. Whatever the department, the
- * n-th safe opened holds safes.contents[n - 1] (the first, the Greek scroll).
- * With the Bombe built it can work on a telegram instead, testing
- * enigma.settingsPerTry settings for each try, until it reaches the key.
+ * Codebreaking works on its focus for `seconds`. At a safe every try is a
+ * random combination (repeats and all), so each opens it with a chance of 1
+ * in its lock's combinations; the chance over all of a stretch's tries is
+ * drawn once, so it's exact over any stretch, offline too. Whatever the
+ * department, the n-th safe opened holds safes.contents[n - 1] (the first,
+ * the Greek scroll). With the Bombe built it can run it on a telegram,
+ * testing enigma.settingsPerTry settings a try until it reaches the key; it
+ * decodes a paid message word by word (decodeMessage), and works out a
+ * foreign alphabet letter by letter (workOutAlphabet).
  */
 export function crackSafes(state: GameState, seconds: number, rng: Rng = Math.random): void {
-  const targets = codebreakTargets(state);
-  if (!targets.includes(state.codebreakFocus)) state.codebreakFocus = targets[0] ?? ''; // e.g. once the Bombe is built
+  tidyCodebreaking(state);
   const tries = codebreakingRate(state) * seconds;
-  if (state.codebreakFocus === 'telegram') {
+  const focus = state.codebreakFocus;
+  if (!focus || tries <= 0) return;
+  if (focus === 'telegram') {
     const t = unreadTelegram(state);
-    if (!t || !bombeBuilt(state) || tries <= 0) return;
+    if (!t || !bombeBuilt(state)) return;
     t.tested = Math.min(t.keyAt, t.tested + tries * enigma.settingsPerTry * (1 + researchBonus(state, 'bombe')));
     if (t.tested < t.keyAt) return;
     t.read = true;
     state.telegramWait = enigma.hoursBetween * 3600;
-    state.codebreakFocus = nextCodebreakFocus(state);
-    return;
+  } else if (focus === 'message') decodeMessage(state, tries);
+  else if (focus.startsWith('alphabet:')) workOutAlphabet(state, focus.slice('alphabet:'.length), tries);
+  else {
+    const target = state.safes[focus];
+    if (!target || target.open) return;
+    const before = Math.floor(target.tries);
+    target.tries += tries;
+    const n = Math.floor(target.tries) - before;
+    if (n <= 0 || rng() >= 1 - Math.pow(1 - 1 / combinationsLeft(state, target.level), n)) return;
+    const opened = Object.values(state.safes).filter((x) => x.open).length;
+    target.open = true;
+    target.held = safes.contents[opened] ?? safes.empty;
+    announce(state, `${codebreaking.name} cracked a safe! It held ${target.held}.`);
   }
-  const target = state.safes[state.codebreakFocus];
-  if (!target || target.open || tries <= 0) return;
-  const before = Math.floor(target.tries);
-  target.tries += tries;
-  const n = Math.floor(target.tries) - before;
-  if (n <= 0 || rng() >= 1 - Math.pow(1 - 1 / combinationsLeft(state, target.level), n)) return;
-  const opened = Object.values(state.safes).filter((x) => x.open).length;
-  target.open = true;
-  target.held = safes.contents[opened] ?? safes.empty;
-  announce(state, `${codebreaking.name} cracked a safe! It held ${target.held}.`);
-  state.codebreakFocus = nextCodebreakFocus(state);
+  tidyCodebreaking(state);
+}
+
+/** Codebreaking's tries go into a foreign alphabet: each alphabetCost of them works out its next letter. */
+export function workOutAlphabet(state: GameState, lang: string, tries: number): void {
+  let have = (state.alphabetTries[lang] ?? 0) + tries;
+  while (nextForeignLetter(state, lang) && have >= alphabetCost(state, lang)) {
+    have -= alphabetCost(state, lang);
+    learnForeignLetter(state, lang, `${codebreaking.name} worked out a letter`);
+  }
+  state.alphabetTries[lang] = nextForeignLetter(state, lang) ? have : 0;
+}
+
+/** A paid message's words, as its template has them (blanks like {N} still in). */
+export function messageTokens(n: number): string[] {
+  const t = codeMessageRules.templates;
+  return t[n % t.length].split(' ');
+}
+
+/** Credits a paid message pays once decoded: creditsPerWord for each of its words. */
+export function messagePay(n: number): number {
+  return codeMessageRules.creditsPerWord * messageTokens(n).length;
+}
+
+/** A message's word as it decodes: itself, or for a blank the most recent typed word that fits it ('' if none fits yet). */
+function decodeToken(state: GameState, token: string, before: string[]): string {
+  const blank = /\{([NVAD])\}/.exec(token);
+  if (!blank) return token;
+  const fits = [...state.recentWords].reverse().filter((w) => canBe(w, blankTags[blank[1]]));
+  const word = fits.find((w) => !before.includes(w)) ?? fits[0]; // a word already in the message only if nothing else fits
+  return word ? token.replace(blank[0], word) : '';
+}
+
+/**
+ * Codebreaking's tries go into the paid message: each word takes
+ * codeMessages.triesPerWord, and a blank's word is picked as its decoding
+ * starts (Justin: "the monkeys DECODE incoming messages", mad libs from the
+ * typists' words). Decoded, it pays its credits and the next offer comes
+ * codeMessages.hoursBetween later.
+ */
+export function decodeMessage(state: GameState, tries: number): void {
+  const msg = state.codeMessage;
+  if (!msg) return;
+  const tokens = messageTokens(msg.n);
+  let left = tries;
+  while (msg.words.length < tokens.length) {
+    if (!msg.current) msg.current = decodeToken(state, tokens[msg.words.length], msg.words);
+    if (!msg.current) return; // no fitting word yet: it waits for the typists
+    const need = codeMessageRules.triesPerWord - msg.tries;
+    if (left < need) {
+      msg.tries += left;
+      return;
+    }
+    left -= need;
+    msg.words.push(msg.current);
+    msg.current = '';
+    msg.tries = 0;
+  }
+  const pay = messagePay(msg.n);
+  state.credits += pay;
+  state.codeMessages.unshift({ n: msg.n, text: msg.words.join(' '), pay });
+  state.codeMessages.splice(codeMessageRules.keep);
+  state.codeMessage = null;
+  state.messageWait = codeMessageRules.hoursBetween * 3600;
+  announce(state, `${codebreaking.name} decoded a message and earned ${pay} credits (Texts, Codes).`);
+}
+
+/**
+ * Paid messages (Justin, 2026-12-05: after the first telegram is decoded, a
+ * telegram "offers money" for decoding messages): one at a time, the first
+ * as soon as a telegram is read, each next codeMessages.hoursBetween after
+ * the last is decoded, offline too. Returns whether one came.
+ */
+export function deliverMessages(state: GameState, seconds: number): boolean {
+  if (state.codeMessage || !state.telegrams.some((t) => t.read)) return false;
+  state.messageWait = Math.max(0, state.messageWait - seconds);
+  if (state.messageWait > 0) return false;
+  const n = (state.codeMessages[0]?.n ?? -1) + 1;
+  state.codeMessage = { n, words: [], current: '', tries: 0 };
+  announce(state, `A telegram offers ${messagePay(n)} credits to decode a message (${codebreaking.name}).`);
+  return true;
 }
 
 /** Whether R&D has built the Bombe, so Codebreaking can work on telegrams. */
@@ -4214,6 +4468,7 @@ export function correspondent(state: GameState): MonkeyState | undefined {
     .map((i) => state.monkeys[i])[0];
 }
 
+/** A blank's part of speech, as grammar.ts tags it: {N} noun, {V} verb, {A} adjective, {D} adverb (fan mail's and paid messages'). */
 const blankTags: Record<string, string> = { N: 'N', V: 'V', A: 'J', D: 'R' };
 
 /** A fan mail template's blanks, in order: N, V, A or D (see fanMail in config.ts). */
