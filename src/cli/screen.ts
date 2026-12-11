@@ -1,6 +1,19 @@
 import { GAME_VERSION } from '../version';
-import { staffManagers, accounting, branches, records, staffLevels, seniority as seniorityRules, tiers, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, safe, research, hr, marketing, training, opening, workday, payroll } from '../game/config';
+import { staffManagers, accounting, branches, records, staffLevels, seniority as seniorityRules, tiers, lately as latelyRules, energyColors, maxMonkeyNameLength, fengShui, hatColors, hats, monkeyIcon, type Hat, type Unlock, furnitureKinds, type FurnitureKind, typing, letterValues, managers, maxPinnedLines, sonnetRewards, startingLetters, theme, traits, typewriterKeys, wordSlots, managerOffice, codebreaking, codeMessages as codeMessageRules, safe, research, hr, marketing, training, opening, workday, payroll } from '../game/config';
 import {
+  codebreakQueueSize,
+  staffManagerBonus,
+  textGenre,
+  codebreakWorkLeft,
+  foreignAlphabet,
+  foreignLanguages,
+  foreignLetterCost,
+  foreignLetters,
+  alphabetCost,
+  messagePay,
+  messageTokens,
+  staffMembers,
+  unknownForeignLetters,
   folioMultiplier,
   furnitureSpot,
   hatCost,
@@ -139,12 +152,12 @@ import {
   blanksOf,
   correspondent,
 } from '../game/logic';
-import { departmentOf, isForeign, lineLocation, sceneName, textToWords, type Genre, type Play } from '../game/plays';
+import { departmentOf, greekLetters, isForeign, lineLocation, sceneName, textToWords, type Genre, type Play } from '../game/plays';
 import { devTools } from '../game/dev';
 
 import type { FanSender, GameState, MonkeyState, PayrollEvent, Pin } from '../game/state';
 import { formatAmount, formatDuration, formatMultiplier, formatNumber, formatPrice } from '../format';
-import { inGroups, rotorNames } from '../game/enigma';
+import { encipher, inGroups, randomKey, rotorNames } from '../game/enigma';
 import { shortKeyRow, flipChanceText, affordable, coverBottom, fillHeight, blue, bold, currencyColors, dim, furnitureColor, green, inverse, cursorsOn, isCursor, keyRow, padVisible, plainText, red, rule, scrollMarks, spreadHeight, titleBar, wrapAnsi, yellow, highlight } from './style';
 
 /**
@@ -188,6 +201,11 @@ export function priceNamed(cost: number, have: number, currency: Currency = 'cur
 /** Monkey lines shown on screen; the rest are summarized in one line. */
 export const maxMonkeyLines = 10;
 
+/** The letters a letter picker offers: English ones not yet owned, or with `lang` that language's not yet known. */
+export function pickerLetters(state: GameState, lang = ''): string[] {
+  return lang ? unknownForeignLetters(state, lang) : unownedLetters(state);
+}
+
 export function unownedLetters(state: GameState): string[] {
   return Object.keys(letterValues)
     .sort()
@@ -220,16 +238,17 @@ export function highlightChoice(prompt: string, k: number): string {
  * letters already owned dimmed, and the cursor on one of the letters still
  * to get (`cursor` counts those).
  */
-export function renderLetterPicker(state: GameState, free: boolean, cursor: number, message = '', columns = 0): string {
-  const open = unownedLetters(state);
+export function renderLetterPicker(state: GameState, free: boolean, cursor: number, message = '', columns = 0, lang = ''): string {
+  const open = pickerLetters(state, lang);
   const chosen = open[Math.min(cursor, open.length - 1)];
-  const letters = Object.keys(letterValues)
-    .sort()
-    .map((l) => (state.letters.includes(l) ? dim(l) : isCursor(l, chosen) ? highlight(l) : bold(l)))
-    .join(' ');
+  const all = lang ? (lang === 'greek' ? greekLetters : [...foreignAlphabet(lang)].sort()) : Object.keys(letterValues).sort();
+  const known = lang ? foreignLetters(state, lang) : state.letters;
+  const letters = all.map((l) => (known.includes(l) ? dim(l) : isCursor(l, chosen) ? highlight(l) : bold(l))).join(' ');
+  const name = lang ? `${codebreaking.languages[lang] ?? lang} letter` : 'letter';
+  const saved = lang ? (state.foreignFree[lang] ?? 0) : state.freeLetters;
   const title = free
-    ? `${state.letterGiftFor ? `A free letter for ${state.letterGiftFor}!` : 'A new letter key!'} Choose one.${state.freeLetters > 1 ? `  (${state.freeLetters} letters to choose)` : ''}`
-    : `Buy a letter for ${priceNamed(letterCost(state), state.words, 'words')}.`;
+    ? `${state.letterGiftFor ? `A free ${name} for ${state.letterGiftFor}!` : lang ? `A new ${name}!` : 'A new letter key!'} Choose one.${saved > 1 ? `  (${saved} letters to choose)` : ''}`
+    : `Buy a ${name} for ${priceNamed(lang ? foreignLetterCost(state, lang) : letterCost(state), state.words, 'words')}.`;
   return [
     titleBar(state, 'Letters', columns),
     '',
@@ -242,7 +261,7 @@ export function renderLetterPicker(state: GameState, free: boolean, cursor: numb
     ...(message ? ['', ` ${bold(message)}`] : []),
     '',
     rule(columns),
-    keyRow([['left/right', 'choose'], ['enter', free ? 'take' : 'buy'], ['A-Z', free ? 'take' : 'buy'], ['esc', free ? 'save for later' : 'done']], columns),
+    keyRow([['left/right', 'choose'], ['enter', free ? 'take' : 'buy'], ...(lang ? [] : [['A-Z', free ? 'take' : 'buy'] as [string, string]]), ['esc', free ? 'save for later' : 'done']], columns),
   ].join('\n');
 }
 
@@ -452,7 +471,8 @@ function clockUnderTotals(state: GameState, title: string, columns: number): str
 
 /** The departments < and > go through on the home screen: only the typing departments. */
 export function homeViews(state: GameState): string[] {
-  return departmentGenres(state); // only typing departments (Justin, 2026-10-18)
+  // Only typing departments (Justin, 2026-10-18), and Codebreaking, which works like one (Justin, 2026-12-05).
+  return [...departmentGenres(state), ...(codebreakingRoom(state) && staffMembers(state, codebreaking.id).length > 0 ? [codebreaking.id] : [])];
 }
 
 /** Every department in the roster's order: the typing departments, then R&D and the staff departments that have monkeys. */
@@ -533,13 +553,13 @@ function playerRow(state: GameState, p: MonkeyState, room: number): string {
 /** One monkey's row: its icon (hat dyed), department initial, name (a heart if petted lately), speed, energy, combo and line. */
 function monkeyRow(state: GameState, i: number, room: number, chosen = false): string {
   const m = state.monkeys[i];
-  const dept = hasDeptColumn(state) ? `${isResearcher(m) ? 'R' : departmentName(state, monkeyGenre(state, m)!)[0]} ` : '';
+  const dept = hasDeptColumn(state) ? `${isResearcher(m) ? 'R' : isStaff(m) ? viewName(state, m.department)[0] : (departmentName(state, monkeyGenre(state, m)!) ?? ' ')[0]} ` : '';
   // The home cursor: the chosen monkey's name inverse.
   const name = `${chosen && cursorsOn() ? highlight(monkeyName(state, i).padEnd(col.name)) : monkeyName(state, i).padEnd(col.name)}${m.petHappiness > 0 ? '<3' : '  '}`;
   const speed = !isTypist(m) ? dim('-'.padStart(col.speed)) : speedText(currentSpeed(state, m)).padStart(col.speed);
   const combo = !isTypist(m) ? dim('-'.padStart(col.combo)) : `x${comboMultiplier(state, m).toFixed(1)}`.padStart(col.combo);
   const trait = hasTraitColumn(state) ? `${traitText(state, m)}  ` : '';
-  return ` ${dyed(m, iconOf(m))} ${dept}${name}  ${trait}${speed}  ${energyText(state, m)}  ${combo}  ${m.manager ? managerLine(m) : isResearcher(m) ? researcherLine(state, m) : isCodebreaker(m) ? codebreakingStatus(state).toUpperCase() : isRecorder(m) ? recordsStatus(state).toUpperCase() : renderLine(m, room)}`;
+  return ` ${dyed(m, iconOf(m))} ${dept}${name}  ${trait}${speed}  ${energyText(state, m)}  ${combo}  ${isCodebreaker(m) ? codebreakerLine(state, i, room) : m.manager ? managerLine(m) : isResearcher(m) ? researcherLine(state, m) : isRecorder(m) ? recordsStatus(state).toUpperCase() : renderLine(m, room)}`;
 }
 
 /** What Records has written down: sentences, and how full the book under way is. */
@@ -555,15 +575,93 @@ function lastRecorded(state: GameState): string[] {
 }
 
 /** A researcher's line on the home screen: what R&D is working on. */
-/** What Codebreaking is doing: which safe, and how many combinations it has tried. */
+/** What Codebreaking is doing: its focus and how far along it is. */
 export function codebreakingStatus(state: GameState): string {
-  if (state.codebreakFocus === 'telegram') {
+  const focus = state.codebreakFocus;
+  if (!focus) return codebreakTargets(state).length > 0 ? 'waiting for a focus: [f] picks one' : 'nothing to work on yet';
+  if (focus === 'telegram') {
     const t = unreadTelegram(state);
-    if (t) return `running the Bombe on the telegram: ${formatNumber(Math.floor(t.tested))} of ${formatNumber(telegramSettings(state.telegrams.indexOf(t)))} settings tested`;
+    return t ? `running the Bombe on the telegram: ${formatNumber(Math.floor(t.tested))} of ${formatNumber(telegramSettings(state.telegrams.indexOf(t)))} settings tested` : 'the telegram';
   }
-  const s = state.safes[state.codebreakFocus];
-  if (!s || s.open) return 'no locked safe to crack';
-  return `cracking the ${departmentName(state, state.codebreakFocus as Genre) ?? ''} safe: ${formatNumber(Math.floor(s.tries))} combinations tried`;
+  if (focus === 'message') {
+    const m = state.codeMessage;
+    return m ? `decoding a message for ${formatNumber(messagePay(m.n))} credits: ${m.words.length} of ${messageTokens(m.n).length} words` : 'a message';
+  }
+  if (focus.startsWith('alphabet:')) {
+    const lang = focus.slice('alphabet:'.length);
+    return `working out the ${codebreaking.languages[lang] ?? lang} alphabet: ${foreignLetters(state, lang).length} of ${foreignAlphabet(lang).length} letters, next ${Math.floor(100 * Math.min(1, (state.alphabetTries[lang] ?? 0) / alphabetCost(state, lang)))}%`;
+  }
+  const s = state.safes[focus];
+  return s ? `cracking the ${departmentName(state, focus as Genre) ?? ''} safe: ${formatNumber(Math.floor(s.tries))} combinations tried` : '';
+}
+
+/** A small seeded random source for the codebreakers' guesses on the home screen (the screen stays pure: the same state draws the same). */
+function guessRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * A codebreaker's line on the home screen (Justin, 2026-12-05: Codebreaking
+ * "works like a typing department"): its guesses at the focus. At a safe,
+ * combinations (the characters the manager has worked out stay put); at a
+ * telegram, the cipher run through the rotor settings it's testing; at a
+ * message, the words decoded so far and its guess at the next, whose letters
+ * come out one at a time; at an alphabet, letters of it at random.
+ */
+export function codebreakerLine(state: GameState, i: number, room = Infinity): string {
+  const m = state.monkeys[i];
+  const width = Number.isFinite(room) ? Math.max(10, room) : 60;
+  const focus = state.codebreakFocus;
+  if (m.manager) return `MANAGER (tries +${Math.round(100 * staffManagerBonus(state, codebreaking.id))}%${codebreakQueueSize(state) > 0 ? `, queue ${state.codebreakQueue.length}/${codebreakQueueSize(state)}` : ''}): ${codebreakingStatus(state).toUpperCase()}`.slice(0, width);
+  if (!focus) return dim('WAITING FOR A FOCUS');
+  const rng = guessRng(i * 7919 + Math.floor(state.clock * 2));
+  const pick = (from: string | string[]) => from[Math.min(from.length - 1, Math.floor(rng() * from.length))];
+  if (focus === 'telegram') {
+    const t = unreadTelegram(state);
+    if (!t) return '';
+    const key = randomKey(t.key.plugs.length / 2, rng);
+    const head = `${key.rotors.map((r) => rotorNames[r]).join('-')} ${key.start} `;
+    return dim(head) + encipher(key, telegramCipher(state, state.telegrams.indexOf(t))).slice(0, Math.max(0, width - head.length));
+  }
+  if (focus === 'message') {
+    const msg = state.codeMessage;
+    if (!msg) return '';
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const word = msg.current;
+    const shown = Math.floor((word.length * msg.tries) / codeMessageRules.triesPerWord);
+    const guess = word ? [...word].map((c, k) => (k < shown || !/[A-Z]/.test(c) ? c : pick(alphabet))).join('') : '...';
+    const before = msg.words.join(' ');
+    const keep = Math.max(0, width - guess.length - 1);
+    return `${before.length > keep ? before.slice(before.length - keep) : before}${before ? ' ' : ''}${bold(guess)}`;
+  }
+  if (focus.startsWith('alphabet:')) {
+    const letters = foreignAlphabet(focus.slice('alphabet:'.length));
+    return Array.from({ length: Math.min(width, 40) }, () => pick(letters)).join('');
+  }
+  const safeState = state.safes[focus];
+  if (!safeState) return '';
+  const lock = lockOf(safeState.level);
+  const known = knownCharacters(state, safeState.level);
+  const guesses: string[] = [];
+  while ((guesses.length + 1) * (lock.length + 1) <= width && guesses.length < 12) guesses.push(safeState.combo.slice(0, known) + Array.from({ length: lock.length - known }, () => pick(lock.symbols)).join(''));
+  const last = guesses.pop() ?? '';
+  return `${guesses.map(dim).join(' ')}${guesses.length ? ' ' : ''}${bold(last)}`;
+}
+
+/** The Codebreaking tab's rows under its table: its focus and, with a manager, its queue. */
+function codebreakingRows(state: GameState, label: (s: string) => string): string[] {
+  const size = codebreakQueueSize(state);
+  return [
+    `${label('Focus')} ${state.codebreakFocus ? focusName(state.codebreakFocus) : dim('none')}${dim(`   ${codebreakingStatus(state)}`)}`,
+    ...(size > 0 ? [`${label('Queue')} ${state.codebreakQueue.length > 0 ? state.codebreakQueue.map(focusName).join(', ') : dim('empty')}${dim(`   (${state.codebreakQueue.length}/${size}, kept by the manager)`)}`] : []),
+  ];
 }
 
 function researcherLine(state: GameState, m: MonkeyState): string {
@@ -573,7 +671,19 @@ function researcherLine(state: GameState, m: MonkeyState): string {
 
 /** What Codebreaking can turn to, by name: a department's safe, or the scroll. */
 export function focusName(focus: string): string {
+  if (!focus) return 'nothing';
+  if (focus === 'message') return 'the paid message';
+  if (focus.startsWith('alphabet:')) return `the ${codebreaking.languages[focus.slice('alphabet:'.length)] ?? ''} alphabet`;
   return focus === 'telegram' ? 'the telegram' : `the ${genreNames[focus as Genre] ?? ''} safe`;
+}
+
+/** Codebreaking's choices for its focus or queue, each with what's left of it. */
+export function focusChoices(state: GameState): { target: string; text: string }[] {
+  return codebreakTargets(state).map((t) => {
+    const left = codebreakWorkLeft(state, t);
+    const tag = t === state.codebreakFocus ? dim('  (now)') : state.codebreakQueue.includes(t) ? dim(`  (queued ${state.codebreakQueue.indexOf(t) + 1})`) : '';
+    return { target: t, text: `${focusName(t)}${dim(`  about ${formatAmount(Math.ceil(left))} tries${t.startsWith('alphabet:') ? ' a letter' : ''}`)}${tag}` };
+  });
 }
 
 /**
@@ -608,7 +718,23 @@ function codeRows(state: GameState, columns = 0): string[] {
       ? ` ${bold(name)}  ${green(x.combo)}  ${dim(`${lock}, cracked after ${formatAmount(Math.floor(x.tries))} tries`)}`
       : ` ${bold(name)}  ${x.combo.slice(0, knownCharacters(state, x.level))}${'?'.repeat(x.combo.length - knownCharacters(state, x.level))}  ${dim(`${lock}, ${formatAmount(Math.floor(x.tries))} tried${knownCharacters(state, x.level) > 0 ? `, ${formatAmount(combinationsLeft(state, x.level))} left to try` : ''}${state.codebreakFocus === g ? '' : ' (not in focus)'}`)}`;
   });
-  return [...(found.length > 0 ? [dim(' SAFES'), ...safeRows, ''] : []), ...(state.telegrams.length > 0 ? [dim(' TELEGRAMS'), ...telegramRows(state, columns)] : [])];
+  return [...(found.length > 0 ? [dim(' SAFES'), ...safeRows, ''] : []), ...(state.telegrams.length > 0 ? [dim(' TELEGRAMS'), ...telegramRows(state, columns)] : []), ...messageRows(state, columns)];
+}
+
+/** Paid messages (Justin, 2026-12-05): the one being decoded, word by word, then the ones decoded, newest first. */
+function messageRows(state: GameState, columns = 0): string[] {
+  const width = Math.max(30, (columns > 0 ? Math.min(columns, 100) : 80) - 4);
+  const m = state.codeMessage;
+  if (!m && state.codeMessages.length === 0) return [];
+  const now = m
+    ? [
+        ` ${bold('Being decoded')}${dim(`  ${formatNumber(messagePay(m.n))} credits when done${state.codebreakFocus === 'message' ? '' : ` (${codebreaking.name} is working on ${state.codebreakFocus ? focusName(state.codebreakFocus) : 'nothing'})`}`)}`,
+        ...wrapWords([...m.words, ...messageTokens(m.n).slice(m.words.length).map((w) => w.replace(/[A-Z{}]/g, '?'))].join(' '), width).map((r) => `  ${r}`),
+        '',
+      ]
+    : [];
+  const done = state.codeMessages.flatMap((x) => [...wrapWords(x.text, width).map((r) => `  ${bold(r)}`), dim(`  paid ${formatNumber(x.pay)} credits`), '']);
+  return [dim(' PAID MESSAGES'), ...now, ...done];
 }
 
 /** Letters a monkey's line has room for on a screen this many columns wide (after its columns, keeping the last column and the cursor free). */
@@ -636,6 +762,13 @@ export function keyNoteText(state: GameState): string[] {
 }
 
 /** The alphabet in order: letters you own in their places, the rest as blank slots. */
+/** A foreign alphabet in its own order: letters known in their places, the rest as blanks. */
+function foreignLetterRow(state: GameState, lang: string): string {
+  const known = foreignLetters(state, lang);
+  const all = lang === 'greek' ? greekLetters : [...foreignAlphabet(lang)].sort();
+  return all.map((l) => (known.includes(l) ? bold(l) : dim('_'))).join(' ') + dim(`   (${known.length} of ${all.length})`);
+}
+
 function letterRow(state: GameState): string {
   const alphabet = Object.keys(letterValues).sort();
   return alphabet.map((l) => (state.letters.includes(l) ? bold(l) : dim('_'))).join(' ') + dim(`   (${state.letters.length} of ${alphabet.length})`);
@@ -687,6 +820,7 @@ function homeKeys(state: GameState, columns: number): string[] {
   return [
     keyRow([
       ...(homeViews(state).length > 1 ? [['<>', 'department'] as [string, string]] : []),
+      ...(homeView(state) === codebreaking.id ? [['f', 'focus'] as [string, string], ...(codebreakQueueSize(state) > 0 ? [['u', 'queue'] as [string, string]] : [])] : []),
       ['up/down', 'choose a monkey'],
       ['enter', 'details'],
       ['h', theme.pokeAction],
@@ -718,6 +852,7 @@ export function renderHomeKeys(state: GameState): string {
     ]),
     ...group('MONKEYS', [
       ...(homeViews(state).length > 1 ? [['<>', "show the department before or after (the tabs above the table; , and . too)"] as [string, string]] : []),
+      ...(homeViews(state).includes(codebreaking.id) ? [['f', "Codebreaking's focus, for the whole department (its tab)"] as [string, string], ['u', "Codebreaking's queue: what its manager turns to next (its tab)"] as [string, string]] : []),
       ['up/down', 'choose a monkey (its name is highlighted)'],
       ['enter', "the chosen monkey's details"],
       ['h', theme.pokeAction],
@@ -867,8 +1002,11 @@ function homeLines(state: GameState, message: string, columns: number, chosen = 
     ...shown.slice(0, maxMonkeyLines).map((i) => monkeyRow(state, i, room, i === chosen)),
     ...(shown.length > maxMonkeyLines ? [dim(` ...and ${shown.length - maxMonkeyLines} more monkeys typing`)] : []),
     '',
+    // Codebreaking's tab shows its focus and queue (Justin, 2026-12-05).
+    ...(view === codebreaking.id ? codebreakingRows(state, label) : []),
     // Kept once complete, as an accomplishment (Justin, 2026-12-04; from 2026-10-17 it hid once complete).
-    `${label('Letters')} ${letterRow(state)}`,
+    // The Classical tab shows its language's alphabet, learned a letter at a time (Justin, 2026-12-05).
+    `${label('Letters')} ${homeGenre(state) && isForeign(textGenre(state, homeGenre(state))) ? foreignLetterRow(state, textGenre(state, homeGenre(state))!) : letterRow(state)}`,
     // Keys on the home screen once they open (Justin, 2026-12-04: they went unnoticed).
     ...(keysUnlocked(state) ? [`${label('Keys')} ${keysRow(state)}`] : []),
     ...(state.owned.length === 0 ? [] : [`${label('Script')} ${count(written)} / ${count(ownedLines)} lines written${dim(`   ${count(ownedScenes)} scene${ownedScenes === 1 ? '' : 's'} owned`)}`]),
@@ -1246,9 +1384,9 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
         // Managers' upgrades are in the Upgrades store (Justin, 2026-12-03).
         ...(codebreakingRoom(state)
           ? [
-              codebreakTargets(state).length > 1
-                ? { id: 'codefocus', text: 'Switch focus', effect: `now: ${focusName(state.codebreakFocus)}` }
-                : { id: 'codefocus', text: 'Switch focus', effect: `now: ${focusName(state.codebreakFocus)}`, blocked: 'nothing else' },
+              codebreakTargets(state).length > 0
+                ? { id: 'codefocus', text: "Choose Codebreaking's focus", effect: `now: ${state.codebreakFocus ? focusName(state.codebreakFocus) : 'nothing'}` }
+                : { id: 'codefocus', text: "Choose Codebreaking's focus", effect: 'now: nothing', blocked: 'nothing to work on' },
             ]
           : []),
         ...(state.telegrams.length > 0 ? [{ id: 'telegram', text: state.telegrams.length > 1 ? 'Read the telegrams' : 'Read the telegram', effect: unreadTelegram(state) ? 'in Enigma: not yet read' : `${state.telegrams.length} read` }] : []),
@@ -1299,6 +1437,16 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
               cost: [[nextLetter, 'words']] as [number, Currency][],
             }
           : { id: 'letter', text: 'Buy a letter key', effect: 'every letter is yours', blocked: 'all owned' },
+        // Greek and Latin letters are bought and given like English ones (Justin, 2026-12-11).
+        ...foreignLanguages(state).map((lang): ShopItem => {
+          const name = codebreaking.languages[lang] ?? lang;
+          const left = unknownForeignLetters(state, lang).length;
+          const saved = state.foreignFree[lang] ?? 0;
+          if (left === 0) return { id: `fletter:${lang}`, text: `Buy a ${name} letter`, effect: 'every letter is yours', blocked: 'all known' };
+          if (saved > 0) return { id: `fletter:${lang}`, star: true, text: `Choose a ${name} letter (${saved} saved)`, effect: `free, you choose ${saved === 1 ? 'it' : 'them'} (${left} left)` };
+          const cost = foreignLetterCost(state, lang);
+          return { id: `fletter:${lang}`, star: state.words >= cost, text: `Buy a ${name} letter`, effect: `you choose it (${left} left)`, cost: [[cost, 'words']] };
+        }),
         // Shown once they matter: keys and slots once unlocked (Justin, 2026-10-26). Raises are in Payroll.
         ...(shopRevealed(state, 'shop:keys')
           ? [keysUnlocked(state) ? { id: 'keys', text: 'Typewriter keys...', effect: `${state.keys.length} owned, from R&D key packs` } : { text: 'Typewriter keys come from key packs in R&D.' }]

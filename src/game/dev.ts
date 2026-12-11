@@ -1,6 +1,6 @@
 import { branches, enigma, letterValues, safes } from './config';
 import { randomKey } from './enigma';
-import { getPlay, telegramSettings, unlockGreek } from './logic';
+import { deliverMessages, getPlay, telegramSettings, unlockGreek } from './logic';
 import type { GameState } from './state';
 
 /** A development tool for testing: a label and what it does to the game. */
@@ -58,6 +58,15 @@ export const devTools: DevTool[] = [
       const n = state.telegrams.length;
       state.telegrams.push({ key: randomKey(enigma.leads + n, Math.random), tested: 0, keyAt: 1 + Math.floor(Math.random() * telegramSettings(n)), read: false });
       for (const id of ['cribs', 'bombe']) if (!state.researched.includes(id)) state.researched.push(id);
+    },
+  },
+  {
+    label: 'Offer a paid message to decode (reads a telegram)',
+    apply(state) {
+      if (state.telegrams.length === 0) state.telegrams.push({ key: randomKey(enigma.leads, Math.random), tested: 1, keyAt: 1, read: true });
+      state.telegrams[0].read = true;
+      state.messageWait = 0;
+      deliverMessages(state, 0);
     },
   },
   {
