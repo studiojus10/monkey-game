@@ -20,6 +20,7 @@ import {
   buySeniority,
   statsUsed,
   statName,
+  branchManager,
   branchPromoteBlocker,
   promoteToBranchManager,
   levelCap,
@@ -246,7 +247,7 @@ import { legendSize, renderFurniturePicker, sideName, furnitureName, inspectSqua
 import { cycleDoor, cycleWindow, doorBetween, loungeOf, officeBounds, placeDoor, roomAt, servedBy, takeDoor, toggleHall, touchingRooms } from '../game/layout';
 import { advanceBranches, openBranch, openBranchBlocker, runBranchManager, switchBranch } from '../game/branches';
 import { creditsFor, holding, sellToBank } from '../game/bank';
-import { companyRows, renderCompany, sellShare, type CompanyAct } from './company';
+import { companyRows, heirChoices, heirTitle, renderCompany, sellShare, type CompanyAct } from './company';
 
 let lightTerminal = false; // the terminal said its background is light
 
@@ -370,7 +371,8 @@ let buyingRoom: '' | 'room' | 'department' = ''; // choosing what to build on th
 let placingRoom: { kind: RoomKind; genre?: Genre; at: [number, number] } | null = null; // a new room being put in place with the arrows
 let movingRoom: { id: string; dx: number; dy: number } | null = null; // a room picked up to move
 let showingOptions = false;
-let showingCompany = false; // the Company page: branches, the branch manager, the Bank
+let showingCompany = false; // the Company page: branches, the regional manager (branch manager in the code), the Bank
+let choosingHeir = false; // the popup asking who takes over as regional manager when a new branch opens (Justin, 2026-12-15)
 let showingProfiles = false; // the save profiles screen, from Options [6]
 let profileList: ProfileInfo[] = []; // what each profile holds, read when the screen opens or changes
 let namingProfile = -1; // the profile being renamed, or -1
@@ -828,6 +830,7 @@ function goHome(): void {
   contents = '';
   pickingDeptFor = '';
   choosingFocus = '';
+  choosingHeir = false;
   flipping = '';
   shop = officeShop = null;
   giving = picker = choosingPost = readingShelf = invHeld = null;
@@ -844,7 +847,7 @@ function goHome(): void {
  * nothing under them moves.
  */
 function currentPage(drawn = false): Page | null {
-  const over = upgrading || picker || choosingPost || keyMenu || pageMenu || choosingFocus || pickerOpen() || namingMonkey >= 0 || confirmingFire;
+  const over = upgrading || picker || choosingPost || keyMenu || pageMenu || choosingFocus || choosingHeir || pickerOpen() || namingMonkey >= 0 || confirmingFire;
   if ((over && !drawn) || flipping || readingTelegrams || readingShelf || showingLibrary || pickingLetter || giving || hiring || hiringTemps) return null;
   if (confirmingReset || showingHelp || showingDev || showingKeys || showingSlots) return null;
   if (showingOffice) return readingBook || readingManagerBook || officeHelp ? null : 'office';
@@ -907,6 +910,17 @@ function openOffice(): void {
   }
 }
 
+/** Opens a new branch with monkey `heir` taking over this one as regional manager; returns the message. */
+function openBranchWith(heir: number): string {
+  const boss = branchManager(state);
+  const leaving = boss ? monkeyName(state, state.monkeys.indexOf(boss)) : 'The regional manager';
+  const staying = monkeyName(state, heir);
+  const before = state.branchName;
+  if (!openBranch(state, heir)) return `Can't open a branch: ${openBranchBlocker(state) || 'pick a manager with the upgrades'}.`;
+  afterBranchChange();
+  return `${state.branchName} is open: ${leaving} runs it, with a fast Senior typist and the whole alphabet. ${staying} runs ${before} now.`;
+}
+
 /** Does what a Company page row says (see companyRows); returns the message. */
 function companyAct(act: CompanyAct | null): string {
   if (!act) return '';
@@ -919,20 +933,19 @@ function companyAct(act: CompanyAct | null): string {
   if (act.kind === 'open') {
     const why = openBranchBlocker(state);
     if (why) return `Can't open a branch: ${why}.`;
-    const before = state.branchName;
-    openBranch(state);
-    afterBranchChange();
-    return `${state.branchName} is open, with one Senior typist and the whole alphabet. ${before} keeps working under its branch manager.`;
+    choosingHeir = true;
+    menuCursor = 0;
+    return '';
   }
   if (act.kind === 'promote') {
     const why = branchPromoteBlocker(state, act.monkey);
     if (why) return `${monkeyName(state, act.monkey)} can't be promoted: ${why}.`;
     promoteToBranchManager(state, act.monkey);
-    return `${monkeyName(state, act.monkey)} is the branch manager now: it runs the branch. Its department needs a new manager.`;
+    return `${monkeyName(state, act.monkey)} is the regional manager now: it runs the branch. Its department needs a new manager.`;
   }
   if (act.kind === 'auto') {
     state.branchAuto = !state.branchAuto;
-    return state.branchAuto ? 'The branch manager is at work.' : 'The branch manager waits for you.';
+    return state.branchAuto ? 'The regional manager is at work.' : 'The regional manager waits for you.';
   }
   const amount = act.currency === 'bananas' ? holding(state, act.currency) * sellShare : Math.floor(holding(state, act.currency) * sellShare);
   return sellToBank(state, act.currency, amount) ? `Sold for ${formatPrice(creditsFor(act.currency, amount))} credits.` : 'Nothing to sell.';
@@ -1222,7 +1235,7 @@ function draw() {
   const upgrade = upgrading && (deptCells ? { cols: [{ heading: deptCells.heading, cells: deptCells.cells }] } : upgradeColumns(state, upgrading.kind));
   const upgradeTitle = deptCells ? 'Upgrade which monkey?' : upgrading?.kind === 'promote' ? 'Promote which monkey to manager?' : upgrading?.kind === 'manager' ? 'Upgrade which manager?' : upgrading?.kind === 'typewriter' ? 'Give a raise to which monkey?' : 'Faster typing for which monkey?';
   // The newspaper covers everything until a monkey is hired from it.
-  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.keyNote && !state.newspaper.length ? renderLetter(keyNoteText(state)) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : choosingFocus ? menuBox(choosingFocus === 'focus' ? `What should ${codebreaking.name} work on?` : `Queue for ${codebreaking.name}'s manager (${state.codebreakQueue.length}/${codebreakQueueSize(state)}): pick to add or take out`, focusChoices(state).map((c) => c.text), menuCursor) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
+  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.keyNote && !state.newspaper.length ? renderLetter(keyNoteText(state)) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : choosingHeir ? menuBox(heirTitle(state), heirChoices(state).map((c) => c.text), menuCursor) : choosingFocus ? menuBox(choosingFocus === 'focus' ? `What should ${codebreaking.name} work on?` : `Queue for ${codebreaking.name}'s manager (${state.codebreakQueue.length}/${codebreakQueueSize(state)}): pick to add or take out`, focusChoices(state).map((c) => c.text), menuCursor) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
   // The popup's message wraps inside the popup's indent (see overlay).
   const box = popup && [...popup, ...(message && !pickerOpen() ? ['', ...wrapAnsi(` ${bold(message)}`, Math.max(20, columns - 4))] : [])];
   const full = wrapped(withNav);
@@ -1304,7 +1317,7 @@ function toFirstChoice(): boolean {
   else if (pickingLetter) letterCursor = 0;
   else if (flipping || readingTelegrams || readingShelf || namingMonkey >= 0 || confirmingReset || confirmingFire) return false;
   else if (showingLibrary) libraryCursor = 0;
-  else if (giving || hiring || hiringTemps || choosingFocus || showingOptions || showingDev || showingKeys) menuCursor = 0;
+  else if (giving || hiring || hiringTemps || choosingFocus || choosingHeir || showingOptions || showingDev || showingKeys) menuCursor = 0;
   else if (showingInventory) invRow = invCol = 0;
   else if (showingOffice) {
     if (!officeShop) return false;
@@ -1914,6 +1927,19 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
       choosingPost = null;
       message = '';
     } else if (p && str !== '0') pickPost(p);
+    return draw();
+  }
+
+  if (choosingHeir) {
+    const choices = heirChoices(state);
+    const row = menuKey(key, choices.length);
+    if (row >= 0) str = String(row + 1);
+    const pick = str && /^[1-9]$/.test(str) ? choices[Number(str) - 1] : undefined;
+    if (key.name === 'escape' || key.name === 'q' || choices.length === 0) choosingHeir = false;
+    else if (pick) {
+      choosingHeir = false;
+      message = openBranchWith(pick.monkey);
+    }
     return draw();
   }
 

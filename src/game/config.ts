@@ -315,7 +315,7 @@ export const seniority = {
 export const tiers = [
   { name: 'Staff', seniority: 0 },
   { name: 'Manager', seniority: 1 },
-  { name: 'Branch manager', seniority: 1 }, // and branches.chair's needs
+  { name: 'Regional manager', seniority: 1 }, // and branches.chair's needs (called branch manager in the code)
 ];
 
 /**

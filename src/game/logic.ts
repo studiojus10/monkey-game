@@ -273,7 +273,7 @@ export function levelFactor(m: MonkeyState): number {
 /** A monkey's title: its rank (one per seniority step) and its job (Senior Typist, Lead Researcher, Head Recruiter...). */
 export function jobTitle(m: MonkeyState): string {
   if (m.manager) return 'Manager';
-  if (isBranchManager(m)) return 'Branch manager';
+  if (isBranchManager(m)) return 'Regional manager';
   const job = isResearcher(m) ? 'Researcher' : isHR(m) ? (hr.roles.find((r) => r.id === hrRole(m))?.name ?? 'Recruiter') : isMarketer(m) ? 'Marketer' : isCodebreaker(m) ? 'Codebreaker' : isClerk(m) ? (accountingRules.duties.find((d) => d.id === m.duty)?.name ?? 'Clerk') : isRecorder(m) ? 'Records clerk' : 'Typist';
   const rank = seniorityRules.ranks[Math.min(m.seniority, seniorityRules.ranks.length - 1)];
   return rank ? `${rank} ${job.charAt(0).toLowerCase() === job.charAt(0) ? job : job.charAt(0).toLowerCase() + job.slice(1)}`.replace(/^(\w+) (\w)/, (_, r: string, c: string) => `${r} ${c.toUpperCase()}`) : job;
@@ -3068,7 +3068,7 @@ export function branchManager(state: GameState): MonkeyState | undefined {
  * are built. A branch has one branch manager.
  */
 export function branchChairBlocker(state: GameState): string {
-  if (branchManager(state)) return 'has a branch manager';
+  if (branchManager(state)) return 'has a regional manager';
   const unopened = departmentChoices(state);
   if (unopened.length > 0 || departmentGenres(state).length === 0) return 'every department open first';
   for (const g of departmentGenres(state)) {
@@ -3085,7 +3085,7 @@ export function branchChairBlocker(state: GameState): string {
 export function noteBranchChair(state: GameState): void {
   if (state.bankOpen || branchChairBlocker(state)) return;
   state.bankOpen = true;
-  announce(state, 'The office runs itself now. A branch manager could take it over, and the Bank is open: new branches cost credits.');
+  announce(state, 'The office runs itself now. A regional manager could take it over, and the Bank is open: new branches cost credits.');
 }
 
 /** Why manager `index` can't be promoted to branch manager ('' if it can): the chair is open and it has the manager upgrades (branches.chair.managerLevels). */
@@ -3105,6 +3105,20 @@ export function branchPromoteBlocker(state: GameState, index: number): string {
  */
 export function promoteToBranchManager(state: GameState, index: number): boolean {
   if (branchPromoteBlocker(state, index)) return false;
+  takeBranchChair(state, index);
+  return true;
+}
+
+/** Why manager `index` can't take over from a regional manager who leaves to open a new branch ('' if it can): it needs the manager upgrades (branches.chair.managerLevels). */
+export function successorBlocker(state: GameState, index: number): string {
+  const m = state.monkeys[index];
+  if (!m || !isTypingManager(m) || isTemp(m)) return 'not a manager';
+  const need = branchRules.chair.managerLevels;
+  return m.managerLevel >= need ? '' : `needs ${need} manager upgrades`;
+}
+
+/** Puts manager `index` in the regional manager's chair, no questions asked (see promoteToBranchManager). */
+export function takeBranchChair(state: GameState, index: number): void {
   const m = state.monkeys[index];
   stepDown(state, m);
   m.department = branchRules.id;
@@ -3112,7 +3126,6 @@ export function promoteToBranchManager(state: GameState, index: number): boolean
   m.level = 0;
   state.branchWait = branchRules.actionSeconds;
   manage(state);
-  return true;
 }
 
 /** Points multiplier from a monkey's department manager: x1 plus bonusPerLevel per upgrade. */

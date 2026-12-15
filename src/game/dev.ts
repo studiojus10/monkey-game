@@ -77,7 +77,7 @@ export const devTools: DevTool[] = [
     },
   },
   {
-    label: 'Make the best manager the branch manager, maxed out or not',
+    label: 'Make the best manager the regional manager, maxed out or not',
     apply(state) {
       if (state.monkeys.some((m) => m.department === branches.id)) return;
       const m = [...state.monkeys].filter((x) => x.manager).sort((a, b) => b.managerLevel - a.managerLevel)[0] ?? state.monkeys[0];

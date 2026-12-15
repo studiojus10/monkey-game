@@ -1,4 +1,4 @@
-import { branches as branchRules, departmentRules } from './config';
+import { branches as branchRules, departmentRules, seniority as seniorityRules, typing } from './config';
 import {
   addMonkey,
   applyOfflineProgress,
@@ -26,6 +26,8 @@ import {
   seniorityCost,
   seniorityDue,
   skillCap,
+  successorBlocker,
+  takeBranchChair,
   typewriterCost,
   typingUpgradeCost,
   type Rng,
@@ -57,11 +59,21 @@ export function branchCost(state: GameState): number {
   return branchRules.creditCost * Math.pow(branchRules.costGrowth, state.branchesOpened);
 }
 
-/** Why a new branch can't be opened now ('' if it can): it takes a branch manager to run this one, the Bank, and the credits. */
+/** The managers who could take over as regional manager when the current one leaves to open a new branch (see successorBlocker). */
+export function successors(state: GameState): number[] {
+  return state.monkeys.flatMap((_, i) => (successorBlocker(state, i) ? [] : [i]));
+}
+
+/**
+ * Why a new branch can't be opened now ('' if it can, Justin 2026-12-15): the
+ * regional manager must be in position, the Bank open, the credits there, and
+ * a manager ready to take over the regional manager's chair.
+ */
 export function openBranchBlocker(state: GameState): string {
-  if (!branchManager(state)) return 'this branch needs a branch manager first';
+  if (!branchManager(state)) return 'this branch needs a regional manager first';
   if (!state.bankOpen) return 'the Bank is closed';
   if (state.credits < branchCost(state)) return 'not enough credits';
+  if (successors(state).length === 0) return `no manager with ${branchRules.chair.managerLevels} upgrades to take over`;
   return '';
 }
 
@@ -73,16 +85,24 @@ function nextBranchName(state: GameState): string {
 }
 
 /**
- * Opens a new branch (the prestige, Justin 2026-12-04) and moves the player
- * there. The branch left behind keeps working under its branch manager. The
- * new one starts from a fresh office with a head start: its first department's
- * room (the one the old branch opened first), one free Senior typist (so
- * hiring is open), and the company's whole English alphabet.
+ * Opens a new branch (the prestige; Justin 2026-12-04, regional manager
+ * 2026-12-15) and moves the player there. Manager `successor` takes over this
+ * branch as its regional manager, and the regional manager leaves to open the
+ * new branch, which it runs from then on. The branch left behind keeps
+ * working under its new regional manager. The new one starts from a fresh
+ * office with a head start (Justin, 2026-12-15): its first department's room
+ * (the one the old branch opened first), one free Senior typist (so hiring
+ * is open) as fast as a typist at its first seniority step, and the
+ * company's whole English alphabet.
  */
-export function openBranch(state: GameState, now = Date.now()): boolean {
-  if (openBranchBlocker(state)) return false;
+export function openBranch(state: GameState, successor: number, now = Date.now()): boolean {
+  if (openBranchBlocker(state) || successorBlocker(state, successor)) return false;
   state.credits -= branchCost(state);
   const genre = departmentGenres(state)[0];
+  const boss = branchManager(state)!;
+  const heir = state.monkeys[successor];
+  state.monkeys.splice(state.monkeys.indexOf(boss), 1);
+  takeBranchChair(state, state.monkeys.indexOf(heir));
   state.branches.push({ name: state.branchName, fields: ownFields(state), ranUntil: now });
   const fresh = createInitialState(now);
   Object.assign(state, Object.fromEntries(branchKeys.map((k) => [k, fresh[k]])));
@@ -93,7 +113,11 @@ export function openBranch(state: GameState, now = Date.now()): boolean {
     for (const r of state.office) if (r.kind === 'department' && r.department === '') r.department = genre;
     state.departments = [genre];
   }
-  addMonkey(state, { department: genre ?? '', seniority: 1 });
+  state.monkeys.push(boss);
+  state.branchWait = branchRules.actionSeconds;
+  // Its first typist types at the speed of its first seniority step (Justin, 2026-12-15): Senior, its raises had and its skill maxed out.
+  const raises = seniorityRules.raisesPer;
+  addMonkey(state, { department: genre ?? '', seniority: 1, typewriter: raises, skill: (raises + 1) * typing.levelsPerTypewriter });
   for (const l of englishLetters) if (!state.letters.includes(l)) state.letters.push(l);
   return true;
 }
