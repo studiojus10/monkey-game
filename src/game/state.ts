@@ -278,6 +278,8 @@ export interface GameState {
   candidatesIn: number; // seconds until HR draws a new list of candidates (0: at the next tick)
   squaresBought: number; // squares added to rooms, which raises the price of the next
   furniture: Furniture[]; // pieces bought, where they stand
+  tipsSeen: string[]; // tutorial tips shown (see tips in config.ts), company-wide
+  tip: string; // the tip showing now, until closed ('' for none)
   opensAll: boolean; // a branch opened from another (Justin, 2026-12-15): every department can be built from the start, the rooms' rising price the only limit
   goal: string; // the text the branch's one Typing Department types (Justin, 2026-12-15); '' before the first
   departments: string[]; // genres with a department, in the order opened: the first at the start, more as monkeys grow
@@ -343,11 +345,12 @@ export interface Settings {
   scientific: boolean; // big numbers as 1.23e45 instead of short names
   mouse: boolean; // clicks and the scroll wheel work (on by default); off lets the terminal select text
   screenAtTop: boolean; // the game sits at the top of the terminal; off (the default) keeps it at the bottom
+  tips: boolean; // tutorial tips pop up at major unlocks (Justin, 2026-12-15)
   homeDepartment: string; // the department whose monkeys the home screen shows ('' or a closed one: the first)
 }
 
 export function createSettings(): Settings {
-  return { autoPlaceFurniture: true, lightBackground: false, homeDepartment: '', scientific: false, screenAtTop: false, mouse: true };
+  return { autoPlaceFurniture: true, lightBackground: false, homeDepartment: '', scientific: false, screenAtTop: false, mouse: true, tips: true };
 }
 
 /** Lifetime statistics, for the statistics page. They never affect play. */
@@ -463,6 +466,7 @@ export interface BranchRecord {
 export const companyKeys = [
   'introSeen', 'player', 'playerPresses', 'newspaper', 'newspaperNote', 'manuscriptNote', 'manuscript',
   'settings', 'achievements', 'letterGifts', 'credits', 'bankOpen', 'interestLevel',
+  'tipsSeen', 'tip', // tips are learned once
   'shelved', 'galleries', 'recordBooks', 'recordDraft', // the Library connects every office (Justin, 2026-12-15)
   'branchName', 'branches', 'branchesOpened', 'lastSaved',
 ] as const satisfies readonly (keyof GameState)[];
@@ -517,6 +521,8 @@ export function createInitialState(now = Date.now()): GameState {
     candidatesIn: 0,
     squaresBought: 0,
     furniture: [{ kind: 'desk', room: 'r1', x: 0, y: 0 }],
+    tipsSeen: [],
+    tip: '',
     opensAll: false,
     goal: '',
     departments: [],

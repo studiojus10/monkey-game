@@ -76,6 +76,7 @@ import {
   type Hat,
   type Unlock,
   bank as bankRules,
+  tips as tipRules,
 } from './config';
 import { sellToBank } from './bank';
 import { allGenres, buildPlay, departmentOf, genres, greekLetters, isForeign, playGenres, type Genre, type Play, type PlayData, type Scene } from './plays';
@@ -3490,6 +3491,7 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
   for (const m of state.monkeys) m.worked += seconds;
   noteManagerChairs(state);
   noteBranchChair(state);
+  noteTips(state);
   endTemps(state, seconds);
   for (const m of state.monkeys) m.petHappiness = Math.max(0, m.petHappiness - (petting.fadePerMinute * seconds) / 60);
   manage(state, shiftPhase('day', state.clock).kind === 'work' ? seconds : 0, rng); // managers rest on the day shift's breaks
@@ -5524,4 +5526,31 @@ export function recordChain(state: GameState, words: readonly string[], found = 
       shelveBooks(state);
     }
   }
+}
+
+/** Whether a tutorial tip's moment has come (see tips in config.ts). */
+function tipDue(state: GameState, id: string): boolean {
+  switch (id) {
+    case 'office': return state.monkeys.length >= 2;
+    case 'monkeys': return state.monkeys.length >= 3;
+    case 'manager': return state.managerChairs.length > 0;
+    case 'lab': return canBuildLab(state);
+    case 'hr': return canBuildHR(state);
+    case 'accounting': return canBuildAccounting(state);
+    case 'marketing': return canBuildMarketing(state);
+    case 'codebreaking': return canBuildCodebreaking(state);
+    case 'library': return canBuildLibrary(state);
+    case 'goal': return !!state.goal && state.playsDone.includes(state.goal);
+    case 'bank': return state.bankOpen;
+    default: return false;
+  }
+}
+
+/** Shows the first tutorial tip whose moment has come and that hasn't been shown (Justin, 2026-12-15), one at a time. */
+export function noteTips(state: GameState): void {
+  if (state.tip || !state.settings.tips) return;
+  const next = tipRules.find((t) => !state.tipsSeen.includes(t.id) && tipDue(state, t.id));
+  if (!next) return;
+  state.tip = next.id;
+  state.tipsSeen.push(next.id);
 }

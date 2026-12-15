@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { accounting, monkeyStats, rent as rentRules, achievements, safe, research, hr, marketing, codebreaking, records, library, departmentRules, desk, furnitureKinds, type RoomKind, hatColors, hats, maxMonkeyNameLength, maxPinnedLines, opening as openingRules, startingLetters, theme } from '../game/config';
+import { tips as tipRules, accounting, monkeyStats, rent as rentRules, achievements, safe, research, hr, marketing, codebreaking, records, library, departmentRules, desk, furnitureKinds, type RoomKind, hatColors, hats, maxMonkeyNameLength, maxPinnedLines, opening as openingRules, startingLetters, theme } from '../game/config';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isForeign, textToWords, type Genre, type PlayData } from '../game/plays';
@@ -240,7 +240,7 @@ import { createKeyStream } from './keys';
 import { labelPress, mouseOff, mouseOn, mousePress, parseMouse, targetAt, type MouseEvent } from './mouse';
 import { devTools } from '../game/dev';
 import { setLexicon } from '../game/grammar';
-import { columnBox, hirePosts, keyBox, promptBox, menuBox, overlay, postName, renderCandidates, renderTemps, confirmBox, renderApplicants, renderNewspaper, renderNote, renderLetter, renderNightReport, newspaperTyped, renderManuscript, manuscriptTyped, renderPostPopup } from './hiring';
+import { renderTip, columnBox, hirePosts, keyBox, promptBox, menuBox, overlay, postName, renderCandidates, renderTemps, confirmBox, renderApplicants, renderNewspaper, renderNote, renderLetter, renderNightReport, newspaperTyped, renderManuscript, manuscriptTyped, renderPostPopup } from './hiring';
 import { hatChoices, inventoryRows, itemName, renderHatPicker, renderInventory, renderMonkeyPicker, type Holder, type Item } from './inventory';
 import { renderLightsOff } from './office';
 import { renderRoster, shiftName, rosterActionsFor, rosterKeys, rosterOrder, rosterPageRows } from './roster';
@@ -929,6 +929,12 @@ function openBranchWith(heir: number, text: string): string {
   return `${state.branchName} is open, typing ${getPlay(text)?.title ?? text}: ${leaving} runs it, with a fast Senior typist and the whole alphabet. ${staying} runs ${before} now.`;
 }
 
+/** The tutorial tip showing now, once nothing of the opening is (see tips in config.ts). */
+function currentTip(): (typeof tipRules)[number] | undefined {
+  if (!state.introSeen || state.newspaper.length > 0 || state.manuscript || state.rent.letter || state.keyNote) return undefined;
+  return tipRules.find((t) => t.id === state.tip);
+}
+
 /** Does what a Company page row says (see companyRows); returns the message. */
 function companyAct(act: CompanyAct | null): string {
   if (!act) return '';
@@ -1243,7 +1249,7 @@ function draw() {
   const upgrade = upgrading && (deptCells ? { cols: [{ heading: deptCells.heading, cells: deptCells.cells }] } : upgradeColumns(state, upgrading.kind));
   const upgradeTitle = deptCells ? 'Upgrade which monkey?' : upgrading?.kind === 'promote' ? 'Promote which monkey to manager?' : upgrading?.kind === 'manager' ? 'Upgrade which manager?' : upgrading?.kind === 'typewriter' ? 'Give a raise to which monkey?' : 'Faster typing for which monkey?';
   // The newspaper covers everything until a monkey is hired from it.
-  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.keyNote && !state.newspaper.length ? renderLetter(keyNoteText(state)) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : choosingHeir && heirPicked >= 0 ? menuBox(`Which text will the new branch type?`, branchTexts(state).slice(0, 9).map((id) => getPlay(id)?.title ?? id), menuCursor) : choosingHeir ? menuBox(heirTitle(state), heirChoices(state).map((c) => c.text), menuCursor) : choosingFocus ? menuBox(choosingFocus === 'focus' ? `What should ${codebreaking.name} work on?` : `Queue for ${codebreaking.name}'s manager (${state.codebreakQueue.length}/${codebreakQueueSize(state)}): pick to add or take out`, focusChoices(state).map((c) => c.text), menuCursor) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
+  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.keyNote && !state.newspaper.length ? renderLetter(keyNoteText(state)) : state.night ? renderNightReport(state) : currentTip() ? renderTip(currentTip()!.title, currentTip()!.text, currentTip()!.page ? pageNames[currentTip()!.page!] : '') : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : choosingHeir && heirPicked >= 0 ? menuBox(`Which text will the new branch type?`, branchTexts(state).slice(0, 9).map((id) => getPlay(id)?.title ?? id), menuCursor) : choosingHeir ? menuBox(heirTitle(state), heirChoices(state).map((c) => c.text), menuCursor) : choosingFocus ? menuBox(choosingFocus === 'focus' ? `What should ${codebreaking.name} work on?` : `Queue for ${codebreaking.name}'s manager (${state.codebreakQueue.length}/${codebreakQueueSize(state)}): pick to add or take out`, focusChoices(state).map((c) => c.text), menuCursor) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
   // The popup's message wraps inside the popup's indent (see overlay).
   const box = popup && [...popup, ...(message && !pickerOpen() ? ['', ...wrapAnsi(` ${bold(message)}`, Math.max(20, columns - 4))] : [])];
   const full = wrapped(withNav);
@@ -1521,6 +1527,16 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
   if (state.night) {
     if (key.name === 'q') return quit();
     if (key.name === 'return' || key.name === 'enter' || key.name === 'escape' || key.name === 'space') state.night = null;
+    return draw();
+  }
+  // A tutorial tip (Justin, 2026-12-15): [enter] goes to its page, [esc] just closes it.
+  const tip = currentTip();
+  if (tip) {
+    if (key.name === 'q') return quit();
+    if (key.name === 'return' || key.name === 'enter' || key.name === 'escape' || key.name === 'space') {
+      state.tip = '';
+      if (tip.page && (key.name === 'return' || key.name === 'enter')) goTo(tip.page);
+    }
     return draw();
   }
   // The note with the first play: closed first, then the manuscript shows.
@@ -2236,7 +2252,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
   }
 
   if (showingOptions) {
-    const row = menuKey(key, 6);
+    const row = menuKey(key, 7);
     if (row >= 0) str = String(row + 1);
     if (key.name === 'escape' || key.name === 'q' || str === 'c') showingOptions = false;
     else if (str === '6') openProfiles();
@@ -2245,6 +2261,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
     else if (str === '3') setScientific((state.settings.scientific = !state.settings.scientific));
     else if (str === '4') state.settings.screenAtTop = !state.settings.screenAtTop;
     else if (str === '5') state.settings.mouse = !state.settings.mouse;
+    else if (str === '7') state.settings.tips = !state.settings.tips;
     return draw();
   }
 

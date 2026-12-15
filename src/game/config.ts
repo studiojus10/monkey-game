@@ -1729,3 +1729,91 @@ export const maxOfflineLetters = 200_000;
  * progress does), so huge speeds don't slow the game down.
  */
 export const maxSimulatedLettersPerSecond = 4000;
+
+/**
+ * Tutorial tips (Justin, 2026-12-15: "major unlocks can have a popup with a
+ * short explanation"; playtesters didn't find the office or monkey screens,
+ * or that rooms move and doors and hallways can be built). Each shows once,
+ * the first time its moment comes (see noteTips in logic.ts), in this order
+ * of priority. `page`: [enter] goes there. Real instructions, not story.
+ */
+export const tips: { id: string; title: string; text: string[]; page?: 'office' | 'monkeys' | 'research' | 'texts' | 'company' | 'shop' }[] = [
+  {
+    id: 'office',
+    title: 'Your office',
+    text: [
+      'Every monkey needs a desk, and desks need floor space. The Office page ([o], or [tab]) shows the map: your rooms, who sits where, and the furniture.',
+      'On the map you can build rooms [r], grow a room a square at a time [x], move a room [m], put in doors [d] and hallways [h], and buy furniture [f]. Furniture makes monkeys happier and less tired. [/] lists every key.',
+    ],
+    page: 'office',
+  },
+  {
+    id: 'monkeys',
+    title: 'Your monkeys',
+    text: [
+      'The Monkeys page ([m], or [tab]) lists everyone with their job, pay, stats and hat. Choose one and press [enter] to rename it, move it, give it a hat or promote it.',
+      'Faster typing, raises and training are in the shop\'s Upgrades store.',
+    ],
+    page: 'monkeys',
+  },
+  {
+    id: 'manager',
+    title: 'A manager',
+    text: [
+      'The Typing Department can have a manager now. Promote a Senior typist (Staff store) once there is a manager\'s office for it on the office map.',
+      'A manager picks a line within reach and steers its typists toward it with word slots, and its levels raise everyone\'s pay.',
+    ],
+  },
+  {
+    id: 'lab',
+    title: 'Research and Development',
+    text: [
+      'You can build an R&D lab on the office map ([o], then [r]). Researchers work on projects that open new departments and improve the office.',
+      'Projects only move while researchers are at work: hire them in the Staff store. The Research page ([tab]) lists the projects.',
+    ],
+    page: 'office',
+  },
+  {
+    id: 'hr',
+    title: 'Monkey Resources',
+    text: [
+      'A Monkey Resources Department can be built. Its staff find better candidates to hire, show their stats and traits, and bargain prices down.',
+      'It works only with monkeys in it.',
+    ],
+  },
+  {
+    id: 'accounting',
+    title: 'Accounting',
+    text: ['An Accounting Department can be built. Its clerks pay the paychecks and the rent for you, at a discount, so nothing waits on you to sign it.'],
+  },
+  {
+    id: 'marketing',
+    title: 'Marketing',
+    text: ['A Marketing Department can be built. Marketers market the plays you have published as Folios and earn royalties in credits, the real-world money the Bank deals in.'],
+  },
+  {
+    id: 'codebreaking',
+    title: 'Codebreaking',
+    text: ['A Codebreaking Department can be built. Its codebreakers work on one thing at a time: a locked safe, a telegram, a paid message or a foreign alphabet. Choose their focus in the Staff store.'],
+  },
+  {
+    id: 'library',
+    title: 'The Library',
+    text: ['A Library can be built. It shelves every finished text, and full galleries raise your earnings. Every office shares one Library.'],
+  },
+  {
+    id: 'goal',
+    title: 'A finished text',
+    text: ['The Typing Department finished its text. Choose its next goal on the Texts page ([tab]): open a text you own and choose "Make it the goal" in its shop ([space]). New texts cost Lines.'],
+    page: 'texts',
+  },
+  {
+    id: 'bank',
+    title: 'The Bank and new branches',
+    text: [
+      'The office can run itself now. Promote a manager to regional manager on the Company page ([tab]): it hires, promotes and upgrades on its own.',
+      'With a regional manager and enough credits from the Bank, you can open a new branch to type another text. Your manager takes it over, and another manager takes its place here.',
+    ],
+    page: 'company',
+  },
+];

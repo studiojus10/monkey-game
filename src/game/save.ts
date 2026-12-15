@@ -1,4 +1,4 @@
-import { codebreaking, codeMessages as codeMessageRules, fanMail as fanMailRules, managers, accounting, accountingTraits, branches as branchRules, desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
+import { tips as tipRules, codebreaking, codeMessages as codeMessageRules, fanMail as fanMailRules, managers, accounting, accountingTraits, branches as branchRules, desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
 import { earlyShopKeys, furnishOffice, getPlay, slotCost } from './logic';
 import { departmentOf } from './plays';
 import { addWindow, layOutOffice, tidyDoors } from './layout';
@@ -562,6 +562,8 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
         .map((f) => ({ kind: f.kind, room: f.room, x: f.x, y: f.y, ...(f.turned === true ? { turned: true } : {}) })),
       goal: typeof s.goal === 'string' ? s.goal : '',
       opensAll: s.opensAll === true,
+      tipsSeen: strings(s.tipsSeen),
+      tip: typeof s.tip === 'string' && tipRules.some((t) => t.id === s.tip) ? s.tip : '',
       departments: strings(s.departments).filter((g) => ['comedy', 'history', 'tragedy', 'sonnet', 'greek'].includes(g)),
       owned: oldPlay ? [oldPlay] : strings(s.owned),
       completed,
@@ -611,6 +613,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
         scientific: s.settings?.scientific === true,
         screenAtTop: s.settings?.screenAtTop === true,
         mouse: s.settings?.mouse !== false,
+        tips: s.settings?.tips !== false,
       },
       stats,
       achievements: strings(s.achievements),

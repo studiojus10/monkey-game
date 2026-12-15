@@ -417,6 +417,14 @@ export function renderLetter(paragraphs: string[]): string[] {
   return [`+${'-'.repeat(width)}+`, ...rows.map(line), `+${'-'.repeat(width)}+`];
 }
 
+/** A tutorial tip (see tips in config.ts): its title, its paragraphs, and where [enter] goes. */
+export function renderTip(title: string, paragraphs: string[], page = ''): string[] {
+  const rows = ['', `   ${bold(title)}`, '', ...paragraphs.flatMap((p, i) => [...(i > 0 ? [''] : []), ...wrapWords(p, 64).map((r) => `   ${r}   `)]), '', dim(page ? ` [enter] go to ${page}   [esc] close` : ' [enter] close')];
+  const width = Math.max(...rows.map((r) => plainText(r).length)) + 2;
+  const line = (text: string) => `|${text}${' '.repeat(Math.max(0, width - plainText(text).length))}|`;
+  return [`+${'-'.repeat(width)}+`, ...rows.map(line), `+${'-'.repeat(width)}+`];
+}
+
 export function renderNote(text: string): string[] {
   const rows = ['', `   ${bold(text)}   `, '', dim(' [enter] close')];
   const width = Math.max(...rows.map((r) => plainText(r).length)) + 2;

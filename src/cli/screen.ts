@@ -1793,9 +1793,10 @@ export function renderOptions(state: GameState, columns = 0, cursor = -1, profil
       const row = ` ${bold('[6]')} ${'Save profiles'.padEnd(26)}${profile ? bold(profile) : ''}`;
       return [isCursor(5, cursor) ? highlight(row) : row, dim('     Up to 3 games side by side: switch, rename, copy or delete them.'), ''];
     })(),
+    ...option('7', 'Tips', state.settings.tips, ['On: a short explanation pops up the first time something important opens.']),
     dim(` ${theme.title} v${GAME_VERSION}`),
     rule(columns),
-    keyRow([['up/down', 'choose'], ['enter', 'switch'], ['1-6', 'switch'], ['esc', 'back']], columns),
+    keyRow([['up/down', 'choose'], ['enter', 'switch'], ['1-7', 'switch'], ['esc', 'back']], columns),
   ].join('\n');
 }
 
