@@ -159,3 +159,25 @@ describe('opening a new branch', () => {
     expect(head.fields.currency).toBe(1000);
   });
 });
+
+describe("the regional manager's own branch's Sentences and Lines", () => {
+  afterEach(() => setPlays([]));
+  it('levels a manager with Sentences once nothing needs Bananas, then buys a text with Lines', () => {
+    const s = maxedOffice();
+    addRoom(s, 'accounting', '', 3, 3);
+    promoteToBranchManager(s, s.monkeys.length - 1);
+    s.monkeys[1].seniority = 1;
+    branchManagerAct(s); // a Senior typist into the empty chair
+    const boss = s.monkeys[1];
+    s.currency = 0;
+    s.sentences = 1e12;
+    expect(branchManagerAct(s)).toMatch(/manager level|training/);
+    s.sentences = 0;
+    setPlays([{ id: 'c1', title: 'C1', genre: 'comedy', lines: [[1, 1, 'A', 'A.']] }, { id: 'c2', title: 'C2', genre: 'comedy', lines: [[1, 1, 'A', 'A.']] }]);
+    s.owned = ['c1'];
+    s.lines = 1000;
+    expect(branchManagerAct(s)).toBe('text');
+    expect(s.owned).toContain('c2');
+    expect(boss.manager).toBe(true);
+  });
+});

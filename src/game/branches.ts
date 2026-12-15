@@ -1,6 +1,14 @@
 import { branches as branchRules, departmentRules, seniority as seniorityRules, typing } from './config';
 import {
   addMonkey,
+  availablePlays,
+  buySection,
+  buyTraining,
+  canTrain,
+  managerUpgradeCost,
+  sectionPrice,
+  trainingCost,
+  upgradeManager,
   applyOfflineProgress,
   branchManager,
   buyFasterTyping,
@@ -33,6 +41,7 @@ import {
   typingUpgradeCost,
   type Rng,
 } from './logic';
+import { departmentOf } from './plays';
 import { branchKeys, createInitialState, type BranchRecord, type GameState } from './state';
 
 /** The English alphabet, which every new branch keeps whole (Justin, 2026-12-04). */
@@ -169,8 +178,10 @@ export function switchBranch(state: GameState, index: number, now = Date.now(), 
  * upgrades, promoting and leveling up monkeys, hiring monkeys"), in this
  * order: a Senior typist into an empty manager's chair (free); a hire for an
  * open desk; else the cheapest of a typist's skill or raise, a seniority step
- * or a staff level. It only spends the branch's Bananas, and only on what
- * costs at most `reserve` of them. Returns what it did ('' for nothing).
+ * or a staff level (Bananas); else a manager's level or a training course
+ * (Sentences); else a new text (Lines). It only spends its own branch's
+ * currencies, and only on what costs at most `reserve` of one. Returns what
+ * it did ('' for nothing).
  */
 export function branchManagerAct(state: GameState): string {
   for (const g of departmentGenres(state)) {
@@ -202,7 +213,25 @@ export function branchManagerAct(state: GameState): string {
     if (seniorityDue(m)) buys.push({ cost: seniorityCost(m), buy: () => buySeniority(state, i), what: 'seniority' });
   });
   const best = buys.filter((b) => b.cost <= budget).sort((a, b) => a.cost - b.cost)[0];
-  return best && best.buy() ? best.what : '';
+  if (best) return best.buy() ? best.what : '';
+  // Then the branch's own Sentences and Lines (Justin, 2026-12-15: by now the office runs without the player):
+  // a manager's level or a typist's training course, else the cheapest new text for an open department.
+  const sentenceBudget = state.sentences * branchRules.reserve;
+  const sentenceBuys: { cost: number; buy: () => boolean; what: string }[] = [];
+  state.monkeys.forEach((m, i) => {
+    if (isTemp(m)) return;
+    if (m.manager) sentenceBuys.push({ cost: managerUpgradeCost(state, m), buy: () => upgradeManager(state, i), what: 'manager level' });
+    if (canTrain(state, i)) sentenceBuys.push({ cost: trainingCost(m.training), buy: () => buyTraining(state, i), what: 'training' });
+  });
+  const course = sentenceBuys.filter((b) => b.cost <= sentenceBudget).sort((a, b) => a.cost - b.cost)[0];
+  if (course) return course.buy() ? course.what : '';
+  const open = departmentGenres(state);
+  const text = availablePlays()
+    .filter((p) => open.includes(departmentOf(p.genre)) && !state.owned.includes(p.id))
+    .map((p) => ({ id: p.id, cost: sectionPrice(state, p) }))
+    .filter((t) => t.cost > 0 && t.cost <= state.lines * branchRules.reserve)
+    .sort((a, b) => a.cost - b.cost)[0];
+  return text && buySection(state, text.id) ? 'text' : '';
 }
 
 /** Lets the branch manager act for `seconds`: one action every actionSeconds, faster with its levels (levelFactor). */
