@@ -18,11 +18,8 @@ import {
   publishFolio,
   buyLevel,
   buySeniority,
-  seniorityDue,
-  seniorityCost,
   statsUsed,
-  statsShown,
-  statOf,
+  statName,
   branchPromoteBlocker,
   promoteToBranchManager,
   levelCap,
@@ -234,7 +231,7 @@ import {
   viewName,
 } from './screen';
 import { bookRows, renderBook, renderLibrary } from './library';
-import { askBackground, flipChanceText, bold, dim, green, fillUnderList, forLightBackground, inverseSpan, lightShade, screenTop, showCursors, spreadHeight, terminalBackground, terminalFrame, wrapAnsi } from './style';
+import { askBackground, flipChanceText, bold, dim, fillUnderList, forLightBackground, inverseSpan, lightShade, screenTop, showCursors, spreadHeight, terminalBackground, terminalFrame, wrapAnsi } from './style';
 import { fitPage, fitRows } from './fit';
 import { createKeyStream } from './keys';
 import { labelPress, mouseOff, mouseOn, mousePress, parseMouse, targetAt, type MouseEvent } from './mouse';
@@ -346,7 +343,6 @@ function typingOut(): boolean {
 let pickingLetter: boolean | 'free' = false; // picking a letter to buy, or to take for a free letter
 let letterLang = ''; // the letter picker's language: '' for English, else 'greek' or 'latin' (Justin, 2026-12-11)
 const foreignSeen: Record<string, number> = {}; // free foreign letters already offered, by language
-let choosingStat = -1; // the monkey whose seniority step waits for the stat it grows (Justin, 2026-12-15), or -1
 let choosingFocus: '' | 'focus' | 'queue' = ''; // Codebreaking's focus or queue popup (Justin, 2026-12-05)
 let showingScript = false;
 let scriptCursor = 0;
@@ -832,7 +828,6 @@ function goHome(): void {
   contents = '';
   pickingDeptFor = '';
   choosingFocus = '';
-  choosingStat = -1;
   flipping = '';
   shop = officeShop = null;
   giving = picker = choosingPost = readingShelf = invHeld = null;
@@ -849,7 +844,7 @@ function goHome(): void {
  * nothing under them moves.
  */
 function currentPage(drawn = false): Page | null {
-  const over = upgrading || picker || choosingPost || keyMenu || pageMenu || choosingFocus || choosingStat >= 0 || pickerOpen() || namingMonkey >= 0 || confirmingFire;
+  const over = upgrading || picker || choosingPost || keyMenu || pageMenu || choosingFocus || pickerOpen() || namingMonkey >= 0 || confirmingFire;
   if ((over && !drawn) || flipping || readingTelegrams || readingShelf || showingLibrary || pickingLetter || giving || hiring || hiringTemps) return null;
   if (confirmingReset || showingHelp || showingDev || showingKeys || showingSlots) return null;
   if (showingOffice) return readingBook || readingManagerBook || officeHelp ? null : 'office';
@@ -994,11 +989,8 @@ function buyUpgrade(i: number, act: UpgradeAct): string {
     case 'level':
       return buyLevel(state, i) ? '' : `Not enough ${theme.currency}.`;
     case 'seniority':
-      // The step waits for the stat it grows (chooseStat).
-      if (!seniorityDue(m) || state.currency < seniorityCost(m)) return `Not enough ${theme.currency}.`;
-      choosingStat = i;
-      menuCursor = 0;
-      return '';
+      // The step grows the stat its job leans on most (Justin, 2026-12-15).
+      return buySeniority(state, i) ? `${name} gains seniority: ${jobTitle(m)} now, ${statName(statsUsed(m)[0])} +${monkeyStats.perSeniority}.` : `Not enough ${theme.currency}.`;
     case 'training':
       if (!canTrain(state, i)) return `${name}'s combos already start at the cap.`;
       return buyTraining(state, i) ? `${name} finishes a course of combo training: its combos start at x${comboStart(m).toFixed(1)}.` : 'Not enough Sentences.';
@@ -1230,7 +1222,7 @@ function draw() {
   const upgrade = upgrading && (deptCells ? { cols: [{ heading: deptCells.heading, cells: deptCells.cells }] } : upgradeColumns(state, upgrading.kind));
   const upgradeTitle = deptCells ? 'Upgrade which monkey?' : upgrading?.kind === 'promote' ? 'Promote which monkey to manager?' : upgrading?.kind === 'manager' ? 'Upgrade which manager?' : upgrading?.kind === 'typewriter' ? 'Give a raise to which monkey?' : 'Faster typing for which monkey?';
   // The newspaper covers everything until a monkey is hired from it.
-  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.keyNote && !state.newspaper.length ? renderLetter(keyNoteText(state)) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : choosingStat >= 0 ? menuBox(`Seniority for ${monkeyName(state, choosingStat)}: which stat grows by ${monkeyStats.perSeniority}?`, statChoices(choosingStat), menuCursor) : choosingFocus ? menuBox(choosingFocus === 'focus' ? `What should ${codebreaking.name} work on?` : `Queue for ${codebreaking.name}'s manager (${state.codebreakQueue.length}/${codebreakQueueSize(state)}): pick to add or take out`, focusChoices(state).map((c) => c.text), menuCursor) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
+  const popup = confirmQuestion ? confirmBox(confirmQuestion.question, confirmQuestion.yes, confirmCursor) : state.rent.letter ? renderLetter(rentRules.letter) : state.keyNote && !state.newspaper.length ? renderLetter(keyNoteText(state)) : state.night ? renderNightReport(state) : state.applicants.length > 0 && !placingRoom ? renderApplicants(state, menuCursor) : state.newspaper.length > 0 && state.newspaperNote ? renderNote(openingRules.newspaper.note) : state.manuscript && state.manuscriptNote ? renderNote(openingRules.manuscript.note) : state.newspaper.length > 0 ? renderNewspaper(state, newsCursor, Date.now() - newsStart, columns) : state.manuscript ? renderManuscript(state, Date.now() - manuscriptStart, columns) : choosingFocus ? menuBox(choosingFocus === 'focus' ? `What should ${codebreaking.name} work on?` : `Queue for ${codebreaking.name}'s manager (${state.codebreakQueue.length}/${codebreakQueueSize(state)}): pick to add or take out`, focusChoices(state).map((c) => c.text), menuCursor) : linePicker() ? promptBox(linePicker(), pickCursor) : upgrade ? columnBox(upgradeTitle, upgrade.cols, upgrading, `[arrows] choose   [enter] ${upgrading?.kind === 'promote' ? 'promote' : 'buy'}   [esc] done`, columns) : pageMenu ? menuBox('Go to', pagesFor(state).map((p) => (p === pageMenu ? `${pageNames[p]}  ${dim('(here)')}` : pageNames[p])), pageMenuCursor, undefined, 'Restart: a new game') : keyMenu ? keyBox(keyMenu.title, keyMenu.keys, keyMenuCursor) : choosingPost ? postPopup() : picker?.kind === 'hat' ? renderHatPicker(state, picker.monkey, pickerCursor) : picker ? renderFurniturePicker(state, picker.room, pickerCursor) : null;
   // The popup's message wraps inside the popup's indent (see overlay).
   const box = popup && [...popup, ...(message && !pickerOpen() ? ['', ...wrapAnsi(` ${bold(message)}`, Math.max(20, columns - 4))] : [])];
   const full = wrapped(withNav);
@@ -1413,20 +1405,6 @@ function linePicker(): string {
 
 function pickerOpen(): boolean {
   return !!(pickingDeptFor || pickingDyeColor || pickingDepartment || buyingRoom);
-}
-
-/** The seniority stat popup's rows: each stat, what it is now and after the step (the ones its job uses marked). */
-function statChoices(i: number): string[] {
-  const m = state.monkeys[i];
-  if (!m) return [];
-  const used = statsUsed(m);
-  const shown = statsShown(state);
-  return monkeyStats.stats.map((st) => {
-    const now = statOf(m, st.id);
-    const after = Math.min(monkeyStats.max, now + monkeyStats.perSeniority);
-    const value = shown ? `${String(Math.round(now)).padStart(3)} -> ${String(Math.round(after)).padStart(3)}` : `+${monkeyStats.perSeniority}`;
-    return `${st.name.padEnd(8)} ${value}  ${dim(st.text)}${used.includes(st.id) ? green('  (its job)') : ''}`;
-  });
 }
 
 /** Opens Codebreaking's focus or queue popup (Justin, 2026-12-05: one focus for the whole department; a manager queues). */
@@ -1696,23 +1674,6 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
   if (!busy && ((str === 'o' && !onMap) || key.name === 'backspace')) {
     goHome();
     if (str === 'o') openOffice();
-    return draw();
-  }
-
-  // Seniority's stat popup (Justin, 2026-12-15): pick the stat that grows, or esc to leave the step unbought.
-  if (choosingStat >= 0) {
-    const i = choosingStat;
-    const row = menuKey(key, monkeyStats.stats.length);
-    if (row >= 0) str = String(row + 1);
-    const pick = str && /^[1-9]$/.test(str) ? monkeyStats.stats[Number(str) - 1] : undefined;
-    if (key.name === 'escape' || key.name === 'q') {
-      choosingStat = -1;
-      message = '';
-    } else if (pick) {
-      choosingStat = -1;
-      const m = state.monkeys[i];
-      message = m && buySeniority(state, i, pick.id) ? `${monkeyName(state, i)} gains seniority: ${jobTitle(m)} now, ${pick.name.toLowerCase()} +${monkeyStats.perSeniority}.` : `Not enough ${theme.currency}.`;
-    }
     return draw();
   }
 
