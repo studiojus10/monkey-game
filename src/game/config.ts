@@ -1090,7 +1090,7 @@ export const fanMail = {
  * middle): 90 = +20%, 20 = -15%. Each job (see statRecipe in logic.ts) works
  * by the weighted factors of the stats in `recipes`; stamina also sets how
  * long energy lasts, whatever the job. Each seniority step adds
- * perSeniority to a stat the player picks. Every monkey also gets a feeling
+ * perSeniority to the main stat of its job (the recipe's heaviest). Every monkey also gets a feeling
  * about each job, picked by weight, whose bonus applies while it does that
  * job. They work from the start but only show once Monkey Resources is at
  * work. Placeholders.

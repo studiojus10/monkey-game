@@ -305,15 +305,15 @@ export function buyLevel(state: GameState, index: number): boolean {
   return true;
 }
 
-/** Gives monkey `index` its next seniority step once it has the raises (Justin, 2026-12-03): a new title, a bonus, room for the next raises, and perSeniority more of `stat` (up to monkeyStats.max). */
-export function buySeniority(state: GameState, index: number, stat?: string): boolean {
+/** Gives monkey `index` its next seniority step once it has the raises (Justin, 2026-12-03): a new title, a bonus, room for the next raises, and perSeniority more of its job's main stat (up to monkeyStats.max). */
+export function buySeniority(state: GameState, index: number): boolean {
   const m = state.monkeys[index];
   if (!m || !seniorityDue(m) || state.currency < seniorityCost(m)) return false;
   const hiringOpenBefore = hiringOpen(state);
   state.currency -= seniorityCost(m);
   m.seniority++;
-  // Each step adds to a stat the player picks (Justin, 2026-12-15), by default the one its job leans on most.
-  const grow = stat && monkeyStats.stats.some((st) => st.id === stat) ? stat : statsUsed(m)[0];
+  // Each step grows the stat its job leans on most (Justin, 2026-12-15: "the monkey gains a stat depending on the position").
+  const grow = statsUsed(m)[0];
   m.stats = { ...m.stats, [grow]: Math.min(monkeyStats.max, statOf(m, grow) + monkeyStats.perSeniority) };
   if (!hiringOpenBefore) announce(state, 'A senior monkey! Word gets around: you can hire monkeys now.');
   return true;
@@ -4707,6 +4707,11 @@ function recruiterLevels(state: GameState): number {
   return hrInRole(state, 'recruiter')
     .filter((i) => canReachDesk(state, state.monkeys[i]) && deskOf(state, i) !== undefined)
     .reduce((n, i) => n + state.monkeys[i].level * workFactor(state.monkeys[i]), 0);
+}
+
+/** A stat's name in lower case ('wits'). */
+export function statName(id: string): string {
+  return (monkeyStats.stats.find((st) => st.id === id)?.name ?? id).toLowerCase();
 }
 
 /** How many of candidates' stats show (Justin, 2026-12-15 defaults): hr.statsSeen with Recruiters at work, one more per hr.seenPerLevels of their levels, up to all. */

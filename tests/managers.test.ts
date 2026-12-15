@@ -402,8 +402,9 @@ describe('R&D', () => {
     expect(L.buyTypewriter(s, i)).toBe(true);
     // Typists too: a promotion makes them type faster.
     s.monkeys[0].typewriter = seniority.raisesPer;
+    s.monkeys[0].stats = { ...s.monkeys[0].stats, speed: 100 }; // already at max: the step's +10 speed adds nothing here
     const speed = L.monkeySpeed(s, s.monkeys[0]);
-    expect(L.buySeniority(s, 0, 'luck')).toBe(true); // a stat typing doesn't use
+    expect(L.buySeniority(s, 0)).toBe(true);
     expect(L.jobTitle(s.monkeys[0])).toBe('Senior Typist');
     expect(L.monkeySpeed(s, s.monkeys[0])).toBeCloseTo(speed * (1 + seniority.typingBonus));
   });
@@ -514,12 +515,13 @@ describe('hidden stats and job feelings', () => {
     m.typewriter = 99; // raises enough for seniority
     expect(L.seniorityDue(m)).toBe(true);
     s.currency = L.seniorityCost(m);
-    expect(L.buySeniority(s, 0, 'charm')).toBe(true);
-    expect(m.stats.charm).toBe(20 + monkeyStats.perSeniority);
+    expect(L.buySeniority(s, 0)).toBe(true); // a typist grows its job's main stat, speed
+    expect(m.stats.speed).toBe(50 + monkeyStats.perSeniority);
+    expect(m.stats.charm).toBe(20);
     m.stats.speed = 95;
     s.currency = L.seniorityCost(m);
     if (L.seniorityDue(m)) {
-      expect(L.buySeniority(s, 0)).toBe(true); // by default its job's main stat, up to max
+      expect(L.buySeniority(s, 0)).toBe(true); // up to max
       expect(m.stats.speed).toBe(monkeyStats.max);
     }
     // Stamina sets how long energy lasts, whatever the job.
