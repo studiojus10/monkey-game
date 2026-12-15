@@ -111,8 +111,7 @@ export interface MonkeyState {
   hatColor: string; // its hat's dye (a hatColors id), '' for undyed
   petHappiness: number; // happiness from petting (0.01 = 1%), wearing off
   trait: string; // a traits id, picked when it joins ('' until then); hidden until the manager's book is read
-  speedStat: number; // hidden stat: typing speed x this (0 until picked when it joins); shown once HR is built
-  stamina: number; // hidden stat: energy lasts x this (0 until picked)
+  stats: Record<string, number>; // hidden stats, a monkeyStats.stats id to 1-100 (empty until picked when it joins); shown once Monkey Resources is at work
   tempLeft: number; // a temp's seconds left before it leaves (0: not a temp)
   worked: number; // seconds it has worked at the company, offline time included
   number: number; // its M-number, kept for good (0: not given yet; then it goes by its place in the list)
@@ -353,8 +352,7 @@ export function createSettings(): Settings {
 /** Someone HR could hire: a monkey's trait and hidden stats, before it joins. */
 export interface Candidate {
   trait: string;
-  speedStat: number;
-  stamina: number;
+  stats: Record<string, number>;
   jobs: Record<string, string>;
   tempLeft: number; // a temp's working time in seconds (0: not a temp)
   luck?: number; // a temp's draw (0 to 1) for which typewriter it brings
@@ -390,7 +388,7 @@ export function createStats(): Stats {
 }
 
 export function createMonkey(): MonkeyState {
-  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, performer: '', week: emptyWeek(), lastWeek: emptyWeek(), owed: 0, owedSince: -1, event: '', eventUntil: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', speedStat: 0, stamina: 0, jobs: {}, tempLeft: 0, worked: 0, number: 0, duty: '', level: 0, seniority: 0, tier: 1, markets: [], payCut: 0, project: '', training: 0 };
+  return { name: '', department: '', manager: false, target: null, managerLevel: 0, sentenceStreak: 0, slotWait: 0, pending: '', line: [], progress: 0, chainWords: [], chainPoints: 0, chainRecent: [], chainLength: 0, chainCounted: 0, chainAll: [], skill: 0, typewriter: 0, energy: 1, shift: 'day', refreshed: 0, performer: '', week: emptyWeek(), lastWeek: emptyWeek(), owed: 0, owedSince: -1, event: '', eventUntil: 0, hat: '', hatColor: '', petHappiness: 0, trait: '', stats: {}, jobs: {}, tempLeft: 0, worked: 0, number: 0, duty: '', level: 0, seniority: 0, tier: 1, markets: [], payCut: 0, project: '', training: 0 };
 }
 
 /** A name with the sounds before each word's first vowel swapped for `onset` (King Kong -> Bing Bong); words without a vowel stay. */

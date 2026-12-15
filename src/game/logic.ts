@@ -305,13 +305,16 @@ export function buyLevel(state: GameState, index: number): boolean {
   return true;
 }
 
-/** Gives monkey `index` its next seniority step once it has the raises (Justin, 2026-12-03): a new title, a bonus, and room for the next raises. */
-export function buySeniority(state: GameState, index: number): boolean {
+/** Gives monkey `index` its next seniority step once it has the raises (Justin, 2026-12-03): a new title, a bonus, room for the next raises, and perSeniority more of `stat` (up to monkeyStats.max). */
+export function buySeniority(state: GameState, index: number, stat?: string): boolean {
   const m = state.monkeys[index];
   if (!m || !seniorityDue(m) || state.currency < seniorityCost(m)) return false;
   const hiringOpenBefore = hiringOpen(state);
   state.currency -= seniorityCost(m);
   m.seniority++;
+  // Each step adds to a stat the player picks (Justin, 2026-12-15), by default the one its job leans on most.
+  const grow = stat && monkeyStats.stats.some((st) => st.id === stat) ? stat : statsUsed(m)[0];
+  m.stats = { ...m.stats, [grow]: Math.min(monkeyStats.max, statOf(m, grow) + monkeyStats.perSeniority) };
   if (!hiringOpenBefore) announce(state, 'A senior monkey! Word gets around: you can hire monkeys now.');
   return true;
 }
@@ -464,7 +467,7 @@ export function speedMultiplier(state: GameState): number {
 
 /** Letters per second for a monkey, from its typing skill and act bonuses. */
 export function monkeySpeed(state: GameState, m: MonkeyState, skill = m.skill): number {
-  return lettersPerSecond(skill) * (1 + seniorityRules.typingBonus * m.seniority) * speedMultiplier(state) * (1 + wearing(m, 'speed')) * (1 + traitBonus(state, m, 'speed')) * (m.speedStat || 1) * (1 + jobBonus(m)) * (1 + roomEffect(state, m, 'speed')) * performerFactor(m) * (1 + mood(state, m));
+  return lettersPerSecond(skill) * (1 + seniorityRules.typingBonus * m.seniority) * speedMultiplier(state) * (1 + wearing(m, 'speed')) * (1 + traitBonus(state, m, 'speed')) * workFactor(m) * (1 + roomEffect(state, m, 'speed')) * performerFactor(m) * (1 + mood(state, m));
 }
 
 /** The game clock's minute of the day (0-1439), see workday. */
@@ -771,7 +774,7 @@ export function drawAccountingTrait(rng: Rng): string {
 export function clerkDiscount(m: MonkeyState): number {
   const t = accountingTraits.find((x) => x.id === m.trait);
   const trait = t && (!t.duties || t.duties.includes(m.duty)) ? (t.discount ?? 0) : 0;
-  const d = trait + accountingRules.feelingDiscount * jobFeeling(m, accountingRules.id).bonus + staffLevels.clerkPerLevel * m.level + seniorityRules.clerkBonus * m.seniority;
+  const d = trait + accountingRules.feelingDiscount * (jobFeeling(m, accountingRules.id).bonus + jobFit(m) - 1) + staffLevels.clerkPerLevel * m.level + seniorityRules.clerkBonus * m.seniority;
   return Math.max(-accountingRules.maxDiscount, Math.min(accountingRules.maxDiscount, d));
 }
 
@@ -904,9 +907,7 @@ function pickTrait(rng: Rng, not: string[] = []): string {
 export function giveTraits(state: GameState, rng: Rng): void {
   for (const m of state.monkeys) {
     if (!m.trait) m.trait = traits[Math.min(traits.length - 1, Math.floor(rng() * traits.length))].id;
-    const stat = () => Math.round((monkeyStats.min + rng() * (monkeyStats.max - monkeyStats.min)) * 100) / 100;
-    if (!m.speedStat) m.speedStat = stat();
-    if (!m.stamina) m.stamina = stat();
+    if (monkeyStats.stats.some((st) => !m.stats[st.id])) m.stats = { ...rollStats(rng), ...m.stats };
     for (const j of monkeyStats.jobs) {
       if (m.jobs[j.id]) continue;
       let r = rng();
@@ -938,6 +939,83 @@ export function jobFeeling(m: MonkeyState, job: string): (typeof monkeyStats.fee
 /** What a monkey's feeling about the job it does adds (0.2 = +20%), seen or not. */
 export function jobBonus(m: MonkeyState): number {
   return jobFeeling(m, jobOf(m)).bonus;
+}
+
+/** A monkey's (or candidate's) stat, 1-100 (monkeyStats.middle until its stats are picked). */
+export function statOf(m: { stats: Record<string, number> }, id: string): number {
+  return m.stats[id] ?? monkeyStats.middle;
+}
+
+/** What a stat does (Justin, 2026-12-15): 1 + perPoint x (stat - middle), so 90 = 1.2 and 20 = 0.85. */
+export function statFactor(m: { stats: Record<string, number> }, id: string): number {
+  return 1 + monkeyStats.perPoint * (statOf(m, id) - monkeyStats.middle);
+}
+
+/** The weighted average of a recipe's stat factors (monkeyStats.recipes): 1 for an all-middle monkey. */
+export function recipeFactor(m: { stats: Record<string, number> }, recipe: Record<string, number>): number {
+  const parts = Object.entries(recipe);
+  const weight = parts.reduce((n, [, w]) => n + w, 0);
+  return weight > 0 ? parts.reduce((n, [id, w]) => n + statFactor(m, id) * w, 0) / weight : 1;
+}
+
+/** Which monkeyStats.recipes a monkey works by: its job's, or its role's in Monkey Resources, Marketing and Accounting. */
+export function statRecipe(m: MonkeyState): string {
+  const job = jobOf(m);
+  if (job === 'hr') return hrRole(m);
+  if (job === 'marketing' && m.duty === 'correspondent') return 'correspondent';
+  if (job === 'accounting' && m.duty === 'banking') return 'banker';
+  return job;
+}
+
+/** The stats a monkey's work uses, most important first. */
+export function statsUsed(m: MonkeyState): string[] {
+  return Object.entries(monkeyStats.recipes[statRecipe(m)] ?? monkeyStats.recipes.typing).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+}
+
+/** How a monkey's stats suit the job it does (1 = average; 0.8 to 1.25 from stats alone). */
+export function jobFit(m: MonkeyState): number {
+  return recipeFactor(m, monkeyStats.recipes[statRecipe(m)] ?? monkeyStats.recipes.typing);
+}
+
+/** Everything a monkey brings to its job: its stats (jobFit) times its feeling about it. Every job's output is multiplied by this. */
+export function workFactor(m: MonkeyState): number {
+  return (1 + jobBonus(m)) * jobFit(m);
+}
+
+/**
+ * A new set of stats (Justin, 2026-12-15): `total` points over the six, each
+ * from monkeyStats.min to max, so nobody is good at everything; a prodigy
+ * (prodigyChance) has one stat at max.
+ */
+export function rollStats(rng: Rng, total = monkeyStats.total): Record<string, number> {
+  const { min, max } = monkeyStats;
+  const ids = monkeyStats.stats.map((st) => st.id);
+  const stats: Record<string, number> = Object.fromEntries(ids.map((id) => [id, min]));
+  let open = ids;
+  if (rng() < monkeyStats.prodigyChance) {
+    const star = ids[Math.min(ids.length - 1, Math.floor(rng() * ids.length))];
+    stats[star] = max;
+    open = ids.filter((id) => id !== star);
+  }
+  let left = Math.max(0, total - ids.reduce((n, id) => n + stats[id], 0));
+  const weights = Object.fromEntries(open.map((id) => [id, 0.2 + rng()]));
+  // Hand out what's left by weight; a stat at max passes its share on to the others.
+  while (left >= 1 && open.length > 0) {
+    const sum = open.reduce((n, id) => n + weights[id], 0);
+    let given = 0;
+    for (const id of open) {
+      const add = Math.min(max - stats[id], Math.floor((left * weights[id]) / sum));
+      stats[id] += add;
+      given += add;
+    }
+    left -= given;
+    open = open.filter((id) => stats[id] < max);
+    if (given === 0) {
+      for (const id of open.slice(0, left)) stats[id]++;
+      break;
+    }
+  }
+  return stats;
 }
 
 /** Whether the hidden stats show: while HR is at work (hrAtWork). */
@@ -1220,7 +1298,7 @@ export function monkeyHappiness(state: GameState, m: MonkeyState): number {
 export function energyRates(state: GameState, m: MonkeyState): EnergyRates {
   const happy = 1 + monkeyHappiness(state, m);
   return {
-    drainSeconds: (energyRules.drainSeconds * happy * (m.stamina || 1)) / ((1 - drainCut(state, monkeyGenre(state, m))) * (1 - Math.min(0.9, wearing(m, 'drain'))) * (1 - Math.min(0.9, researchBonus(state, 'drain')))),
+    drainSeconds: (energyRules.drainSeconds * happy * statFactor(m, 'stamina')) / ((1 - drainCut(state, monkeyGenre(state, m))) * (1 - Math.min(0.9, wearing(m, 'drain'))) * (1 - Math.min(0.9, researchBonus(state, 'drain')))),
     breakSeconds: energyRules.breakSeconds / ((1 + wearing(m, 'rest')) * (1 + traitBonus(state, m, 'rest')) * (1 + researchBonus(state, 'rest')) * happy),
   };
 }
@@ -2847,7 +2925,7 @@ export function managerFade(m: MonkeyState): number {
 export function staffManagerBonus(state: GameState, id: string): number {
   const boss = staffManager(state, id);
   if (!boss || atNight) return 0;
-  return (staffManagers.perLevel[id] ?? 0) * boss.managerLevel * managerFade(boss) * (1 + jobBonus(boss));
+  return (staffManagers.perLevel[id] ?? 0) * boss.managerLevel * managerFade(boss) * workFactor(boss);
 }
 
 /** A staff manager's perks so far: one every managers.slotEvery levels, from level 0 (a queued project, a candidate, a play, a lock character). */
@@ -3040,7 +3118,7 @@ export function promoteToBranchManager(state: GameState, index: number): boolean
 /** Points multiplier from a monkey's department manager: x1 plus bonusPerLevel per upgrade. */
 export function managerMultiplier(state: GameState, m: MonkeyState): number {
   const boss = managerOf(state, monkeyGenre(state, m));
-  return boss && !atNight ? (1 + managers.bonusPerLevel * boss.managerLevel * managerFade(boss)) * (1 + jobBonus(boss)) : 1; // no managers on the night shift
+  return boss && !atNight ? (1 + managers.bonusPerLevel * boss.managerLevel * managerFade(boss)) * workFactor(boss) : 1; // no managers on the night shift
 }
 
 /** A manager's Sentences multiplier: its base from upgrades plus its streak of grammatical sentences. */
@@ -3762,7 +3840,7 @@ export function addResearcher(state: GameState, id: string): boolean {
 /** How fast one researcher works: 1 at its desk, more or less by its trait, its feeling about research and its level. */
 function researcherRate(state: GameState, i: number): number {
   const m = state.monkeys[i];
-  return canReachDesk(state, m) && deskOf(state, i) !== undefined ? (1 + traitBonus(state, m, 'speed')) * (1 + jobBonus(m)) * levelFactor(m) : 0;
+  return canReachDesk(state, m) && deskOf(state, i) !== undefined ? (1 + traitBonus(state, m, 'speed')) * workFactor(m) * levelFactor(m) : 0;
 }
 
 /** How fast R&D works on a project: its team's rates added up, or every researcher's with no project given. A team smaller than the project needs (one moved away) waits. */
@@ -4166,7 +4244,7 @@ export function codebreakingRate(state: GameState): number {
   return (
     codebreakers(state).reduce((n, i) => {
       const m = state.monkeys[i];
-      return n + (canReachDesk(state, m) && deskOf(state, i) !== undefined ? codebreaking.triesPerSecond * (1 + traitBonus(state, m, 'speed')) * (1 + jobBonus(m)) * levelFactor(m) : 0);
+      return n + (canReachDesk(state, m) && deskOf(state, i) !== undefined ? codebreaking.triesPerSecond * (1 + traitBonus(state, m, 'speed')) * workFactor(m) * levelFactor(m) : 0);
     }, 0) *
     (1 + staffManagerBonus(state, codebreaking.id))
   );
@@ -4457,7 +4535,7 @@ export function marketerRoyalties(state: GameState, i: number): number {
   const m = state.monkeys[i];
   if (!isMarketer(m) || !canReachDesk(state, m) || deskOf(state, i) === undefined) return 0;
   const lines = m.markets.reduce((n, id) => n + (getPlay(id)?.lines.length ?? 0), 0);
-  return lines * marketing.perLine * (1 + jobBonus(m)) * (1 + traitBonus(state, m, 'speed')) * levelFactor(m) * (1 + researchBonus(state, 'marketing')) * (1 + staffManagerBonus(state, marketing.id));
+  return lines * marketing.perLine * workFactor(m) * (1 + traitBonus(state, m, 'speed')) * levelFactor(m) * (1 + researchBonus(state, 'marketing')) * (1 + staffManagerBonus(state, marketing.id));
 }
 
 /** Credits a second Marketing earns (Justin, 2026-12-05: royalties in credits): royalties on the published plays its marketers (and manager) market. */
@@ -4501,7 +4579,7 @@ export function fanReplyText(letter: { from: FanSender; template: number; words:
 
 /** Seconds a Correspondent takes for a blank: fanMail.secondsPerBlank, quicker by its feeling about marketing, trait and level. */
 export function secondsPerBlank(state: GameState, m: MonkeyState): number {
-  return fanMailRules.secondsPerBlank / ((1 + jobBonus(m)) * (1 + traitBonus(state, m, 'speed')) * levelFactor(m));
+  return fanMailRules.secondsPerBlank / (workFactor(m) * (1 + traitBonus(state, m, 'speed')) * levelFactor(m));
 }
 
 /** Starts the reply to letter `index` of the pile: the pile goes, and the next comes a real day after this one began. */
@@ -4606,7 +4684,7 @@ export function hrInRole(state: GameState, role: string): number[] {
 export function hrWorking(state: GameState, role?: string): number {
   return (role ? hrInRole(state, role) : hrStaff(state))
     .filter((i) => canReachDesk(state, state.monkeys[i]) && deskOf(state, i) !== undefined)
-    .reduce((n, i) => n + (1 + jobBonus(state.monkeys[i])) * (role ? levelFactor(state.monkeys[i]) : 1), 0);
+    .reduce((n, i) => n + workFactor(state.monkeys[i]) * (role ? levelFactor(state.monkeys[i]) : 1), 0);
 }
 
 /** Happiness HR adds to every typing monkey: every HR monkey, whatever its role. */
@@ -4628,10 +4706,16 @@ export function hrPayCut(state: GameState): number {
 function recruiterLevels(state: GameState): number {
   return hrInRole(state, 'recruiter')
     .filter((i) => canReachDesk(state, state.monkeys[i]) && deskOf(state, i) !== undefined)
-    .reduce((n, i) => n + state.monkeys[i].level * (1 + jobBonus(state.monkeys[i])), 0);
+    .reduce((n, i) => n + state.monkeys[i].level * workFactor(state.monkeys[i]), 0);
 }
 
-/** The Recruiters' pull on new candidates: speed and stamina added to each, and the chance of a bad trait or feeling drawn again. */
+/** How many of candidates' stats show (Justin, 2026-12-15 defaults): hr.statsSeen with Recruiters at work, one more per hr.seenPerLevels of their levels, up to all. */
+export function candidateStatsSeen(state: GameState): number {
+  if (!hrAtWork(state)) return 0;
+  return Math.min(monkeyStats.stats.length, hr.statsSeen + Math.floor(recruiterLevels(state) / hr.seenPerLevels));
+}
+
+/** The Recruiters' pull on new candidates: stat points added to each of their stats, and the chance of a bad trait or feeling drawn again. */
 export function recruiting(state: GameState): { stat: number; better: number } {
   const levels = recruiterLevels(state);
   return { stat: levels * hr.statPerLevel, better: Math.min(hr.maxBetter, levels * hr.betterPerLevel) };
@@ -4686,17 +4770,15 @@ export function managerPick(state: GameState, priceOf: (i: number) => number): n
 export function newCandidates(state: GameState, n: number, rng: Rng): Candidate[] {
   const pool = { ...state, monkeys: Array.from({ length: n }, createMonkey) };
   giveTraits(pool, rng);
-  // Recruiters' levels draw better candidates (Justin, 2026-12-03): more speed and stamina, and fewer bad traits and feelings.
+  // Recruiters' levels draw better candidates (Justin, 2026-12-03): more points in every stat, and fewer bad traits and feelings.
   const { stat, better } = recruiting(state);
   const bad = new Set(monkeyStats.feelings.filter((f) => f.bonus < 0).map((f) => f.id));
-  const top = hr.tempStats.max; // no better than a temp, so saves keep it
   for (const m of pool.monkeys) {
-    m.speedStat = Math.round(Math.min(top, m.speedStat + stat) * 100) / 100;
-    m.stamina = Math.round(Math.min(top, m.stamina + stat) * 100) / 100;
+    m.stats = Object.fromEntries(Object.entries(m.stats).map(([id, v]) => [id, Math.min(monkeyStats.max, Math.round(v + stat))]));
     if (hr.badTraits.includes(m.trait) && rng() < better) m.trait = pickTrait(rng, hr.badTraits);
     for (const [job, f] of Object.entries(m.jobs)) if (bad.has(f) && rng() < better) m.jobs = { ...m.jobs, [job]: 'fine' };
   }
-  return pool.monkeys.map(({ trait, speedStat, stamina, jobs }) => ({ trait, speedStat, stamina, jobs, tempLeft: 0 }));
+  return pool.monkeys.map(({ trait, stats, jobs }) => ({ trait, stats, jobs, tempLeft: 0 }));
 }
 
 /**
@@ -4727,8 +4809,8 @@ export function takeApplicant(state: GameState, i: number): boolean {
   const post = state.applicantsFor;
   const room = applicantJob(post) === 'typing' ? departmentRoom(state, post as Genre) : staffRoom(state, post);
   if (!c || !room) return false;
-  const { trait, speedStat, stamina, jobs } = c;
-  addMonkey(state, { trait, speedStat, stamina, jobs: { ...jobs }, department: post });
+  const { trait, stats, jobs } = c;
+  addMonkey(state, { trait, stats: { ...stats }, jobs: { ...jobs }, department: post });
   seatAtNewDesk(state, state.monkeys.length - 1, room);
   noteManagerChairs(state);
   state.applicants = [];
@@ -4744,11 +4826,9 @@ export function drawCandidates(state: GameState, seconds: number, rng: Rng): voi
   state.candidates = newCandidates(state, candidateCount(state), rng);
   // Temps: better stats, a helpful trait, happy in any job.
   const pick = <T>(list: T[]) => list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
-  const stat = () => Math.round((hr.tempStats.min + rng() * (hr.tempStats.max - hr.tempStats.min)) * 100) / 100;
   state.temps = Array.from({ length: hr.tempsOffered }, () => ({
     trait: pick(hr.tempTraits),
-    speedStat: stat(),
-    stamina: stat(),
+    stats: rollStats(rng, hr.tempStatTotal),
     jobs: Object.fromEntries(monkeyStats.jobs.map((j) => [j.id, pick(hr.tempFeelings)])),
     tempLeft: hr.tempHours * 3600,
     luck: rng(),
@@ -4796,13 +4876,14 @@ export function hireTemp(state: GameState, i: number, genre?: Genre): boolean {
 }
 
 /**
- * What a candidate's stats do to its price for a job: (average of speed and
- * stamina) x (1 + its feeling about the job), squared. About 2x for the best,
- * a quarter for the worst.
+ * What a candidate's stats do to its price for a job: (average of the job's
+ * stats and stamina) x (1 + its feeling about the job), squared. About 2x for
+ * the best, a quarter for the worst.
  */
 export function candidateFactor(c: Candidate, job: string): number {
   const f = jobFeeling({ ...createMonkey(), ...c }, job);
-  return Math.pow(((c.speedStat + c.stamina) / 2) * (1 + f.bonus), 2);
+  const fit = recipeFactor(c, monkeyStats.recipes[job] ?? monkeyStats.recipes.typing);
+  return Math.pow(((fit + statFactor(c, 'stamina')) / 2) * (1 + f.bonus), 2);
 }
 
 /** A hire's price: the job's price, times the candidate's factor when hiring one (from: its index in state.candidates). */
@@ -5329,7 +5410,7 @@ export function hireRecorder(state: GameState, from?: number): boolean {
 export function recordsShare(state: GameState): number {
   const working = recorders(state)
     .filter((i) => canReachDesk(state, state.monkeys[i]) && deskOf(state, i) !== undefined)
-    .reduce((n, i) => n + (1 + jobBonus(state.monkeys[i])) * (1 + traitBonus(state, state.monkeys[i], 'speed')), 0);
+    .reduce((n, i) => n + workFactor(state.monkeys[i]) * (1 + traitBonus(state, state.monkeys[i], 'speed')), 0);
   return Math.min(1, working * records.catchEach);
 }
 

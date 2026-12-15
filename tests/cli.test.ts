@@ -339,8 +339,8 @@ describe('the Research page', () => {
     expect(buyRoom(s, 'lab', undefined, undefined, () => 0.3)).toBe(true);
     const box = plain(renderApplicants(s, 0).join('\n'));
     expect(box).toContain('new R&D department comes with a free monkey');
-    expect(box).toMatch(/\[1\] speed .* research /);
-    expect(box).toMatch(/\[3\] speed/);
+    expect(box).toMatch(/\[1\] WIT \d+ FOC \d+ STA \d+ research /);
+    expect(box).toMatch(/\[3\] WIT/);
     expect(box).not.toContain('esc');
   });
 });
@@ -362,14 +362,15 @@ describe('the roster', () => {
     s.managerBook = true;
     expect(plain(renderRoster(s, 2))).toContain('Loner');
     expect(plain(renderRoster(s, 2))).toContain('unknown (a monkey at work in Monkey Resources would find out)');
-    Object.assign(s.monkeys[1], { speedStat: 1.12, stamina: 0.9, jobs: { typing: 'loves', managing: 'fine', hr: 'unsuited', research: 'detests', marketing: 'good' } });
+    Object.assign(s.monkeys[1], { stats: { speed: 74, stamina: 30, focus: 50, wits: 12, charm: 50, luck: 99 }, jobs: { typing: 'loves', managing: 'fine', hr: 'unsuited', research: 'detests', marketing: 'good' } });
     const hrRoom = (await import('../src/game/logic')).addRoom(s, 'hr', '', 3, 3);
     expect(plain(renderRoster(s, 2))).toContain('would find out'); // an empty HR Department finds out nothing
     s.monkeys.push({ ...createMonkey(), department: 'hr', name: 'Clerk' });
     s.furniture.push({ kind: 'desk', room: hrRoom.id, x: hrRoom.cells[4][0], y: hrRoom.cells[4][1] });
     expect(rosterOrder(s).indexOf(1)).toBe(2);
     const shown = renderRoster(s, 2);
-    expect(plain(shown)).toContain('speed 112%   stamina 90%');
+    expect(plain(shown)).toContain('SPD 74  STA 30  FOC 50  WIT 12  CHA 50  LUK 99');
+    expect(shown).toContain(bold(`SPD ${green('74')}`)); // its job's stats in bold
     expect(plain(shown)).toContain('Typing loves, Managing fine, MR unsuited, Marketing good, Research detests');
     expect(shown).toContain(bold(green('Typing loves'))); // its own job, in bold
     expect(plain(renderHomeKeys(s))).toContain('[m]');
@@ -1309,11 +1310,11 @@ describe('furniture colours', () => {
 describe('hiring screen', () => {
   it('lists candidates with their stats and lowest prices, and someone unseen at the usual price', () => {
     const s = started();
-    s.candidates = [{ trait: 'loner', speedStat: 1.1, stamina: 0.9, jobs: { typing: 'loves', managing: 'fine', hr: 'fine', research: 'fine' }, tempLeft: 0 }];
+    s.candidates = [{ trait: 'loner', stats: { speed: 80, stamina: 40, focus: 50, wits: 50, charm: 50, luck: 50 }, jobs: { typing: 'loves', managing: 'fine', hr: 'fine', research: 'fine' }, tempLeft: 0 }];
     s.candidatesIn = 600;
     const text = plain(renderCandidates(s, '', 80));
     expect(text).toContain('HIRING A MONKEY');
-    expect(squash(text)).toContain(`[1] 110% 90% loves typing ? ${squash(plain(formatPrice(cheapestHire(s, 0))))}`);
+    expect(squash(text)).toContain(`[1] ? ? ? ? ? ? loves typing ? ${squash(plain(formatPrice(cheapestHire(s, 0))))}`);
     expect(squash(text)).toContain(`[0] someone unseen: random stats and trait from ${formatPrice(cheapestHire(s))} Bananas`);
     expect(text).toContain('New candidates in 10m');
     s.managerBook = true;
