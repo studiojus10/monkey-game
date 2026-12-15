@@ -208,7 +208,7 @@ function roomFor(s: GameState, genre: string): void {
 const rng = () => 0;
 
 /** No trait, average hidden stats and no feelings about any job: for tests that check exact amounts. */
-const plainMonkey = { trait: 'none', performer: 'none', speedStat: 1, stamina: 1, jobs: { typing: 'fine', managing: 'fine', hr: 'fine', research: 'fine' } };
+const plainMonkey = { trait: 'none', performer: 'none', stats: { speed: 50, stamina: 50, focus: 50, wits: 50, charm: 50, luck: 50 }, jobs: { typing: 'fine', managing: 'fine', hr: 'fine', research: 'fine' } };
 
 describe('first letter', () => {
   it('can be A or I, and only once', () => {
@@ -332,6 +332,7 @@ describe('typing', () => {
 
   it('monkeys type over time, carrying over partial letters', () => {
     const s = startedGame(0);
+    Object.assign(s.monkeys[0], plainMonkey); // average stats
     chooseFirstLetter(s, 'i');
     tick(s, 10, rng);
     expect(s.currency).toBe(10 * typing.baseLettersPerSecond);
@@ -410,6 +411,7 @@ describe('saving letters for later', () => {
 describe('faster typing', () => {
   it('costs points, speeds monkeys up and gets pricier', () => {
     const s = startedGame(0);
+    Object.assign(s.monkeys[0], plainMonkey); // average stats
     chooseFirstLetter(s, 'i');
     const cost = typingUpgradeCost(0);
     s.currency = cost - 1;

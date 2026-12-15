@@ -1,4 +1,4 @@
-import { accounting, hatColors, hats, marketing, codebreaking, records, research, hr, workday, seniority as seniorityRules } from '../game/config';
+import { accounting, monkeyStats, hatColors, hats, marketing, codebreaking, records, research, hr, workday, seniority as seniorityRules } from '../game/config';
 import {
   tierName,
   monkeyPhase,
@@ -17,6 +17,7 @@ import {
   jobFeeling,
   jobOf,
   statsShown,
+  statsUsed,
   monkeyGenre,
   monkeyHappiness,
   monkeyName,
@@ -38,6 +39,7 @@ import {
 import type { GameState, MonkeyState } from '../game/state';
 import { bySeniority, codebreakingStatus, recordsStatus, departmentName as deptName, dyed, hatEffect, staffViews, iconOf, speedText, traitNow, viewName } from './screen';
 import { formatDuration, formatPrice } from '../format';
+import { namedStats } from './hiring';
 import { bold, dim, green, isCursor, shortKeyRow, red, rule, scrollMarks, titleBar, highlight, wrapAnsi } from './style';
 
 /** What [enter] offers for the chosen monkey on the roster (Justin, 2026-10-21: an actions menu instead of a long key row). */
@@ -91,9 +93,13 @@ function departmentName(state: GameState, i: number): string {
 }
 
 /** A hidden stat as a percent: green above average, red below. */
-function statText(stat: number): string {
-  const text = `${Math.round((stat || 1) * 100)}%`;
-  return stat > 1 ? green(text) : stat && stat < 1 ? red(text) : text;
+/** A monkey's six stats with their names, the ones its job uses in bold (Justin, 2026-12-15). */
+function statsText(m: MonkeyState): string {
+  const used = statsUsed(m);
+  return monkeyStats.stats.map((st) => {
+    const text = namedStats(m.stats, [st.id]);
+    return used.includes(st.id) ? bold(text) : text;
+  }).join('  ');
 }
 
 /**
@@ -184,7 +190,7 @@ function detailsOf(state: GameState, i: number, exact = true): string[] {
         ...(state.managerBook ? [`${label('Trait')} ${trait ? `${trait.name}: ${traitNow(state, m)}. ${dim(trait.text)}` : '?'}`] : []),
         ...(statsShown(state)
           ? [
-              `${label('Stats')} speed ${statText(m.speedStat)}   stamina ${statText(m.stamina)}`,
+              `${label('Stats')} ${statsText(m)}`,
               `${label('Jobs')} ${jobsInGame()
                 .map((j) => {
                   const f = jobFeeling(m, j.id);

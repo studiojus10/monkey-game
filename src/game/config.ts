@@ -785,14 +785,16 @@ export const hr = {
   happierEach: 0.02, // every HR monkey, whatever its role
   // Roles (Justin, 2026-12-03: "HR can have a few different roles"), chosen when hired or moved in (MonkeyState.duty):
   // a Recruiter shows candidates' stats and traits (only while one works), adds a candidate to the list, and its
-  // levels draw better candidates: statPerLevel more speed and stamina each, and betterPerLevel chance each of a
+  // levels draw better candidates: statPerLevel more points in every stat, and betterPerLevel chance each of a
   // bad trait or job feeling drawn again. A Negotiator makes hires discountEach cheaper and new monkeys' starting
   // pay payCutEach lower (kept for good), each x (1 + staffLevels.perLevel x its level). An old HR monkey is a Recruiter.
   roles: [
     { id: 'recruiter', name: 'Recruiter', text: 'Shows candidates\' stats and traits; its levels draw better candidates.' },
     { id: 'negotiator', name: 'Negotiator', text: 'Talks hiring prices and starting pay down; more with each level.' },
   ],
-  statPerLevel: 0.01,
+  statsSeen: 2, // how many of a candidate's stats show (in monkeyStats.stats order) with Recruiters at work, plus one per seenPerLevels of their levels
+  seenPerLevels: 2,
+  statPerLevel: 2, // stat points added to each of a candidate's stats per Recruiter level
   betterPerLevel: 0.05,
   maxBetter: 0.75,
   badTraits: ['grump'],
@@ -810,7 +812,7 @@ export const hr = {
   // while, can't be upgraded, but have higher base stats/positive traits"):
   // a list of their own (Justin, 2026-11-27: hired from their own menu),
   // tempsOffered of them, drawn with HR's candidates. A temp types in a
-  // department, with stats from tempStats, a trait from tempTraits, feels
+  // department, with tempStatTotal stat points, a trait from tempTraits, feels
   // good about or loves every job, brings a typewriter (see
   // tempSecondTypewriter) and the best typing skill it allows (up to the
   // office's best). It stays tempHours, then leaves (its desk free, its hats
@@ -823,7 +825,7 @@ export const hr = {
   tempHours: 1,
   tempShare: 0.4,
   tempMinPrice: 1000,
-  tempStats: { min: 1.1, max: 1.4 },
+  tempStatTotal: 360, // a temp's stat points over the six (a hire's: monkeyStats.total)
   tempTraits: ['cheerleader', 'motivator', 'social', 'greenthumb', 'bookworm', 'couchpotato'],
   tempFeelings: ['good', 'loves'],
   // A temp brings the typewriter of the office's best- or second-best-equipped monkey (Justin, 2026-10-18), the second this often.
@@ -1079,17 +1081,51 @@ export const fanMail = {
 
 /**
  * Hidden stats (Justin, 2026-10-14: "monkeys can have hidden stats like typing
- * speed, total energy... specialties in their jobs"). Every monkey gets, at
- * random when it joins: speed (its typing speed x this) and stamina (how long
- * its energy lasts x this), each from min to max; and a feeling about each
- * job, picked by weight, whose bonus applies while it does that job: typing
- * (speed), managing (its department's bananas), hr (its happiness and
- * discount), research (its research speed). They work from the start but
- * only show once an HR office is built. Placeholders.
+ * speed, total energy... specialties in their jobs"), six of them since
+ * Justin, 2026-12-15 ("different stats make monkeys more suited to different
+ * positions"), each from 1 to 100 (Justin: "100 per stat to have a buffer if
+ * we want to have items and things like that change" them). A hire rolls
+ * `total` points over the six, each from `min` to `max`; prodigyChance of
+ * them roll one stat at `max`. A stat's factor is 1 + perPoint x (stat -
+ * middle): 90 = +20%, 20 = -15%. Each job (see statRecipe in logic.ts) works
+ * by the weighted factors of the stats in `recipes`; stamina also sets how
+ * long energy lasts, whatever the job. Each seniority step adds
+ * perSeniority to a stat the player picks. Every monkey also gets a feeling
+ * about each job, picked by weight, whose bonus applies while it does that
+ * job. They work from the start but only show once Monkey Resources is at
+ * work. Placeholders.
  */
 export const monkeyStats = {
-  min: 0.8,
-  max: 1.2,
+  stats: [
+    { id: 'speed', name: 'Speed', short: 'SPD', text: 'letters and tries per second' },
+    { id: 'stamina', name: 'Stamina', short: 'STA', text: 'how long its energy lasts' },
+    { id: 'focus', name: 'Focus', short: 'FOC', text: 'careful work: typing, research, paperwork' },
+    { id: 'wits', name: 'Wits', short: 'WIT', text: 'thinking work: managing, research, cracking' },
+    { id: 'charm', name: 'Charm', short: 'CHA', text: 'dealing with others: prices, royalties, morale' },
+    { id: 'luck', name: 'Luck', short: 'LUK', text: 'lucky breaks: candidates, guesses, windfalls' },
+  ],
+  min: 10,
+  max: 100,
+  middle: 50,
+  total: 300,
+  prodigyChance: 0.05,
+  perPoint: 0.005,
+  perSeniority: 10,
+  // Which stats each post works by, and how much each counts (Justin, 2026-12-15, proposal defaults).
+  recipes: {
+    typing: { speed: 2, focus: 1 },
+    managing: { wits: 2, charm: 1 },
+    research: { wits: 2, focus: 1 },
+    recruiter: { luck: 2, wits: 1 },
+    negotiator: { charm: 1 },
+    marketing: { charm: 2, luck: 1 },
+    correspondent: { charm: 1 },
+    codebreaking: { wits: 2, speed: 1, luck: 1 },
+    records: { focus: 1 },
+    accounting: { focus: 1 },
+    banker: { wits: 2, luck: 1 },
+    hr: { luck: 1, wits: 1, charm: 1 }, // a candidate's price for Monkey Resources, before its role is picked
+  } as Record<string, Record<string, number>>,
   jobs: [
     { id: 'typing', name: 'Typing' },
     { id: 'managing', name: 'Managing' },

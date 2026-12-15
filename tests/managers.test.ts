@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hats, hr, managerDesk, managers, research, staffLevels, traits } from '../src/game/config';
+import { hats, hr, managerDesk, managers, monkeyStats, research, staffLevels, traits } from '../src/game/config';
 import {
   buyFurniture,
   buyRoom,
@@ -335,7 +335,7 @@ describe('R&D', () => {
     expect(L.takeApplicant(s, 1)).toBe(true);
     expect(s.applicants).toEqual([]);
     expect(L.researchers(s)).toHaveLength(1);
-    expect(s.monkeys[L.researchers(s)[0]].speedStat).toBe(pick.speedStat);
+    expect(s.monkeys[L.researchers(s)[0]].stats).toEqual(pick.stats);
     expect(L.deskOf(s, L.researchers(s)[0])).toBeDefined();
     expect(L.researcherCost(s)).toBeGreaterThan(hirePrice); // a hire, paid for with the room
     expect(buyRoom(s, 'lab')).toBe(false); // one lab
@@ -403,7 +403,7 @@ describe('R&D', () => {
     // Typists too: a promotion makes them type faster.
     s.monkeys[0].typewriter = seniority.raisesPer;
     const speed = L.monkeySpeed(s, s.monkeys[0]);
-    expect(L.buySeniority(s, 0)).toBe(true);
+    expect(L.buySeniority(s, 0, 'luck')).toBe(true); // a stat typing doesn't use
     expect(L.jobTitle(s.monkeys[0])).toBe('Senior Typist');
     expect(L.monkeySpeed(s, s.monkeys[0])).toBeCloseTo(speed * (1 + seniority.typingBonus));
   });
@@ -473,21 +473,81 @@ describe('hidden stats and job feelings', () => {
     const s = department(1);
     const m = s.monkeys[0];
     m.trait = 'none';
-    giveTraits(s, () => 0); // lowest stats; the first feeling for every job
-    expect(m.speedStat).toBe(monkeyStats.min);
-    expect(m.stamina).toBe(monkeyStats.min);
+    let r = 0.5;
+    giveTraits(s, () => ((r += 0.618) % 1));
+    const ids = monkeyStats.stats.map((st) => st.id);
+    expect(Object.keys(m.stats).sort()).toEqual([...ids].sort());
+    expect(Object.values(m.stats).every((v) => v >= monkeyStats.min && v <= monkeyStats.max)).toBe(true);
+    expect(Math.abs(Object.values(m.stats).reduce((a, b) => a + b, 0) - monkeyStats.total)).toBeLessThanOrEqual(ids.length);
+    m.jobs = {};
+    giveTraits(s, () => 0); // the first feeling for every job; stats already picked stay
     expect(Object.values(m.jobs)).toEqual(Array(monkeyStats.jobs.length).fill(monkeyStats.feelings[0].id));
     expect(L.jobOf(m)).toBe('typing');
     const loves = monkeyStats.feelings[0].bonus;
-    const base = monkeySpeed(s, { ...m, speedStat: 1, jobs: {} });
-    expect(monkeySpeed(s, m)).toBeCloseTo(base * monkeyStats.min * (1 + loves));
+    m.stats = { speed: 90, stamina: 50, focus: 60, wits: 50, charm: 50, luck: 50 };
+    const base = monkeySpeed(s, { ...m, stats: {}, jobs: {} }); // all stats in the middle
+    // Typing works by speed (x2) and focus: (1.2 x 2 + 1.05) / 3.
+    expect(L.jobFit(m)).toBeCloseTo((1.2 * 2 + 1.05) / 3);
+    expect(monkeySpeed(s, m)).toBeCloseTo(base * L.jobFit(m) * (1 + loves));
     m.jobs.typing = 'detests';
     expect(L.jobBonus(m)).toBe(-0.4);
     const back = deserialize(serialize(s)).monkeys[0];
-    expect(back).toMatchObject({ speedStat: m.speedStat, stamina: m.stamina, jobs: m.jobs });
-    expect(deserialize(serialize({ ...s, monkeys: [{ ...m, speedStat: 7, jobs: { typing: 'nonsense' } }] })).monkeys[0]).toMatchObject({ speedStat: 0, jobs: {} }); // picked again
+    expect(back).toMatchObject({ stats: m.stats, jobs: m.jobs });
+    expect(deserialize(serialize({ ...s, monkeys: [{ ...m, stats: { speed: 700, focus: 40 }, jobs: { typing: 'nonsense' } }] })).monkeys[0]).toMatchObject({ stats: { focus: 40 }, jobs: {} }); // the rest picked again
   });
 
+  it('roll prodigies, grow with seniority, and fit each job by its own stats', async () => {
+    const { monkeyStats } = await import('../src/game/config');
+    const L = await import('../src/game/logic');
+    const prodigy = L.rollStats(() => 0); // under prodigyChance: the first stat at max
+    expect(prodigy.speed).toBe(monkeyStats.max);
+    expect(Object.values(prodigy).every((v) => v >= monkeyStats.min)).toBe(true);
+    const s = department(1);
+    const m = s.monkeys[0];
+    m.stats = { speed: 50, stamina: 50, focus: 50, wits: 90, charm: 20, luck: 50 };
+    expect(L.statsUsed(m)).toEqual(['speed', 'focus']);
+    expect(L.jobFit(m)).toBeCloseTo(1);
+    m.manager = true; // managing: wits x2, charm
+    expect(L.statsUsed(m)).toEqual(['wits', 'charm']);
+    expect(L.jobFit(m)).toBeCloseTo((1.2 * 2 + 0.85) / 3);
+    m.manager = false;
+    m.typewriter = 99; // raises enough for seniority
+    expect(L.seniorityDue(m)).toBe(true);
+    s.currency = L.seniorityCost(m);
+    expect(L.buySeniority(s, 0, 'charm')).toBe(true);
+    expect(m.stats.charm).toBe(20 + monkeyStats.perSeniority);
+    m.stats.speed = 95;
+    s.currency = L.seniorityCost(m);
+    if (L.seniorityDue(m)) {
+      expect(L.buySeniority(s, 0)).toBe(true); // by default its job's main stat, up to max
+      expect(m.stats.speed).toBe(monkeyStats.max);
+    }
+    // Stamina sets how long energy lasts, whatever the job.
+    const tired = L.energyRates(s, { ...m, stats: { ...m.stats, stamina: 10 } }).drainSeconds;
+    expect(L.energyRates(s, { ...m, stats: { ...m.stats, stamina: 90 } }).drainSeconds).toBeCloseTo(tired * (1.2 / 0.8));
+  });
+
+  it('carry speed and stamina over from saves before six stats', async () => {
+    const { SAVE_VERSION } = await import('../src/game/save');
+    const s = department(1);
+    const raw = JSON.parse(serialize(s));
+    raw.version = 14;
+    const old = raw.state.monkeys[0];
+    delete old.stats;
+    old.speedStat = 1.2;
+    old.stamina = 0.8;
+    raw.state.temps = [{ ...old, trait: 'motivator', speedStat: 1.4, stamina: 1.0, tempLeft: 100, jobs: { typing: 'loves' } }];
+    const back = deserialize(JSON.stringify(raw));
+    expect(SAVE_VERSION).toBe(15);
+    expect(back.monkeys[0].stats).toEqual({ speed: 100, stamina: 10 });
+    expect(back.temps[0].stats).toMatchObject({ speed: 100, stamina: 55, focus: 50 });
+    giveTraits(back, () => 0.5);
+    expect(back.monkeys[0].stats).toMatchObject({ speed: 100, stamina: 10 });
+    expect(Object.keys(back.monkeys[0].stats)).toHaveLength(6);
+  });
+});
+
+describe('hidden stats show', () => {
   it("scale a manager's bonus and show once an HR Department is built", async () => {
     const L = await import('../src/game/logic');
     const s = department(managers.minDepartmentMonkeys);
@@ -501,8 +561,10 @@ describe('hidden stats and job feelings', () => {
     s.researched.push('dept-hr'); // R&D opens it
     buyRoom(s, 'hr');
     expect(L.statsShown(s)).toBe(false); // nobody in HR yet
+    expect(L.candidateStatsSeen(s)).toBe(0);
     expect(L.hireHR(s)).toBe(true);
     expect(L.statsShown(s)).toBe(true);
+    expect(L.candidateStatsSeen(s)).toBe(hr.statsSeen); // more with the Recruiters' levels
   });
 });
 
@@ -511,7 +573,7 @@ describe('traits that rub off on a room', () => {
     const L = await import('../src/game/logic');
     const { traitRules } = await import('../src/game/config');
     const s = department(3);
-    for (const m of s.monkeys) Object.assign(m, { trait: 'none', speedStat: 1, stamina: 1, jobs: {} });
+    for (const m of s.monkeys) Object.assign(m, { trait: 'none', stats: {}, jobs: {} });
     const happy = L.monkeyHappiness(s, s.monkeys[1]);
     const speed = monkeySpeed(s, s.monkeys[1]);
     s.monkeys[0].trait = 'cheerleader';
@@ -548,8 +610,10 @@ describe('hiring through HR', () => {
     L.drawCandidates(s, 1, () => ((r += 0.37) % 1));
     expect(s.candidates).toHaveLength(hr.candidatesBase + 1); // one more for the HR monkey
     expect(s.candidatesIn).toBe(hr.refreshHours * 3600);
-    const best = { trait: 'loner', speedStat: 1.2, stamina: 1.2, jobs: { typing: 'loves', managing: 'fine', hr: 'fine', research: 'fine' }, tempLeft: 0 };
-    const worst = { ...best, speedStat: 0.8, stamina: 0.8, jobs: { ...best.jobs, typing: 'detests' } };
+    const top = { speed: 90, stamina: 90, focus: 90, wits: 50, charm: 50, luck: 50 };
+    const bottom = { speed: 10, stamina: 10, focus: 10, wits: 50, charm: 50, luck: 50 };
+    const best = { trait: 'loner', stats: top, jobs: { typing: 'loves', managing: 'fine', hr: 'fine', research: 'fine' }, tempLeft: 0 };
+    const worst = { ...best, stats: bottom, jobs: { ...best.jobs, typing: 'detests' } };
     expect(L.candidateFactor(best, 'typing')).toBeCloseTo((1.2 * 1.2) ** 2);
     expect(L.candidateFactor(worst, 'typing')).toBeCloseTo((0.8 * 0.6) ** 2);
     s.candidates = [best, worst];
@@ -557,7 +621,7 @@ describe('hiring through HR', () => {
     s.currency = Math.ceil(base * L.candidateFactor(best, 'typing'));
     expect(L.buyMonkey(s, 'comedy', 0)).toBe(true);
     expect(s.currency).toBe(0);
-    expect(s.monkeys[s.monkeys.length - 1]).toMatchObject({ speedStat: 1.2, stamina: 1.2, department: 'comedy' });
+    expect(s.monkeys[s.monkeys.length - 1]).toMatchObject({ stats: top, department: 'comedy' });
     expect(s.candidates).toEqual([worst]); // taken off the list
     expect(deserialize(serialize(s)).candidates).toEqual([worst]);
     L.drawCandidates(s, hr.refreshHours * 3600, () => 0.5); // a new list after refreshHours
@@ -691,7 +755,7 @@ describe('temps', () => {
     expect(s.temps).toHaveLength(hr.tempsOffered);
     expect(s.temps.every((c) => c.tempLeft === hr.tempHours * 3600)).toBe(true);
     const c = s.temps[0];
-    expect(c.speedStat).toBeGreaterThanOrEqual(hr.tempStats.min);
+    expect(Object.values(c.stats).reduce((a, b) => a + b, 0)).toBeGreaterThan(monkeyStats.total);
     expect(hr.tempTraits).toContain(c.trait);
     expect(Object.values(c.jobs).every((f) => hr.tempFeelings.includes(f))).toBe(true);
     // Priced at tempShare of what it should make at the office's recent rate.

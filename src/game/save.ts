@@ -14,7 +14,7 @@ import { replacedTexts, textMap } from './replacedTexts';
  * Version 2 had one chosen play (`play`) and pins as line numbers in it; it
  * loads as owning that whole play.
  */
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 interface SaveFile {
   version: number; // the save format (SAVE_VERSION)
@@ -218,6 +218,23 @@ export const migrations: Record<number, (s: RawState) => void> = {
     if (has(['natura'])) letters.latin = [...codebreaking.order.latin];
     s.foreignLetters = letters;
   },
+  // Format 15 (Justin, 2026-12-15): six stats from 1 to 100 instead of speed and stamina
+  // from 0.8 to 1.2 (a temp's up to 1.4). Those two carry over (0.8 = 10, 1.2 = 100, at
+  // most 100); the four new ones are rolled when the save loads (giveTraits). Monkeys,
+  // candidates, temps and applicants alike; other branches' fields run this too.
+  14: (s) => {
+    const scale = (v: unknown) => (typeof v === 'number' && v > 0 ? Math.max(monkeyStats.min, Math.min(monkeyStats.max, Math.round(monkeyStats.min + ((v - 0.8) / 0.4) * (monkeyStats.max - monkeyStats.min)))) : undefined);
+    for (const list of [s.monkeys, s.candidates, s.temps, s.applicants]) {
+      for (const m of (Array.isArray(list) ? list : []) as Record<string, unknown>[]) {
+        if (!m || typeof m !== 'object') continue;
+        const speed = scale(m.speedStat);
+        const stamina = scale(m.stamina);
+        m.stats = { ...(speed ? { speed } : {}), ...(stamina ? { stamina } : {}) };
+        delete m.speedStat;
+        delete m.stamina;
+      }
+    }
+  },
 };
 
 /** A number for each foreign language (codebreaking.order) from a save: 0 or more, whole with `whole`. */
@@ -304,8 +321,18 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       return { letters: Math.max(0, num(w.letters, 0)), words: Math.max(0, num(w.words, 0)), lines: Math.max(0, num(w.lines, 0)), earned: Math.max(0, num(w.earned, 0)) };
     };
     const oldTypingLevel = Math.max(0, Math.floor(num((s as { typingLevel?: unknown }).typingLevel, 0)));
-    // Hidden stats run from monkeyStats.min up to a temp's best.
-    const inStatRange = (n: number) => n >= monkeyStats.min && n <= Math.max(monkeyStats.max, hr.tempStats.max);
+    // Hidden stats, each from monkeyStats.min to max; others (and missing ones, in old saves) are picked again.
+    const statsOf = (v: unknown): Record<string, number> => {
+      const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+      return Object.fromEntries(
+        monkeyStats.stats
+          .filter((st) => typeof o[st.id] === 'number' && (o[st.id] as number) >= monkeyStats.min && (o[st.id] as number) <= monkeyStats.max)
+          .map((st) => [st.id, Math.round(o[st.id] as number)]),
+      );
+    };
+    // Temps and applicants from before format 15 keep their speed and stamina; their new stats start in the middle.
+    const middleStats = Object.fromEntries(monkeyStats.stats.map((st) => [st.id, monkeyStats.middle]));
+    const fullStats = (c: { stats: Record<string, number> }) => monkeyStats.stats.every((st) => c.stats[st.id]);
     const monkey = (m: Partial<MonkeyState>): MonkeyState => ({
       name: str(m?.name),
       department: str(m?.department),
@@ -349,9 +376,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       hatColor: hatColors.some((c) => c.id === m?.hatColor) ? str(m?.hatColor) : '',
       petHappiness: Math.min(petting.maxHappiness, Math.max(0, num(m?.petHappiness, 0))),
       trait: [...traits, ...accountingTraits].some((t) => t.id === m?.trait) ? str(m?.trait) : '',
-      // Stats outside their range (or missing, in old saves) are picked again.
-      speedStat: inStatRange(num(m?.speedStat, 0)) ? num(m?.speedStat, 0) : 0,
-      stamina: inStatRange(num(m?.stamina, 0)) ? num(m?.stamina, 0) : 0,
+      stats: statsOf(m?.stats),
       tempLeft: Math.max(0, num(m?.tempLeft, 0)),
       worked: Math.max(0, num(m?.worked, 0)),
       number: Math.max(0, Math.floor(num(m?.number, 0))),
@@ -504,17 +529,17 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       // Temps once came in HR's list of candidates; now they have their own (temps).
       candidates: (Array.isArray(s.candidates) ? (s.candidates as Partial<MonkeyState>[]) : [])
         .map((c) => monkey(c))
-        .filter((c) => c.trait && c.speedStat && c.stamina && Object.keys(c.jobs).length > 0 && !(c.tempLeft > 0))
-        .map(({ trait, speedStat, stamina, jobs }) => ({ trait, speedStat, stamina, jobs, tempLeft: 0 })),
+        .filter((c) => c.trait && fullStats(c) && Object.keys(c.jobs).length > 0 && !(c.tempLeft > 0))
+        .map(({ trait, stats, jobs }) => ({ trait, stats, jobs, tempLeft: 0 })),
       temps: (Array.isArray(s.temps) ? (s.temps as Partial<MonkeyState>[]) : [])
         .map((c) => ({ ...monkey(c), luck: num((c as { luck?: unknown }).luck, 0) }))
-        .filter((c) => c.trait && c.speedStat && c.stamina && Object.keys(c.jobs).length > 0 && c.tempLeft > 0)
-        .map(({ trait, speedStat, stamina, jobs, tempLeft, luck }) => ({ trait, speedStat, stamina, jobs, tempLeft, luck })),
+        .filter((c) => c.trait && Object.keys(c.jobs).length > 0 && c.tempLeft > 0)
+        .map(({ trait, stats, jobs, tempLeft, luck }) => ({ trait, stats: fullStats({ stats }) ? stats : { ...middleStats, ...stats }, jobs, tempLeft, luck })),
       bananaRate: Math.max(0, num(s.bananaRate, 0)),
       applicants: (Array.isArray(s.applicants) ? (s.applicants as Partial<MonkeyState>[]) : [])
         .map((c) => monkey(c))
-        .filter((c) => c.trait && c.speedStat && c.stamina && Object.keys(c.jobs).length > 0)
-        .map(({ trait, speedStat, stamina, jobs }) => ({ trait, speedStat, stamina, jobs, tempLeft: 0 })),
+        .filter((c) => c.trait && Object.keys(c.jobs).length > 0)
+        .map(({ trait, stats, jobs }) => ({ trait, stats: fullStats({ stats }) ? stats : { ...middleStats, ...stats }, jobs, tempLeft: 0 })),
       applicantsFor: str(s.applicantsFor),
       freeHires: strings(s.freeHires),
       candidatesIn: Math.max(0, num(s.candidatesIn, 0)),

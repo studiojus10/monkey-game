@@ -1,14 +1,31 @@
 import { hr, marketing, monkeyStats, opening, theme } from '../game/config';
-import { applicantJob, managerPick, traitsShown, jobsInGame, getPlay, hirePrice, tempEarnings, tempMonkey, tempPrice, skillCap, jobFeeling, postCost, posts, traitOf, type Post } from '../game/logic';
+import { applicantJob, candidateStatsSeen, managerPick, traitsShown, jobsInGame, getPlay, hirePrice, tempEarnings, tempMonkey, tempPrice, skillCap, jobFeeling, postCost, posts, traitOf, type Post } from '../game/logic';
 import { createMonkey, type GameState } from '../game/state';
 import { formatDuration, formatPrice } from '../format';
 import { lettersTyped, priceNamed, promptChoices, typeOut, viewName, wrapWords } from './screen';
 import { affordable, bold, cropVisible, dim, green, isCursor, keyRow, padVisible, plainText, red, rule, titleBar, yellow, highlight } from './style';
 
 /** A stat as a percent: green above average, red below. */
-function percent(stat: number): string {
-  const text = `${Math.round(stat * 100)}%`;
-  return stat > 1 ? green(text) : stat < 1 ? red(text) : text;
+/** A stat, 3 wide: green from 70, red under 30 (the middle is monkeyStats.middle), '?' when unseen. */
+export function statCell(stat: number | undefined, seen = true, width = 3): string {
+  if (!seen || stat === undefined) return dim('?'.padStart(width));
+  const text = String(Math.round(stat)).padStart(width);
+  return stat >= monkeyStats.middle + 20 ? green(text) : stat < monkeyStats.middle - 20 ? red(text) : text;
+}
+
+/** All six stats as columns under statsHeader(): the first `seen` shown, the rest '?'. */
+export function statCells(stats: Record<string, number>, seen = monkeyStats.stats.length): string {
+  return monkeyStats.stats.map((st, i) => statCell(stats[st.id], i < seen)).join(' ');
+}
+
+/** The header over statCells. */
+export function statsHeader(): string {
+  return monkeyStats.stats.map((st) => st.short).join(' ');
+}
+
+/** Some stats with their names: "SPD 62 FOC 80". */
+export function namedStats(stats: Record<string, number>, ids: string[]): string {
+  return ids.map((id) => `${monkeyStats.stats.find((st) => st.id === id)?.short ?? id} ${statCell(stats[id], true, 0)}`).join(' ');
 }
 
 /**
@@ -25,13 +42,15 @@ export function cheapestHire(state: GameState, from?: number, managers = false):
 }
 
 /**
- * HR's list of candidates for a new monkey: each one's speed, stamina, the
+ * HR's list of candidates for a new monkey: each one's stats (as many as the
+ * Recruiters see), the
  * job it likes best, trait (once the manager's book is read), whether it's a
  * temp, and its lowest price (each department's comes next, in the popup);
  * [0] hires someone unseen.
  */
 export function renderCandidates(state: GameState, message = '', columns = 0, cursor = -1, managers = false): string {
   const pick = managerPick(state, (i) => cheapestHire(state, i, managers)); // Monkey Resources' manager's pick (Justin, 2026-12-04)
+  const seen = candidateStatsSeen(state);
   const rows = state.candidates.map((c, i) => {
     const monkey = { ...createMonkey(), ...c };
     const best = jobsInGame().map((j) => ({ j, f: jobFeeling(monkey, j.id) })).sort((a, b) => b.f.bonus - a.f.bonus)[0];
@@ -40,8 +59,7 @@ export function renderCandidates(state: GameState, message = '', columns = 0, cu
     const price = cheapestHire(state, i, managers);
     return [
       ` [${i + 1}]`,
-      padVisible(percent(c.speedStat), 6),
-      padVisible(percent(c.stamina), 8),
+      statCells(c.stats, seen),
       padVisible(likes, 19),
       padVisible(trait, 15),
       Number.isFinite(price) ? bold(state.currency >= price ? yellow(formatPrice(price)) : formatPrice(price)) : red('no room'),
@@ -53,10 +71,10 @@ export function renderCandidates(state: GameState, message = '', columns = 0, cu
   return [
     titleBar(state, managers ? 'Hiring a manager' : 'Hiring a monkey', columns),
     '',
-    dim(` ${hr.name} found these monkeys, priced by speed, stamina and job feeling.`),
+    dim(` ${hr.name} found these monkeys, priced by their stats and job feelings.`),
     dim(` Lowest price in ${theme.currency} of any department; pick the department next.`),
     '',
-    dim(['    ', 'SPEED ', 'STAMINA ', 'LIKES BEST         ', 'TRAIT          ', 'PRICE FROM'].join(' ')),
+    dim(['    ', statsHeader(), 'LIKES BEST         ', 'TRAIT          ', 'PRICE FROM'].join(' ')),
     ...(rows.length > 0 ? rows : [dim('     Nobody right now.')]),
     '',
     isCursor(cursor, state.candidates.length) ? highlight(unseen) : unseen,
@@ -71,7 +89,7 @@ export function renderCandidates(state: GameState, message = '', columns = 0, cu
 
 /**
  * The popup of applicants for a new department's free first monkey, shown as
- * HR's list shows candidates: speed, stamina, the job each likes best, and
+ * HR's list shows candidates: the stats its job uses and stamina, the job each likes best, and
  * its trait once the manager's book is read.
  */
 export function renderApplicants(state: GameState, cursor = -1): string[] {
@@ -82,7 +100,9 @@ export function renderApplicants(state: GameState, cursor = -1): string[] {
     const job = monkeyStats.jobs.find((j) => j.id === applicantJob(state.applicantsFor)) ?? monkeyStats.jobs[0];
     const feeling = jobFeeling(monkey, job.id);
     const trait = traitOf(monkey)?.name ?? '?';
-    return [`speed ${padVisible(percent(c.speedStat), 4)}`, `stamina ${padVisible(percent(c.stamina), 4)}`, `${job.name.toLowerCase()} ${padVisible(feeling.name, 8)}`, ...(traitsShown(state) ? [`trait ${padVisible(trait, 10)}`] : []), `likes ${likes}`].join(' ');
+    const recipe = monkeyStats.recipes[job.id] ?? monkeyStats.recipes.typing;
+    const used = [...Object.keys(recipe).sort((a, b) => recipe[b] - recipe[a]), ...(recipe.stamina ? [] : ['stamina'])];
+    return [namedStats(c.stats, used), `${job.name.toLowerCase()} ${padVisible(feeling.name, 8)}`, ...(traitsShown(state) ? [`trait ${padVisible(trait, 10)}`] : []), `likes ${likes}`].join(' ');
   });
   const where = viewName(state, state.applicantsFor);
   return menuBox(`The new ${where ? `${where} department` : 'department'} comes with a free monkey. Who gets the job?`, rows, cursor).map((line) => line.replace('   [esc] cancel', ' '.repeat(15))); // no way out: someone gets the job
@@ -100,8 +120,7 @@ export function renderTemps(state: GameState, message = '', columns = 0, cursor 
     const price = tempPrice(state, i);
     return [
       ` [${i + 1}]`,
-      padVisible(percent(c.speedStat), 6),
-      padVisible(percent(c.stamina), 8),
+      statCells(c.stats),
       padVisible(trait, 15),
       padVisible(m ? `${m.skill}/${skillCap(m)}` : '', 12),
       padVisible(formatPrice(tempEarnings(state, i)), 12),
@@ -114,7 +133,7 @@ export function renderTemps(state: GameState, message = '', columns = 0, cursor 
     dim(` ${hr.name} found these temps: strong typists for ${formatDuration(hr.tempHours * 3600)}, highly skilled.`),
     dim(` Each costs ${Math.round(hr.tempShare * 100)}% of the ${theme.currency} it should make at today's rate; temps can't be upgraded.`),
     '',
-    dim(['    ', 'SPEED ', 'STAMINA ', 'TRAIT          ', 'SKILL       ', 'SHOULD MAKE ', 'PRICE'].join(' ')),
+    dim(['    ', statsHeader(), 'TRAIT          ', 'SKILL       ', 'SHOULD MAKE ', 'PRICE'].join(' ')),
     ...(rows.length > 0 ? rows : [dim('     Nobody right now.')]),
     '',
     dim(` New temps in ${formatDuration(state.candidatesIn)}.`),
