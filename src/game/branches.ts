@@ -8,6 +8,7 @@ import {
   buySeniority,
   buyTypewriter,
   departmentGenres,
+  getPlay,
   hasStaffLevel,
   hireFor,
   hiringOpen,
@@ -89,16 +90,18 @@ function nextBranchName(state: GameState): string {
  * 2026-12-15) and moves the player there. Manager `successor` takes over this
  * branch as its regional manager, and the regional manager leaves to open the
  * new branch, which it runs from then on. The branch left behind keeps
- * working under its new regional manager. The new one starts from a fresh
- * office with a head start (Justin, 2026-12-15): its first department's room
- * (the one the old branch opened first), one free Senior typist (so hiring
- * is open) as fast as a typist at its first seniority step, and the
- * company's whole English alphabet.
+ * working under its new regional manager. The new one starts over (Justin,
+ * 2026-12-15: nothing but companyKeys carries over, not even Words,
+ * Sentences, Lines or texts) with a head start: its first department's room
+ * and text (the ones the old branch opened first), one free Senior typist (so
+ * hiring is open) as fast as a typist at its first seniority step, and the
+ * whole English alphabet.
  */
 export function openBranch(state: GameState, successor: number, now = Date.now()): boolean {
   if (openBranchBlocker(state) || successorBlocker(state, successor)) return false;
   state.credits -= branchCost(state);
   const genre = departmentGenres(state)[0];
+  const text = state.owned.map((id) => id.split(':')[0]).find((id) => getPlay(id)?.genre === genre);
   const boss = branchManager(state)!;
   const heir = state.monkeys[successor];
   state.monkeys.splice(state.monkeys.indexOf(boss), 1);
@@ -112,6 +115,10 @@ export function openBranch(state: GameState, successor: number, now = Date.now()
   if (genre) {
     for (const r of state.office) if (r.kind === 'department' && r.department === '') r.department = genre;
     state.departments = [genre];
+  }
+  if (text) {
+    state.owned = [text];
+    state.completed = { [text]: [] };
   }
   state.monkeys.push(boss);
   state.branchWait = branchRules.actionSeconds;

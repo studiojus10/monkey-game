@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { branches, departmentRules } from '../src/game/config';
 import { advanceBranch, branchCost, branchManagerAct, openBranch, openBranchBlocker, runBranchManager, successors, switchBranch } from '../src/game/branches';
-import { addRoom, branchChairBlocker, branchManager, branchPromoteBlocker, buyRoom, departmentGenres, isTypist, noteBranchChair, promoteToBranchManager, tierName } from '../src/game/logic';
+import { addRoom, branchChairBlocker, branchManager, branchPromoteBlocker, buyRoom, departmentGenres, isTypist, noteBranchChair, promoteToBranchManager, setPlays, successorBlocker, tierName } from '../src/game/logic';
 import { deserialize, serialize } from '../src/game/save';
 import { createMonkey, type GameState } from '../src/game/state';
 import { startedGame } from './start';
@@ -68,6 +68,7 @@ describe('the branch manager', () => {
 });
 
 describe('opening a new branch', () => {
+  afterEach(() => setPlays([]));
   it('costs credits; the regional manager leaves to run it and a manager takes over; it starts with a fast Senior typist and the whole alphabet', () => {
     const s = maxedOffice();
     addRoom(s, 'accounting', '', 3, 3);
@@ -88,6 +89,8 @@ describe('opening a new branch', () => {
     expect(openBranchBlocker(s)).toBe('');
     s.currency = 5e9;
     s.words = 77;
+    setPlays([{ id: 'hamlet', title: 'H', genre: 'tragedy', lines: [[1, 1, 'A', 'A.']] }, { id: 'midsummer', title: 'M', genre: 'comedy', lines: [[1, 1, 'A', 'A.']] }]);
+    s.owned = ['hamlet', 'midsummer'];
     const old = s.monkeys.length;
     expect(openBranch(s, 0, 1000)).toBe(false); // not a manager
     expect(openBranch(s, 2, 1000)).toBe(true);
@@ -103,9 +106,14 @@ describe('opening a new branch', () => {
     expect(headMonkeys.find((m) => m.department === branches.id)).toBe(heir);
     expect(heir).toMatchObject({ manager: false, tier: 3, managerLevel: 0 });
     expect(s.branches[0].fields.currency).toBe(5e9);
-    // The new branch: its own Bananas and office, the company's Words and letters, run by the old regional manager.
+    // The new branch starts over (only the company's credits, Bank and achievements carry), run by the old regional manager.
     expect(s.currency).toBe(0);
-    expect(s.words).toBe(77);
+    expect(s.words).toBe(0);
+    expect(s.sentences).toBe(0);
+    expect(s.branches[0].fields.words).toBe(77);
+    expect(s.branches[0].fields.sentences).toBeGreaterThan(1e11);
+    expect(s.bankOpen).toBe(true);
+    expect(s.owned).toEqual(['midsummer']); // its first department's text
     expect(s.letters).toHaveLength(26);
     expect(s.monkeys).toHaveLength(2);
     expect(branchManager(s)).toBe(boss);
@@ -136,6 +144,8 @@ describe('opening a new branch', () => {
     s.bankOpen = true;
     s.credits = branchCost(s);
     Object.assign(s.monkeys[2], { manager: true, tier: 2, seniority: 1, managerLevel: 3 });
+    expect(openBranchBlocker(s)).toBe('');
+    expect(successorBlocker(s, 2)).toBe('');
     expect(openBranch(s, 2, 0)).toBe(true);
     const head = s.branches[0];
     head.fields.currency = 1000;

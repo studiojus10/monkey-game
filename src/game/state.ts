@@ -451,17 +451,16 @@ export interface BranchRecord {
 }
 
 /**
- * The fields each branch has its own of (Justin, 2026-12-04): its Bananas,
- * office, monkeys and what they work on. Everything else belongs to the
- * whole company: Words, Sentences, Lines, credits, letters, texts and lines
- * written, finished research, the Library's books, the inventory,
- * achievements, stats and options.
+ * The fields the whole company shares (Justin, 2026-12-15): credits and the
+ * Bank, the branches themselves, achievements (and the free letters they
+ * gave), options, and the opening, which happens once. Everything else is
+ * each branch's own (branchKeys): a new branch starts it over, and the
+ * branches left behind keep theirs.
  */
-export const branchKeys = [
-  'currency', 'office', 'halls', 'doors', 'windows', 'researchOpen', 'managerChairs', 'safes', 'codebreakFocus', 'codebreakQueue', 'codeMessage', 'codeMessages', 'messageWait', 'telegrams', 'telegramWait',
-  'researching', 'researchQueue', 'fanMail', 'researchersHired', 'candidates', 'temps', 'bananaRate', 'applicants', 'applicantsFor', 'freeHires', 'candidatesIn',
-  'squaresBought', 'furniture', 'departments', 'pinned', 'lastLine', 'slots', 'monkeys', 'monkeysBought', 'unassignedMonkeys', 'lastWord',
-  'lastWordPoints', 'lately', 'clock', 'payroll', 'rent', 'night', 'branchWait', 'branchAuto',
+export const companyKeys = [
+  'introSeen', 'player', 'playerPresses', 'newspaper', 'newspaperNote', 'manuscriptNote', 'manuscript',
+  'settings', 'achievements', 'letterGifts', 'credits', 'bankOpen', 'interestLevel',
+  'branchName', 'branches', 'branchesOpened', 'lastSaved',
 ] as const satisfies readonly (keyof GameState)[];
 
 export function createInitialState(now = Date.now()): GameState {
@@ -570,3 +569,6 @@ export function createInitialState(now = Date.now()): GameState {
     lastSaved: now,
   };
 }
+
+/** The fields each branch has its own of: every field but the company's (companyKeys). */
+export const branchKeys: readonly (keyof GameState)[] = (Object.keys(createInitialState(0)) as (keyof GameState)[]).filter((k) => !(companyKeys as readonly string[]).includes(k));
