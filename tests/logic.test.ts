@@ -318,11 +318,11 @@ describe('typing', () => {
     const s = startedGame(0);
     Object.assign(s.monkeys[0], plainMonkey); // average stats
     chooseFirstLetter(s, 'i');
-    tick(s, 10, rng);
-    expect(s.currency).toBe(10 * typing.baseLettersPerSecond);
+    tick(s, 8, rng);
+    expect(s.currency).toBe(8 * typing.baseLettersPerSecond);
     tick(s, 0.25 / typing.baseLettersPerSecond, rng);
     tick(s, 0.75 / typing.baseLettersPerSecond, rng);
-    expect(s.currency).toBe(10 * typing.baseLettersPerSecond + 1);
+    expect(s.currency).toBe(8 * typing.baseLettersPerSecond + 1);
   });
 
   it('starts a fresh line when the line is full', () => {
@@ -445,10 +445,10 @@ describe('buying letters', () => {
       s.letters.push('N'); // A AN NA NAN NANA ANNA NAAN: 7 short words (I needs I)
       expect(shortWords(s.letters)).toBe(7);
       s.letterWords = 1;
-      expect(letterCost(s)).toBe(4); // 60% of 7 is 5 in all, 1 paid
+      expect(letterCost(s)).toBe(3); // 50% of 7 is 4 in all, 1 paid
       s.letterWords = -1; // a save from before Words prices: the letters but the last count as paid
       expect(lettersSpent(s)).toBe(1);
-      expect(letterCost(s)).toBe(4);
+      expect(letterCost(s)).toBe(3);
     } finally {
       setWordList([]);
     }
@@ -461,15 +461,15 @@ describe('buying letters', () => {
     s.letters.push('A', 'N');
     s.currency = 0;
     s.words = 0;
-    expect(letterCost(s)).toBe(2); // 60% of A and I
+    expect(letterCost(s)).toBe(1); // 50% of A and I
     expect(buyLetter(s, 't')).toBe(false); // no Words
     s.words = 5;
     expect(buyLetter(s, 'I')).toBe(false);
     expect(buyLetter(s, '!')).toBe(false);
     expect(buyLetter(s, 't')).toBe(true);
     expect(s.letters).toEqual(['I', 'A', 'N', 'T']);
-    expect(s.words).toBe(3);
-    expect(s.letterWords).toBe(2);
+    expect(s.words).toBe(4);
+    expect(s.letterWords).toBe(1);
     expect(s.currency).toBe(0);
     expect(buyLetter(s, 'T')).toBe(false);
   });
@@ -557,9 +557,9 @@ describe('monkeys', () => {
     chooseFirstLetter(s, 'i');
     s.monkeys.push(createMonkey(), createMonkey());
     for (const m of s.monkeys) Object.assign(m, plainMonkey);
-    tick(s, 10, rng);
-    expect(s.currency).toBe(3 * 10 * typing.baseLettersPerSecond);
-    for (const m of s.monkeys) expect(m.line).toHaveLength(10 * typing.baseLettersPerSecond);
+    tick(s, 8, rng);
+    expect(s.currency).toBe(3 * 8 * typing.baseLettersPerSecond);
+    for (const m of s.monkeys) expect(m.line).toHaveLength(8 * typing.baseLettersPerSecond);
   });
 
   it('long absences with many monkeys are estimated past the simulation limit', () => {

@@ -133,8 +133,10 @@ export const letterShop = {
   // Then "maybe 10 letters maximum on the first day": early letters cost a bigger share.
   // 2026-12-04 sim (seed 1): 10 letters ~12h, 14 at day 2, 19 day 3, 22 day 4-5, 26 ~5.6 days
   // (before: 13 ~4h, 18 ~33h, 26 ~100h). A price above the short words monkeys can find stalls for days.
-  wordShare: 0.35, // placeholder
-  earlyShare: 0.6, // the share up to earlyLetters letters, falling to wordShare over shareFall more letters
+  // 2026-12-15 (Justin: ~25% faster, full alphabet after ~3 days): 0.35 / 0.6 before; sim seed 1: 13 letters 13h,
+  // 19 day 1, 22 ~51h, 26 ~71h.
+  wordShare: 0.25, // placeholder
+  earlyShare: 0.5, // the share up to earlyLetters letters, falling to wordShare over shareFall more letters
   earlyLetters: 10,
   shareFall: 8,
   shortWordLength: 5,
@@ -363,7 +365,7 @@ export const branches = {
  * payroll). The code still calls the grade `typewriter`.
  */
 export const typing = {
-  baseLettersPerSecond: 0.5,
+  baseLettersPerSecond: 0.625, // 0.5 until 2026-12-15 (Justin: early game ~25% faster)
   speedPerLevel: 1.25,
   upgradeBaseCost: 10,
   upgradeCostGrowth: 1.5,
@@ -736,12 +738,12 @@ export const research = {
     // Departments (Justin, 2026-11-25): R&D opens first, with the first
     // manager; every other staff department's unlock makes its research
     // project show up, and finishing that lets its room be built.
-    { id: 'dept-hr', name: 'Monkey resources', text: 'Opens the Monkey Resources Department.', hours: 8, cost: 10_000_000, opens: 'hr' },
+    { id: 'dept-hr', name: 'Monkey resources', text: 'Opens the Monkey Resources Department.', hours: 6, cost: 5_000_000, opens: 'hr' },
     // Marketing opens with the first Folio published, not research (Justin, 2026-12-03).
     // Accounting is an early/mid game project after Monkey Resources (Justin, 2026-12-04): finishing it opens Accounting (state.accountingOpen).
-    { id: 'dept-accounting', name: 'Accounting', text: 'Opens the Accounting Department.', hours: 12, cost: 100_000_000, opens: 'accounting', after: 'dept-hr', level: 1 },
-    { id: 'dept-codebreaking', name: 'Codebreaking', text: 'Opens the Codebreaking Department.', hours: 12, cost: 1e10, opens: 'codebreaking', needs: 'safe', level: 2 },
-    { id: 'dept-records', name: 'Records', text: 'Opens the Records Department.', hours: 24, cost: 1e12, opens: 'records', needs: 'library', level: 5, team: 2 },
+    { id: 'dept-accounting', name: 'Accounting', text: 'Opens the Accounting Department.', hours: 9, cost: 50_000_000, opens: 'accounting', after: 'dept-hr', level: 1 },
+    { id: 'dept-codebreaking', name: 'Codebreaking', text: 'Opens the Codebreaking Department.', hours: 9, cost: 5e9, opens: 'codebreaking', needs: 'safe', level: 2 },
+    { id: 'dept-records', name: 'Records', text: 'Opens the Records Department.', hours: 18, cost: 5e11, opens: 'records', needs: 'library', level: 5, team: 2 },
     // Typewriter key packs (Justin, 2026-12-04): keys open with the first. No Bananas: time and researchers only.
     { id: 'keys-1', name: 'Key pack: common pairs', text: 'Typewriter keys TH HE IN ER AN RE ON AT ND ST.', hours: 2, cost: 0, keys: 1 },
     { id: 'keys-2', name: 'Key pack: clusters', text: 'Typewriter keys OU QU SH CH ING ION ENT ED ES OR.', hours: 6, cost: 0, keys: 2, after: 'keys-1', level: 1 },

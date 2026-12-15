@@ -21,8 +21,8 @@ describe('the opening', () => {
     expect(s.wordsTyped).toBe(1); // A is a word
     expect(s.currency).toBeGreaterThan(0);
     // On its own: the slowest pace.
-    tick(s, 10, rng);
-    expect(s.playerPresses).toBe(1 + 10 * typing.baseLettersPerSecond);
+    tick(s, 8, rng);
+    expect(s.playerPresses).toBe(1 + 8 * typing.baseLettersPerSecond);
     const screen = plain(renderScreen(s, '', null, 80));
     expect(screen).toContain(opening.playerName);
     expect(screen).toContain(`[h] ${opening.pressAction} A   [space] open shop`);

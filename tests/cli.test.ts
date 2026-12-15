@@ -174,7 +174,7 @@ describe('terminal screen', () => {
     expect(plain(renderScreen({ ...s, letters: [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'] }, '', null))).toContain(' Letters  A B C D E F G H I J K L M N O P Q R S T U V W X Y Z');
     const rows = plain(text).split('\n');
     expect(rows[3]).toBe(' MONKEY                SPEED   ENERGY  COMBO  TYPING');
-    expect(rows[4]).toBe('  @ M-1               0.50/s     100%   x1.0  I_');
+    expect(rows[4]).toBe('  @ M-1               0.63/s     100%   x1.0  I_');
     expect(plain(text)).toContain('Last word: I +1');
     expect(text).toContain(bold('hello')); // the newest message, under LATELY
     expect(plain(text)).toContain('[q] quit');
@@ -185,14 +185,14 @@ describe('terminal screen', () => {
     // Upgrades: a row per department, its monkeys in a popup (Justin, 2026-12-03); the row says what its upgrades do (2026-12-04).
     expect(squash(renderScreen(s, '', 'upgrades'))).toContain(' DEPARTMENT EFFECT PRICE\n');
     expect(squash(renderScreen(s, '', 'upgrades'))).toContain('[1] Typing typing speed, raises, seniority, combo training * 10 Bananas\n');
-    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): typing speed 0.50 -> 0.63/s, skill 0/5  10 Bananas', 'M-1: combo training, combo starts x1.0 -> x1.1, course 1  1 Sentences']);
+    expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): typing speed 0.63 -> 0.78/s, skill 0/5  10 Bananas', 'M-1: combo training, combo starts x1.0 -> x1.1, course 1  1 Sentences']);
     s.monkeys[0].skill = 5;
     expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): pay raise, skill cap 5 -> 10, pay 5% -> 6%  1,000 Bananas', 'M-1: combo training, combo starts x1.0 -> x1.1, course 1  1 Sentences']);
     s.monkeys[0].skill = 0;
     expect(tools).toContain('[1] Buy a letter key you choose it (25 left) 1 Words\n'); // letters cost Words only
     s.letters.push('A');
     s.words = 2;
-    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) * 2 Words\n');
+    expect(squash(renderScreen(s, '', 'typewriters'))).toContain('[1] Buy a letter key you choose it (24 left) * 1 Words\n');
     expect(shop).toContain('[1] Hire a monkey random stats and trait, you have 1 1,000,000 Bananas\n');
     expect(shop).not.toContain('Starting combo'); // each typist's Training, in the Upgrades store
   });
@@ -938,7 +938,7 @@ describe('energy on screen', () => {
   it('shows each typist speed and energy, Break on a break, Home off its shift, and the clock', () => {
     const s = started();
     s.monkeys[0].energy = 0.5;
-    expect(plain(renderScreen(s))).toMatch(/M-1 +0\.44\/s +50% +x1/);
+    expect(plain(renderScreen(s))).toMatch(/M-1 +0\.55\/s +50% +x1/);
     // Under the balances on the title bar, lined up with them, bold.
     const screen = renderScreen(s, '', null, 100).split('\n').map(plain);
     const top = screen.findIndex((l) => l.includes('HOME'));
