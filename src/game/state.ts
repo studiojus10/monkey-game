@@ -278,6 +278,8 @@ export interface GameState {
   candidatesIn: number; // seconds until HR draws a new list of candidates (0: at the next tick)
   squaresBought: number; // squares added to rooms, which raises the price of the next
   furniture: Furniture[]; // pieces bought, where they stand
+  opensAll: boolean; // a branch opened from another (Justin, 2026-12-15): every department can be built from the start, the rooms' rising price the only limit
+  goal: string; // the text the branch's one Typing Department types (Justin, 2026-12-15); '' before the first
   departments: string[]; // genres with a department, in the order opened: the first at the start, more as monkeys grow
   owned: string[]; // script bought: "play", "play:act" or "play:act.scene"; empty until the free starter scene
   completed: Record<string, number[]>; // play id -> completed line indices
@@ -453,13 +455,15 @@ export interface BranchRecord {
 /**
  * The fields the whole company shares (Justin, 2026-12-15): credits and the
  * Bank, the branches themselves, achievements (and the free letters they
- * gave), options, and the opening, which happens once. Everything else is
+ * gave), options, the opening, which happens once, and the Library's books
+ * (every office's Library is one). Everything else is
  * each branch's own (branchKeys): a new branch starts it over, and the
  * branches left behind keep theirs.
  */
 export const companyKeys = [
   'introSeen', 'player', 'playerPresses', 'newspaper', 'newspaperNote', 'manuscriptNote', 'manuscript',
   'settings', 'achievements', 'letterGifts', 'credits', 'bankOpen', 'interestLevel',
+  'shelved', 'galleries', 'recordBooks', 'recordDraft', // the Library connects every office (Justin, 2026-12-15)
   'branchName', 'branches', 'branchesOpened', 'lastSaved',
 ] as const satisfies readonly (keyof GameState)[];
 
@@ -513,6 +517,8 @@ export function createInitialState(now = Date.now()): GameState {
     candidatesIn: 0,
     squaresBought: 0,
     furniture: [{ kind: 'desk', room: 'r1', x: 0, y: 0 }],
+    opensAll: false,
+    goal: '',
     departments: [],
     owned: [],
     completed: {},

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { branches, departmentRules } from '../src/game/config';
 import { advanceBranch, branchCost, branchManagerAct, openBranch, openBranchBlocker, runBranchManager, successors, switchBranch } from '../src/game/branches';
-import { addRoom, branchChairBlocker, branchManager, branchPromoteBlocker, buyRoom, departmentGenres, isTypist, noteBranchChair, promoteToBranchManager, setPlays, successorBlocker, tierName } from '../src/game/logic';
+import { addRoom, branchChairBlocker, branchManager, branchPromoteBlocker, buyRoom, departmentGenres, isTypist, noteBranchChair, promoteToBranchManager, setPlays, canBuildLab, canBuildHR, canBuildMarketing, canBuildAccounting, canBuildCodebreaking, successorBlocker, tierName } from '../src/game/logic';
 import { deserialize, serialize } from '../src/game/save';
 import { createMonkey, type GameState } from '../src/game/state';
 import { startedGame } from './start';
@@ -91,9 +91,10 @@ describe('opening a new branch', () => {
     s.words = 77;
     setPlays([{ id: 'hamlet', title: 'H', genre: 'tragedy', lines: [[1, 1, 'A', 'A.']] }, { id: 'midsummer', title: 'M', genre: 'comedy', lines: [[1, 1, 'A', 'A.']] }]);
     s.owned = ['hamlet', 'midsummer'];
+    s.shelved = ['hamlet'];
     const old = s.monkeys.length;
-    expect(openBranch(s, 0, 1000)).toBe(false); // not a manager
-    expect(openBranch(s, 2, 1000)).toBe(true);
+    expect(openBranch(s, 0, 'midsummer', 1000)).toBe(false); // not a manager
+    expect(openBranch(s, 2, 'midsummer', 1000)).toBe(true);
     expect(s.credits).toBe(0);
     expect(s.branchesOpened).toBe(1);
     expect(branchCost(s)).toBe(branches.creditCost * branches.costGrowth);
@@ -113,7 +114,15 @@ describe('opening a new branch', () => {
     expect(s.branches[0].fields.words).toBe(77);
     expect(s.branches[0].fields.sentences).toBeGreaterThan(1e11);
     expect(s.bankOpen).toBe(true);
-    expect(s.owned).toEqual(['midsummer']); // its first department's text
+    expect(s.owned).toEqual(['midsummer']); // the text picked for it, its goal
+    expect(s.goal).toBe('midsummer');
+    expect(s.shelved).toEqual(['hamlet']); // every office's Library is one
+    // Every department can be built from the start (Justin, 2026-12-15).
+    expect(canBuildLab(s)).toBe(true);
+    expect(canBuildHR(s)).toBe(true);
+    expect(canBuildMarketing(s)).toBe(true);
+    expect(canBuildAccounting(s)).toBe(true);
+    expect(canBuildCodebreaking(s)).toBe(true);
     expect(s.letters).toHaveLength(26);
     expect(s.monkeys).toHaveLength(2);
     expect(branchManager(s)).toBe(boss);
@@ -144,9 +153,10 @@ describe('opening a new branch', () => {
     s.bankOpen = true;
     s.credits = branchCost(s);
     Object.assign(s.monkeys[2], { manager: true, tier: 2, seniority: 1, managerLevel: 3 });
+    setPlays([{ id: 'c1', title: 'C1', genre: 'comedy', lines: [[1, 1, 'A', 'A.']] }]);
     expect(openBranchBlocker(s)).toBe('');
     expect(successorBlocker(s, 2)).toBe('');
-    expect(openBranch(s, 2, 0)).toBe(true);
+    expect(openBranch(s, 2, undefined, 0)).toBe(true);
     const head = s.branches[0];
     head.fields.currency = 1000;
     advanceBranch(s, head, 60_000, () => 0.5);
@@ -175,9 +185,14 @@ describe("the regional manager's own branch's Sentences and Lines", () => {
     s.sentences = 0;
     setPlays([{ id: 'c1', title: 'C1', genre: 'comedy', lines: [[1, 1, 'A', 'A.']] }, { id: 'c2', title: 'C2', genre: 'comedy', lines: [[1, 1, 'A', 'A.']] }]);
     s.owned = ['c1'];
+    s.goal = 'c1';
+    expect(branchManagerAct(s)).toBe(''); // the goal isn't finished: no new text yet
+    s.playsDone = ['c1'];
     s.lines = 1000;
     expect(branchManagerAct(s)).toBe('text');
     expect(s.owned).toContain('c2');
+    expect(branchManagerAct(s)).toBe('goal'); // and makes it the next goal
+    expect(s.goal).toBe('c2');
     expect(boss.manager).toBe(true);
   });
 });

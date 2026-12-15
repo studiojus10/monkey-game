@@ -1,4 +1,4 @@
-import { branches as branchRules, departmentRules, seniority as seniorityRules, typing } from './config';
+import { branches as branchRules, departmentRules, research as researchRules, seniority as seniorityRules, typing } from './config';
 import {
   addMonkey,
   availablePlays,
@@ -17,6 +17,9 @@ import {
   buyTypewriter,
   departmentGenres,
   getPlay,
+  goalBlocker,
+  goalDone,
+  setGoal,
   hasStaffLevel,
   hireFor,
   hiringOpen,
@@ -74,6 +77,15 @@ export function successors(state: GameState): number[] {
   return state.monkeys.flatMap((_, i) => (successorBlocker(state, i) ? [] : [i]));
 }
 
+/** The texts a new branch could type (Justin, 2026-12-15: a branch is how to work on more than one text at once): any text no branch has as its goal, shortest first. */
+export function branchTexts(state: GameState): string[] {
+  const goals = new Set([state.goal, ...state.branches.map((b) => b.fields.goal ?? '')]);
+  return availablePlays()
+    .filter((p) => !goals.has(p.id))
+    .sort((a, b) => a.lines.length - b.lines.length)
+    .map((p) => p.id);
+}
+
 /**
  * Why a new branch can't be opened now ('' if it can, Justin 2026-12-15): the
  * regional manager must be in position, the Bank open, the credits there, and
@@ -101,16 +113,15 @@ function nextBranchName(state: GameState): string {
  * new branch, which it runs from then on. The branch left behind keeps
  * working under its new regional manager. The new one starts over (Justin,
  * 2026-12-15: nothing but companyKeys carries over, not even Words,
- * Sentences, Lines or texts) with a head start: its first department's room
- * and text (the ones the old branch opened first), one free Senior typist (so
+ * Sentences, Lines or texts) with a head start: its Typing Department's room
+ * and its goal, `text` (free, one no branch is typing), one free Senior typist (so
  * hiring is open) as fast as a typist at its first seniority step, and the
- * whole English alphabet.
+ * whole English alphabet, and every department open to build (opensAll).
  */
-export function openBranch(state: GameState, successor: number, now = Date.now()): boolean {
-  if (openBranchBlocker(state) || successorBlocker(state, successor)) return false;
+export function openBranch(state: GameState, successor: number, text = branchTexts(state)[0], now = Date.now()): boolean {
+  if (openBranchBlocker(state) || successorBlocker(state, successor) || !text || !branchTexts(state).includes(text)) return false;
   state.credits -= branchCost(state);
-  const genre = departmentGenres(state)[0];
-  const text = state.owned.map((id) => id.split(':')[0]).find((id) => getPlay(id)?.genre === genre);
+  const genre = departmentOf(getPlay(text)!.genre);
   const boss = branchManager(state)!;
   const heir = state.monkeys[successor];
   state.monkeys.splice(state.monkeys.indexOf(boss), 1);
@@ -121,19 +132,20 @@ export function openBranch(state: GameState, successor: number, now = Date.now()
   state.clock = (state.branches[state.branches.length - 1].fields.clock as number) ?? 0; // the same time of day as the rest of the company
   state.branchName = nextBranchName(state);
   state.branchesOpened++;
-  if (genre) {
-    for (const r of state.office) if (r.kind === 'department' && r.department === '') r.department = genre;
-    state.departments = [genre];
-  }
-  if (text) {
-    state.owned = [text];
-    state.completed = { [text]: [] };
-  }
+  for (const r of state.office) if (r.kind === 'department' && r.department === '') r.department = genre;
+  state.departments = [genre];
+  state.owned = [text];
+  state.completed = { [text]: [] };
+  state.goal = text;
+  // Every department opens from the start (Justin, 2026-12-15); each room costs more than the last, so they come one at a time.
+  state.opensAll = true;
+  state.accountingOpen = true;
+  state.researched = researchRules.projects.filter((p) => p.opens).map((p) => p.id);
   state.monkeys.push(boss);
   state.branchWait = branchRules.actionSeconds;
   // Its first typist types at the speed of its first seniority step (Justin, 2026-12-15): Senior, its raises had and its skill maxed out.
   const raises = seniorityRules.raisesPer;
-  addMonkey(state, { department: genre ?? '', seniority: 1, typewriter: raises, skill: (raises + 1) * typing.levelsPerTypewriter });
+  addMonkey(state, { department: genre, seniority: 1, typewriter: raises, skill: (raises + 1) * typing.levelsPerTypewriter });
   for (const l of englishLetters) if (!state.letters.includes(l)) state.letters.push(l);
   return true;
 }
@@ -192,6 +204,10 @@ export function branchManagerAct(state: GameState): string {
       .sort((a, b) => state.monkeys[b].seniority - state.monkeys[a].seniority)[0];
     if (pick !== undefined && promoteMonkey(state, pick)) return 'promote';
   }
+  if (goalDone(state)) {
+    const next = state.owned.map((k) => k.split(':')[0]).find((id) => !goalBlocker(state, id) && !state.playsDone.includes(id));
+    if (next && setGoal(state, next)) return 'goal';
+  }
   const budget = state.currency * branchRules.reserve;
   if (hiringOpen(state)) {
     const open = posts(state, false)
@@ -225,9 +241,9 @@ export function branchManagerAct(state: GameState): string {
   });
   const course = sentenceBuys.filter((b) => b.cost <= sentenceBudget).sort((a, b) => a.cost - b.cost)[0];
   if (course) return course.buy() ? course.what : '';
-  const open = departmentGenres(state);
+  if (!goalDone(state)) return ''; // a new text only once the goal is finished: it becomes the next goal
   const text = availablePlays()
-    .filter((p) => open.includes(departmentOf(p.genre)) && !state.owned.includes(p.id))
+    .filter((p) => !state.owned.includes(p.id))
     .map((p) => ({ id: p.id, cost: sectionPrice(state, p) }))
     .filter((t) => t.cost > 0 && t.cost <= state.lines * branchRules.reserve)
     .sort((a, b) => a.cost - b.cost)[0];

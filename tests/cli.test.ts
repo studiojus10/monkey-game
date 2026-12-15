@@ -104,6 +104,7 @@ function started() {
   const s = startedGame(0);
   s.departments = ['comedy'];
   s.owned = ['test'];
+  s.goal = 'test';
   chooseFirstLetter(s, 'i');
   return s;
 }
@@ -183,7 +184,7 @@ describe('terminal screen', () => {
     expect(shop).toContain(' hello'); // messages still show
     // Upgrades: a row per department, its monkeys in a popup (Justin, 2026-12-03); the row says what its upgrades do (2026-12-04).
     expect(squash(renderScreen(s, '', 'upgrades'))).toContain(' DEPARTMENT EFFECT PRICE\n');
-    expect(squash(renderScreen(s, '', 'upgrades'))).toContain('[1] Comedies typing speed, raises, seniority, combo training * 10 Bananas\n');
+    expect(squash(renderScreen(s, '', 'upgrades'))).toContain('[1] Typing typing speed, raises, seniority, combo training * 10 Bananas\n');
     expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): typing speed 0.50 -> 0.63/s, skill 0/5  10 Bananas', 'M-1: combo training, combo starts x1.0 -> x1.1, course 1  1 Sentences']);
     s.monkeys[0].skill = 5;
     expect(upgradeCells(s, 'comedy').cells.map((c) => plain(c.join(' ')))).toEqual(['M-1 (Typist): pay raise, skill cap 5 -> 10, pay 5% -> 6%  1,000 Bananas', 'M-1: combo training, combo starts x1.0 -> x1.1, course 1  1 Sentences']);
@@ -348,27 +349,27 @@ describe('the Research page', () => {
 describe('the roster', () => {
   it('lists monkeys by department then hire order, and shows the chosen one in detail', async () => {
     const s = started();
-    s.departments = ['comedy', 'tragedy'];
-    s.monkeys.push({ ...createMonkey(), department: 'tragedy', name: 'Yorick' }, { ...createMonkey(), department: 'comedy', name: 'Puck' });
+    s.departments = ['comedy'];
+    s.monkeys.push({ ...createMonkey(), department: 'comedy', name: 'Yorick' }, { ...createMonkey(), department: 'comedy', name: 'Puck' });
     s.monkeys[1].trait = 'loner';
-    expect(rosterOrder(s)).toEqual([0, 2, 1]);
-    const text = plain(renderRoster(s, 2));
-    expect(text).toMatch(/COMEDIES[\s\S]*Puck[\s\S]*TRAGEDIES[\s\S]*Yorick/);
-    expect(text).toContain('Typist for Tragedies');
+    expect(rosterOrder(s)).toEqual([0, 1, 2]);
+    const text = plain(renderRoster(s, 1));
+    expect(text).toMatch(/TYPING[\s\S]*Yorick[\s\S]*Puck/);
+    expect(text).toContain('Typist for Typing');
     expect(text).toContain('Worked     0s at the company');
     s.monkeys[1].worked = 3 * 86400 + 2 * 3600;
-    expect(plain(renderRoster(s, 2))).toContain('Worked     3d 2h 0m at the company');
+    expect(plain(renderRoster(s, 1))).toContain('Worked     3d 2h 0m at the company');
     expect(text).not.toContain('Trait');
     s.managerBook = true;
-    expect(plain(renderRoster(s, 2))).toContain('Loner');
-    expect(plain(renderRoster(s, 2))).toContain('unknown (a monkey at work in Monkey Resources would find out)');
+    expect(plain(renderRoster(s, 1))).toContain('Loner');
+    expect(plain(renderRoster(s, 1))).toContain('unknown (a monkey at work in Monkey Resources would find out)');
     Object.assign(s.monkeys[1], { stats: { speed: 74, stamina: 30, focus: 50, wits: 12, charm: 50, luck: 99 }, jobs: { typing: 'loves', managing: 'fine', hr: 'unsuited', research: 'detests', marketing: 'good' } });
     const hrRoom = (await import('../src/game/logic')).addRoom(s, 'hr', '', 3, 3);
-    expect(plain(renderRoster(s, 2))).toContain('would find out'); // an empty HR Department finds out nothing
+    expect(plain(renderRoster(s, 1))).toContain('would find out'); // an empty HR Department finds out nothing
     s.monkeys.push({ ...createMonkey(), department: 'hr', name: 'Clerk' });
     s.furniture.push({ kind: 'desk', room: hrRoom.id, x: hrRoom.cells[4][0], y: hrRoom.cells[4][1] });
-    expect(rosterOrder(s).indexOf(1)).toBe(2);
-    const shown = renderRoster(s, 2);
+    expect(rosterOrder(s).indexOf(1)).toBe(1);
+    const shown = renderRoster(s, 1);
     expect(plain(shown)).toContain('SPD 74  STA 30  FOC 50  WIT 12  CHA 50  LUK 99');
     expect(shown).toContain(bold(`SPD ${green('74')}`)); // its job's stats in bold
     expect(plain(shown)).toContain('Typing loves, Managing fine, MR unsuited, Marketing good, Research detests');
@@ -534,7 +535,7 @@ describe('script browser and pins', () => {
     const s = started();
     s.monkeys[0].manager = true;
     s.monkeys[0].target = { play: 'test', index: 1 };
-    expect(plainText(renderScreen(s))).toContain('@ Test Play 1.2 "Ay, my lord."   (needs A D L M O R Y)   [Comedies manager]');
+    expect(plainText(renderScreen(s))).toContain('@ Test Play 1.2 "Ay, my lord."   (needs A D L M O R Y)   [Typing manager]');
     togglePin(s, 'test', 1);
     expect(plainText(renderScreen(s)).split('Ay, my lord.').length).toBe(2); // shown once
   });
@@ -552,9 +553,6 @@ describe('buying plays in the script browser', () => {
     expect(text).not.toContain('[a] Act 1');
     s.lines = 1;
     expect(renderScript(s, 'test', 1)).toContain(green(`${bold('[w]')} whole play * ${bold('1')} Lines`)); // affordable: all green, its key too
-    s.departments = [];
-    s.owned = [];
-    expect(renderScript(s, 'test', 1)).toContain('Open a Comedies department to buy these.');
   });
 });
 
@@ -563,7 +561,7 @@ describe('bold prices', () => {
     const s = started();
     s.currency = 20;
     const staff = renderScreen(s, '', 'staff');
-    const typing = renderScreen(s, '', 'upgrades').split('\n').find((r) => r.includes('Comedies'))!;
+    const typing = renderScreen(s, '', 'upgrades').split('\n').find((r) => r.includes('Typing'))!;
     expect(typing).toContain(`* ${bold('10')} Bananas`); // faster typing: affordable, its number bold
     // and the whole row green, from its number to its price, with no colour inside
     expect(typing.startsWith('\x1b[32m') && typing.endsWith('\x1b[39m') && !/\x1b\[3\dm/.test(typing.slice(5, -5))).toBe(true);
@@ -701,7 +699,7 @@ describe('script contents', () => {
     s.completed.test = [0];
     const plays = squash(renderContents(s, null, 0));
     expect(plays).toContain(' INFINITE MONKEYS > CONTENTS ');
-    expect(plays).toContain('\n PLAY GENRE WRITTEN SCENES OWNED\n > Test Play Comedies 1 / 2 1 / 2 \n');
+    expect(plays).toContain('\n PLAY GENRE WRITTEN SCENES OWNED\n > Test Play (goal) Comedies 1 / 2 1 / 2 \n');
     const scenes = squash(renderContents(s, 'test', 1));
     expect(scenes).toContain('\n ACT 1\n Scene 1 1 / 1 finished\n > Scene 2 not owned 1 line \n');
   });
@@ -739,43 +737,18 @@ describe('office space on screen', () => {
     const staff = renderScreen(s, '', 'staff');
     expect(squash(staff)).toContain('[1] Hire a monkey random stats and trait, you have 4 desk needed\n'); // no price: a desk is what it needs
     expect(plain(renderPostPopup(s, 'x', posts(s), -1, true).join('\n'))).toContain('desk needed');
-    s.departments = ['comedy', 'tragedy'];
-    expect(squash(renderPostPopup(s, 'x', posts(s), -1, true).map(plain).join('\n'))).toContain('[2] Tragedies (0/5) room needed');
   });
 
-  it("shows one department's monkeys at a time on the home screen", () => {
+  it("shows the Typing Department's monkeys on the home screen, managers first", () => {
     const s = started();
-    s.departments = ['comedy', 'tragedy'];
     s.monkeys[0].name = 'Clown';
     s.monkeys.push({ ...createMonkey(), department: 'tragedy', name: 'Mourner' });
-    const first = renderScreen(s);
-    expect(first).toContain(bold(inverse(' Comedies '))); // the shown department's tab
-    expect(plain(first)).toContain('\n Comedies  Tragedies \n');
-    expect(first).toContain('Clown');
-    expect(first).not.toContain('Mourner');
-    expect(plain(first)).toContain('[<>] department');
-    s.settings.homeDepartment = 'tragedy';
-    const second = renderScreen(s);
-    expect(second).toContain(bold(inverse(' Tragedies ')));
-    expect(second).toContain('Mourner');
-    expect(second).not.toContain('Clown');
     s.departments = ['comedy'];
     expect(plain(renderScreen(s))).not.toContain('[<>]'); // one department: no heading, no key
     // Managers first, then by seniority.
     s.monkeys.push({ ...createMonkey(), department: 'comedy', name: 'Junior', number: 3 }, { ...createMonkey(), department: 'comedy', name: 'Boss', number: 4, manager: true });
     s.monkeys[0].number = 1;
-    expect(homeMonkeys(s).map((i) => s.monkeys[i].name)).toEqual(['Boss', 'Clown', 'Mourner', 'Junior']); // Mourner's department is closed, so it types for Comedies
-  });
-
-  it('lists a hire line for each department, all at one price', () => {
-    const s = started();
-    s.currency = s.sentences = 1e30;
-    s.departments = ['comedy', 'tragedy'];
-    buyRoom(s, 'department', 'tragedy');
-    expect(squash(renderScreen(s, '', 'staff'))).toContain('[1] Hire a monkey random stats and trait, you have 1 * from 15,000,000 Bananas'); // the new department's room paid for a hire
-    const popup = squash(renderPostPopup(s, 'x', posts(s), -1, true).map(plain).join('\n'));
-    expect(popup).toContain('[1] Comedies (1/5) * 15,000,000 Bananas');
-    expect(popup).toContain('[2] Tragedies (0/5) * 15,000,000 Bananas');
+    expect(homeMonkeys(s).map((i) => s.monkeys[i].name)).toEqual(['Boss', 'Clown', 'Mourner', 'Junior']); // Mourner's department is closed, so it types for Typing
   });
 
   it('draws the office on one grid: rooms, their desks and who sits at them', () => {
@@ -783,8 +756,8 @@ describe('office space on screen', () => {
     s.monkeys[0].name = 'Bobo';
     const text = plain(renderOffice(s));
     expect(text).toContain(' INFINITE MONKEYS > OFFICE ');
-    expect(text).toContain('\n\n+-C-----+\n|[@]  . :\n|       |\n| .   . |\n+-------+');
-    expect(squash(text)).toContain('\n C Comedies Department 4/24 none - Bobo\n');
+    expect(text).toContain('\n\n+-T-----+\n|[@]  . :\n|       |\n| .   . |\n+-------+');
+    expect(squash(text)).toContain('\n T Typing Department 4/24 none - Bobo\n');
     expect(text).toContain('[r] build a room');
     expect(text).toContain('[n] open a department');
     expect(text).not.toContain('Each monkey gets a desk'); // how rooms work is on the [/] page
@@ -794,9 +767,9 @@ describe('office space on screen', () => {
   it('draws rooms of any shape, and the squares a room can grow into', () => {
     const s = started();
     s.office[0].cells.push([2, 0]);
-    expect(plain(renderOffice(s))).toContain('+-C---------+\n|[@]  .   . |\n|       +---+\n| .   . |\n+-------+');
+    expect(plain(renderOffice(s))).toContain('+-T---------+\n|[@]  .   . |\n|       +---+\n| .   . |\n+-------+');
     const growing = plain(renderOffice(s, '', { x: 2, y: 1 }, -1, 'r1'));
-    expect(growing).toContain('Growing the Comedies Department');
+    expect(growing).toContain('Growing the Typing Department');
     expect(growing).toContain('>+<'); // the cursor on a square it can grow into
     expect(growing).toContain(' + ');
   });
@@ -804,32 +777,30 @@ describe('office space on screen', () => {
   it('draws hallways and doors between rooms, and warns about a room with no way in', () => {
     const s = started();
     s.currency = s.sentences = 1e12;
-    s.departments = ['comedy', 'tragedy'];
-    buyRoom(s, 'department', 'tragedy');
+    buyRoom(s, 'break');
+    buyRoom(s, 'break');
     const text = plain(renderOffice(s));
-    expect(text).toContain('/   /[@]'); // a door, a hallway square, a door into room 1
-    expect(text).toContain(' T  Tragedies Department');
+    expect(text).toContain('/[@]  . / .'); // doors into room 1 from each break room
+    expect(text).toContain(' B2  Break room 2');
     s.doors = [];
     const locked = renderOffice(s).split('\n').find((r) => r.includes('NO WAY IN'))!;
     expect(locked.startsWith('\x1b[31m')).toBe(true); // in red
   });
 
-  it("shows each department's lounge, and the departments each break room is the lounge of", () => {
+  it("shows the department's lounge, and the departments each break room is the lounge of", () => {
     const s = started();
     s.currency = s.sentences = 1e12;
-    s.departments = ['comedy', 'tragedy'];
-    buyRoom(s, 'department', 'tragedy');
-    buyRoom(s, 'break'); // against both, with a door into each
-    s.furniture.push({ kind: 'tv', room: 'r3', x: s.office[2].cells[0][0], y: s.office[2].cells[0][1] });
+    buyRoom(s, 'break');
+    buyRoom(s, 'break');
+    s.furniture.push({ kind: 'tv', room: 'r2', x: s.office[1].cells[0][0], y: s.office[1].cells[0][1] });
     const text = squash(renderOffice(s));
     expect(text).toContain('\n # ROOM SIZE LOUNGE EFFECTS WHO\n');
-    expect(text).toContain('\n C Comedies Department 4/24 Break room +4% typing after breaks, +3% happy M-1\n');
-    expect(text).toContain('\n T Tragedies Department 9/24 Break room +4% typing after breaks, +3% happy\n');
-    expect(text).toContain('\n B Break room 9/24 - - lounge of Comedies Department, Tragedies Department\n');
+    expect(text).toContain('\n T Typing Department 4/24 Break room 1 +4% typing after breaks, +3% happy M-1\n');
+    expect(text).toContain('\n BR Break room 1 9/24 - - lounge of Typing Department\n');
     // On a narrow screen who works in each room goes under it.
     const narrow = plain(renderOffice(s, '', null, -1, false, null, 80));
-    expect(narrow).toContain(' #  ROOM                  SIZE  LOUNGE      EFFECTS\n');
-    expect(narrow).toContain('\n B  Break room            9/24  -           -\n      lounge of Comedies Department, Tragedies Department\n');
+    expect(narrow).toContain(' #  ROOM               SIZE  LOUNGE        EFFECTS\n');
+    expect(narrow).toContain('\n BR  Break room 1       9/24  -             -\n       lounge of Typing Department\n');
     for (const row of narrow.split('\n')) expect(row.length).toBeLessThan(80);
   });
 
@@ -885,10 +856,10 @@ describe('furniture', () => {
     const at = { play: 'test', line: 0 };
     expect(openStores(s, 'script')).toEqual(['script']);
     expect(storeChoices(s, 'script', 0, at).map((x) => x.id)).toEqual([]); // the free first play: nothing to buy
-    expect(storeItems(s, 'script', at).map((x) => x.text)).toEqual(['You own Test Play.']);
+    expect(storeItems(s, 'script', at).map((x) => x.text)).toEqual(["You own Test Play: the Typing Department's goal."]);
     const page = squash(renderScript(s, 'test', 0, '', 0, renderShop(s, 'script', 0, '', 0, true, at)));
     expect(page).toContain(' Script \n');
-    expect(page).toContain('You own Test Play.');
+    expect(page).toContain("You own Test Play: the Typing Department's goal.");
     expect(page).not.toContain('[tab] contents'); // the shop takes the place of the keys
     expect(squash(renderScript(s, 'test', 0))).toContain('[space] shop');
   });
@@ -926,7 +897,7 @@ describe('furniture', () => {
     s.furniture.push({ kind: 'plant', room: 'r1', x: 1, y: 0 });
     expect(plain(renderOffice(s))).toContain('|[@]  P :');
     expect(plain(renderOffice(s, '', null, -1, false, null, 120, '', 0))).toContain('P potted plant');
-    expect(plain(renderOffice(s, '', { x: 1, y: 0 }))).toContain('Cursor: Comedies Department, potted plant.');
+    expect(plain(renderOffice(s, '', { x: 1, y: 0 }))).toContain('Cursor: Typing Department, potted plant.');
     expect(plain(renderOffice(s, '', { x: 0, y: 1 }))).toContain('|>.<  . |');
     const moving = plain(renderOffice(s, '', { x: 1, y: 1 }, 1));
     expect(moving).toContain('|[@]  . :\n    |       |\n    | .  >P<|');
@@ -1034,7 +1005,7 @@ describe('feng shui on screen', () => {
     s.managerBook = false;
     s.furniture.pop();
     const read = plain(renderOffice(s));
-    expect(squash(read)).toContain(' # ROOM SIZE CHI LOUNGE EFFECTS WHO\n C Comedies Department 4/24 80% ');
+    expect(squash(read)).toContain(' # ROOM SIZE CHI LOUNGE EFFECTS WHO\n T Typing Department 4/24 80% ');
     expect(plain(renderOfficeHelp(s))).toContain('[b]       book'); // every key is on the help page
     expect(read).toContain('[/] all keys and help');
     const book = plain(renderFengShuiBook(s));
@@ -1042,7 +1013,7 @@ describe('feng shui on screen', () => {
     expect(book).toContain('  Metal   desk, wall clock, floor lamp, mirror, brass gong, espresso machine, vending machine');
     expect(book).toContain('  Fire    scented candle, fireplace, television');
     expect(book).toContain('  Variety  every different piece in them adds +3% pay and break speed. Repeats cost nothing.');
-    expect(book).toMatch(/C Comedies Department +chi  80% +3 empty +lacks Balance/);
+    expect(book).toMatch(/T Typing Department +chi  80% +3 empty +lacks Balance/);
     expect(book).toContain('Office chi 80%: +48% happiness.');
   });
 });
@@ -1064,16 +1035,16 @@ describe('managers and traits on screen', () => {
   it("sells a manager once there's an office, says what's missing until then, and puts the manager at the manager's desk", () => {
     const s = staffed();
     const popup = () => squash(renderPostPopup(s, 'x', posts(s), -1, true).map(plain).join('\n'));
-    expect(popup()).toContain('[2] Comedies manager (0/1) office needed');
+    expect(popup()).toContain('[2] Typing manager (0/1) office needed');
     expect(buyRoom(s, 'office', 'comedy')).toBe(true);
-    expect(popup()).toMatch(/\[2\] Comedies manager \(0\/1\) \* [\d,]+ Bananas/);
+    expect(popup()).toMatch(/\[2\] Typing manager \(0\/1\) \* [\d,]+ Bananas/);
     const map = plain(renderOffice(s));
     expect(map).toContain(' D ');
-    expect(squash(map)).toContain('CO Comedies Office 4/24 - - no manager yet');
+    expect(squash(map)).toContain('TO Typing Office 4/24 - - no manager yet');
     expect(hireManager(s, 'comedy')).toBe(true);
     const hired = squash(plain(renderOffice(s)));
-    expect(hired).toContain('CO Comedies Office 4/24 - a slot every 30.0s M-6 (manager)');
-    expect(hired).not.toMatch(/Comedies Department[^\n]*M-6/);
+    expect(hired).toContain('TO Typing Office 4/24 - a slot every 30.0s M-6 (manager)');
+    expect(hired).not.toMatch(/Typing Department[^\n]*M-6/);
     const office = Array.from({ length: storePages(s, 'furniture') }, (_, page) => plain(renderShop(s, 'furniture', page * storePageSize))).join('\n');
     expect(office).toContain("Manager's desk"); // a spare, in case one's needed
     expect(squash(office)).toContain('Potted plant'); // decor for the office: it makes the manager quicker
@@ -1092,7 +1063,7 @@ describe('managers and traits on screen', () => {
     for (const m of s.monkeys) m.seniority = 1;
     expect(staff()).not.toMatch(/Promote to manager [^\n]* (office needed|no Senior typist)/);
     const promote = upgradeColumns(s, 'promote');
-    expect(promote.cols.map((c) => c.heading)).toEqual(['Comedies']);
+    expect(promote.cols.map((c) => c.heading)).toEqual(['Typing']);
     expect(promote.monkeys[0]).toHaveLength(5);
     expect(plain(promote.cols[0].cells[0][0])).toContain('free');
     expect(promoteMonkey(s, 0)).toBe(true);
@@ -1251,7 +1222,7 @@ describe('the Payroll store', () => {
     expect(openStores(s)).toContain('payroll');
     const text = squash(renderScreen(s, '', 'payroll'));
     expect(text).toContain('Weeks 1-2 report: 4.00K letters typed.');
-    expect(text).toContain("Drama in the Comedies department: M-1 and Bing Bong aren't speaking this week.");
+    expect(text).toContain("Drama in the Typing department: M-1 and Bing Bong aren't speaking this week.");
     expect(text).toContain('M-1 typed 50% more than its department\'s average.');
     expect(text).toContain('[1] Sign every check 2 checks; a check left a week makes its monkey slower 150 Bananas');
     expect(text).toContain('[2] Pay M-1 typed 3.00K (75%), earned 2.00K; paid 5% 100 Bananas');
@@ -1330,7 +1301,7 @@ describe('the department popup', () => {
     const box = renderPostPopup(s, 'Which department gets the new monkey?', posts(s), -1, true).map(plain);
     expect(box[0]).toMatch(/^\+-+\+$/);
     expect(box.join('\n')).toContain('| Which department gets the new monkey?');
-    expect(squash(box.join('\n'))).toContain(`[1] Comedies (1/5) * ${formatPrice(postCost(s, posts(s)[0]))} Bananas`);
+    expect(squash(box.join('\n'))).toContain(`[1] Typing (1/5) * ${formatPrice(postCost(s, posts(s)[0]))} Bananas`);
     expect(new Set(box.map((r) => r.length)).size).toBe(1); // a neat box
     const screen = overlay('a\nb\nc\nd', box, 80).split('\n');
     expect(screen.slice(0, 2)).toEqual(['a', 'b']);
@@ -1614,14 +1585,14 @@ describe('the office legend', () => {
     buyRoom(s, 'break');
     buyRoom(s, 'break');
     const labels = [...roomLabels(s).values()];
-    expect(labels[0]).toBe('C');
+    expect(labels[0]).toBe('T');
     expect(new Set(labels).size).toBe(labels.length);
     expect(labels.slice(1).every((l) => l.length === 2 && l[0] === 'B')).toBe(true);
     const closed = plain(renderOffice(s, '', null, -1, false, null, 120));
     expect(closed).not.toContain('free desk');
     expect(officeKeys(s)).toContainEqual(['l', 'legend']);
     const open = renderOffice(s, '', null, -1, false, null, 120, '', 0);
-    expect(plain(open)).toContain('C Comedies Department');
+    expect(plain(open)).toContain('T Typing Department');
     expect(plain(open)).toContain('[ ] free desk');
     expect(open).toContain('\x1b[7m . '); // the room's floor, lit
     expect(legendSize(s)).toBeGreaterThan(6);
@@ -1694,21 +1665,20 @@ describe('key popups', () => {
 });
 
 describe('upgrade popups', () => {
-  it('shows typists and managers in columns by department, the chosen one lit', () => {
+  it('shows typists and managers in a column for the Typing Department, the chosen one lit', () => {
     const s = started();
-    s.departments = ['comedy', 'tragedy'];
     Object.assign(s.monkeys[0], { name: 'Clown', department: 'comedy' });
-    s.monkeys.push({ ...createMonkey(), department: 'comedy', name: 'Fool' }, { ...createMonkey(), department: 'tragedy', name: 'Mourner' }, { ...createMonkey(), department: 'tragedy', name: 'Boss', manager: true });
+    s.monkeys.push({ ...createMonkey(), department: 'comedy', name: 'Fool' }, { ...createMonkey(), department: 'comedy', name: 'Boss', manager: true });
     const typists = upgradeColumns(s, 'skill');
-    expect(typists.cols.map((c) => c.heading)).toEqual(['Comedies', 'Tragedies']);
-    expect(typists.monkeys).toEqual([[0, 1], [2]]);
-    const box = columnBox('Faster typing for which monkey?', typists.cols, { col: 1, row: 0 }, '[esc] done', 100).map(plain);
-    expect(box[3]).toMatch(/Comedies +Tragedies/);
-    expect(box[4]).toMatch(/Clown +skill 0\/5 +10 Bananas +Mourner/);
-    expect(box[5]).toContain('Fool');
-    expect(columnBox('x', typists.cols, { col: 1, row: 0 }, '', 100).join('\n')).toContain(`\x1b[48;5;236m${typists.cols[1].cells[0][0]}`); // the chosen monkey
+    expect(typists.cols.map((c) => c.heading)).toEqual(['Typing']);
+    expect(typists.monkeys).toEqual([[0, 1]]);
+    const box = columnBox('Faster typing for which monkey?', typists.cols, { col: 0, row: 1 }, '[esc] done', 100).map(plain);
+    expect(box[3]).toMatch(/Typing/);
+    expect(box[4]).toMatch(/Clown +skill 0\/5 +10 Bananas/);
+    expect(box.join('\n')).toContain('Fool');
+    expect(columnBox('x', typists.cols, { col: 0, row: 1 }, '', 100).join('\n')).toContain(`\x1b[48;5;236m${typists.cols[0].cells[1][0]}`); // the chosen monkey
     const managers = upgradeColumns(s, 'manager');
-    expect(managers.cols.map((c) => c.heading)).toEqual(['Tragedies']);
+    expect(managers.cols.map((c) => c.heading)).toEqual(['Typing']);
     expect(plain(managers.cols[0].cells[0].join('\n'))).toMatch(/Boss: level 0 -> 1\nbananas x1.0 -> x1.3\nword slots 0 -> 1/);
     expect(managers.monkeys[0]).toHaveLength(1); // one Manager level does both (Justin, 2026-12-04)
   });
@@ -1716,9 +1686,9 @@ describe('upgrade popups', () => {
 
 describe('picker popups', () => {
   it('shows a picker prompt as a vertical popup, one choice per row', () => {
-    const box = promptBox('Buy a room (100 Sentences): [1] a room for Comedies   [b] a break room for furniture   (any other key cancels)', 1).map(plain);
+    const box = promptBox('Buy a room (100 Sentences): [1] a room for Typing   [b] a break room for furniture   (any other key cancels)', 1).map(plain);
     expect(box[1]).toContain('Buy a room (100 Sentences):');
-    expect(box[3]).toContain('[1] a room for Comedies');
+    expect(box[3]).toContain('[1] a room for Typing');
     expect(box[4]).toContain('[b] a break room for furniture');
     expect(box.join('\n')).not.toContain('any other key');
   });

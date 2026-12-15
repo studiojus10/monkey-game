@@ -25,6 +25,7 @@ import {
   availablePlays,
   departmentPicks,
   departmentChoices,
+  goalBlocker,
   departmentGenres,
   monkeyGenre,
   departmentSlots,
@@ -279,8 +280,8 @@ export const genreNames: Record<Genre, string> = {
 };
 
 /** A department's name: its genre's, except that the Greek department is the Classical department once it has Latin too (Justin, 2026-10-17). */
-export function departmentName(state: GameState, genre: Genre | string | undefined): string {
-  return genre === 'greek' && latinUnlocked(state) ? 'Classical' : genreNames[genre as Genre];
+export function departmentName(_state: GameState, genre: Genre | string | undefined): string {
+  return genre && genre in genreNames ? 'Typing' : genreNames[genre as Genre]; // one Typing Department per branch (Justin, 2026-12-15)
 }
 
 /**
@@ -1391,7 +1392,7 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
           : []),
         ...(state.telegrams.length > 0 ? [{ id: 'telegram', text: state.telegrams.length > 1 ? 'Read the telegrams' : 'Read the telegram', effect: unreadTelegram(state) ? 'in Enigma: not yet read' : `${state.telegrams.length} read` }] : []),
         ...(latinUnlocked(state)
-          ? [{ id: 'classical', text: `Switch Classical to ${state.classical === 'greek' ? 'Latin' : 'Greek'}`, effect: `now typing ${state.classical === 'greek' ? 'Greek' : 'Latin'}; slots start over` }]
+          ? []
           : []),
       ];
       // The rest show up as they matter (Justin, 2026-10-26), and stay. Faster typing is in the Upgrades store (Justin, 2026-12-03).
@@ -1512,7 +1513,6 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
       const play = at && getPlay(at.play);
       const sc = play && sceneOf(play, at.line);
       if (!play || !sc) return [{ text: 'No plays loaded.' }];
-      if (!departmentGenres(state).includes(departmentOf(play.genre))) return [{ text: `Open a ${departmentName(state, departmentOf(play.genre))} department to buy these.` }];
       const section = (id: string, text: string, n: number, effect: string): ShopItem =>
         n === 0 ? { id, text, effect, blocked: 'owned' } : { id, text, effect, star: state.lines >= n, cost: [[n, 'lines']] };
       const lines = (n: number) => `${count(n)} line${n === 1 ? '' : 's'}`;
@@ -1520,8 +1520,10 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
       if (sectionPrice(state, play) === 0) {
         // A finished play can be published as a Folio, with no reset (Justin, 2026-12-03).
         if (state.published.includes(play.id)) return [{ text: `You own ${play.title}, published as a Folio.` }];
+        const goalWhy = goalBlocker(state, play.id);
         return [
-          { text: `You own ${play.title}.` },
+          { text: state.goal === play.id ? `You own ${play.title}: the Typing Department's goal.` : `You own ${play.title}.` },
+          ...(state.goal !== play.id ? [goalWhy ? { id: 'goal', text: 'Make it the goal', effect: 'the Typing Department types it', blocked: goalWhy } : { id: 'goal', star: true, text: 'Make it the goal', effect: 'the Typing Department types it' }] : []),
           ...(canPublish(state, play.id) ? [{ id: 'publish', star: true, text: 'Publish it as a Folio', effect: state.published.length === 0 ? `opens a ${marketing.name} Department to market it` : `${marketing.name} can market it` }] : []),
         ];
       }
@@ -2175,7 +2177,7 @@ export function renderScript(state: GameState, playId: string, cursor: number, m
     state.lines >= n && n > 0
       ? affordable(`${bold(`[${key}]`)} ${label} * ${bold(formatPrice(n))} Lines`)
       : `${bold(`[${key}]`)} ${label} ${n === 0 ? dim('owned') : `${formatPrice(n)} Lines`}`;
-  const locked = !departmentGenres(state).includes(departmentOf(play.genre));
+  const locked = false; // any text can be bought (Justin, 2026-12-15: one Typing Department types its goal)
   return [
     titleBar(state, isForeign(play.genre) ? 'Text' : 'Script', columns),
     '',
@@ -2211,7 +2213,7 @@ const textsTabNames: Record<TextsTab, string> = { plays: 'Plays', foreign: 'Fore
 
 export function textsTabs(state: GameState): TextsTab[] {
   const mail = marketingInRole(state, 'correspondent').length > 0 || state.fanMail.replies.length > 0 || !!state.fanMail.letter;
-  const later: TextsTab[] = [...(departmentGenres(state).includes('greek') ? ['foreign' as const] : []), ...(state.telegrams.length > 0 || Object.keys(state.safes).length > 0 ? ['codes' as const] : []), ...(mail ? ['mail' as const] : [])];
+  const later: TextsTab[] = [...(state.owned.some((k) => isForeign(getPlay(k.split(':')[0])?.genre)) ? ['foreign' as const] : []), ...(state.telegrams.length > 0 || Object.keys(state.safes).length > 0 ? ['codes' as const] : []), ...(mail ? ['mail' as const] : [])];
   return ['plays', ...inRevealOrder(state, later, (t) => `tab:${t}`)];
 }
 
@@ -2301,7 +2303,7 @@ export function renderContents(state: GameState, playId: string | null, cursor: 
       keyRow([...(pick ? [[`1-${state.fanMail.pile.length}`, 'answer'] as [string, string]] : []), ['[/]', 'tab'], ['esc', 'back']], columns),
     ].join('\n');
   }
-  const open = departmentGenres(state);
+
   type Row = { cols: string[]; faded?: boolean; finished?: boolean; header?: string };
   const items: Row[] = play
     ? play.scenes.map((sc, i) => {
@@ -2320,9 +2322,7 @@ export function renderContents(state: GameState, playId: string | null, cursor: 
     : tabPlays(tab).map((p) => {
         const owned = p.scenes.filter((sc) => ownsScene(state, p.id, sc)).length;
         const done = (state.completed[p.id] ?? []).length;
-        return open.includes(departmentOf(p.genre))
-          ? { cols: [p.title, genreNames[p.genre], `${count(done)} / ${count(p.lines.length)}`, `${count(owned)} / ${count(p.scenes.length)}`] }
-          : { cols: [p.title, genreNames[p.genre], 'locked', ''], faded: true };
+        return { cols: [p.id === state.goal ? `${p.title} (goal)` : p.title, genreNames[p.genre], `${count(done)} / ${count(p.lines.length)}`, `${count(owned)} / ${count(p.scenes.length)}`], faded: owned === 0 };
       });
   const headings = play
     ? [play.genre === 'sonnet' ? 'SONNET' : play.genre === 'greek' ? 'CHAPTER' : play.genre === 'latin' ? 'SECTION' : 'SCENE', 'WRITTEN', '']
