@@ -133,9 +133,9 @@ export const letterShop = {
   // Then "maybe 10 letters maximum on the first day": early letters cost a bigger share.
   // 2026-12-04 sim (seed 1): 10 letters ~12h, 14 at day 2, 19 day 3, 22 day 4-5, 26 ~5.6 days
   // (before: 13 ~4h, 18 ~33h, 26 ~100h). A price above the short words monkeys can find stalls for days.
-  // 2026-12-15 (Justin: ~25% faster, full alphabet after ~3 days): 0.35 / 0.6 before; sim seed 1: 13 letters 13h,
-  // 19 day 1, 22 ~51h, 26 ~71h.
-  wordShare: 0.25, // placeholder
+  // 2026-12-15 (Justin: ~25% faster, then "letters done around 50 hours"): 0.35 / 0.6 before; sim seed 1
+  // (noisy): 22 letters ~26-37h, all 26 ~41-47h.
+  wordShare: 0.21, // placeholder
   earlyShare: 0.5, // the share up to earlyLetters letters, falling to wordShare over shareFall more letters
   earlyLetters: 10,
   shareFall: 8,
