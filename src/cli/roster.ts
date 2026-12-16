@@ -40,7 +40,8 @@ import type { GameState, MonkeyState } from '../game/state';
 import { bySeniority, codebreakingStatus, recordsStatus, departmentName as deptName, dyed, hatEffect, staffViews, iconOf, speedText, traitNow, viewName } from './screen';
 import { formatDuration, formatPrice } from '../format';
 import { namedStats } from './hiring';
-import { bold, dim, green, isCursor, shortKeyRow, red, rule, scrollMarks, titleBar, highlight, wrapAnsi } from './style';
+import { bold, dim, green, isCursor, padVisible, plainText, shortKeyRow, red, rule, scrollMarks, titleBar, highlight, wrapAnsi } from './style';
+import { portraitWidth, renderPortrait } from './portrait';
 
 /** What [enter] offers for the chosen monkey on the roster (Justin, 2026-10-21: an actions menu instead of a long key row). */
 export const rosterActions: [string, string][] = [['n', 'Rename'], ['d', 'Move department'], ['h', 'Change hat'], ['v', 'Sell its hat'], ['f', 'Fire']];
@@ -136,13 +137,17 @@ export function renderRoster(state: GameState, cursor: number, message = '', col
   const note = message ? ['', ` ${bold(message)}`] : [];
   const padding = Array<string>(Math.max(0, tallest + 2 - height(details) - height(note))).fill('');
 
+  const marks = scrollMarks(top, order.length - top - pageRows, 'more monkeys');
+  const listBlock = [
+    ...marks[0],
+    ...list,
+    ...marks[1],
+    ...(order.length > pageRows ? [dim(`   ${at + 1} of ${order.length}`)] : []),
+  ];
   return [
     titleBar(state, 'Monkeys', columns),
     '',
-    ...scrollMarks(top, order.length - top - pageRows, 'more monkeys')[0],
-    ...list,
-    ...scrollMarks(top, order.length - top - pageRows, 'more monkeys')[1],
-    ...(order.length > pageRows ? [dim(`   ${at + 1} of ${order.length}`)] : []),
+    ...withPortrait(listBlock, order.length > 0 ? [...marks[0].map(() => ''), ...renderPortrait(state.monkeys[order[at]])] : [], columns),
     '',
     rule(columns),
     ...details,
@@ -153,6 +158,20 @@ export function renderRoster(state: GameState, cursor: number, message = '', col
     shortKeyRow(rosterKeys, ['up/down', 'enter', 'esc'], columns),
   ].join('\n');
 }
+
+/**
+ * The list with the chosen monkey's portrait on its right (Justin,
+ * 2026-12-15), as tall as the taller of the two; on a screen too narrow for
+ * both, the list alone.
+ */
+function withPortrait(list: string[], portrait: string[], columns: number): string[] {
+  const left = Math.max(portraitGap, ...list.map((l) => plainText(l).length)) + 4;
+  if (!portrait.some((l) => l) || (columns > 0 && left + portraitWidth > columns)) return list;
+  return Array.from({ length: Math.max(list.length, portrait.length) }, (_, k) => (portrait[k] ? `${padVisible(list[k] ?? '', left)}${portrait[k]}`.trimEnd() : (list[k] ?? '')));
+}
+
+/** The list's least width before its portrait. */
+const portraitGap = 34;
 
 /**
  * Everything about monkey `i`, for the roster's details under its list.
