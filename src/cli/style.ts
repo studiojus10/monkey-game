@@ -35,7 +35,7 @@ export function isCursor<T>(at: T, cursor: T): boolean {
 export const cursorsOn = () => cursorsShown;
 
 /** The shade behind a highlighted row or the field under the mouse (Justin, 2026-10-22: "instead of fully inverting it just shades the area", so a row keeps its colours, green for something you can buy). */
-const shadeOn = '\x1b[48;5;236m';
+const shadeOn = '\x1b[48;5;240m'; // 236 until 2026-12-15 (Justin: hard to see in a default dark terminal)
 
 /** Keeps the shade on through codes inside the text that clear the background. */
 const keepShade = (s: string) => s.replace(/\x1b\[([0-9;]*)m/g, (code, params: string) => (params === '' || params.split(';').some((p) => p === '0' || p === '49') ? code + shadeOn : code));

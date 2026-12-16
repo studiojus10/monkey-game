@@ -828,7 +828,7 @@ describe('word slots', () => {
   it("come with a manager's levels: the first at level 1, then one every slotEvery levels, at the first free position", () => {
     const s = setup();
     try {
-      s.sentences = 1e12;
+      s.currency = 1e12;
       expect(slotsAtLevel(0)).toBe(0);
       expect(upgradeManager(s, 1)).toBe(true);
       expect(s.slots.map((x) => x.position)).toEqual([1]);
@@ -838,7 +838,7 @@ describe('word slots', () => {
       expect(slotsAtLevel(1000)).toBe(wordSlots.maxSlots);
       const none = startedGame(0);
       none.letters = [...letters];
-      none.sentences = 1e12;
+      none.currency = 1e12;
       expect(upgradeManager(none, 0)).toBe(false); // no manager, no slots
       expect(none.slots).toEqual([]);
     } finally {
@@ -1176,21 +1176,21 @@ describe('manager monkeys', () => {
     }
   });
 
-  it('upgrades cost Sentences by department size and raise the points of every monkey in the department', () => {
+  it('upgrades cost Bananas by department size and raise the points of every monkey in the department', () => {
     try {
       const s = setup();
       while (s.monkeys.length <= managers.minDepartmentMonkeys) s.monkeys.push(createMonkey());
       expect(upgradeManager(s, 0)).toBe(false); // not a manager
       toggleManager(s, 0);
       const cost = managerUpgradeCost(s, s.monkeys[0]);
-      expect(cost).toBe(managers.sentencesPerMonkey * s.monkeys.length);
-      s.currency = s.lines = 1e12;
-      s.sentences = cost - 1;
-      expect(upgradeManager(s, 0)).toBe(false); // bananas and Lines don't buy it
-      s.sentences = cost;
+      expect(cost).toBe(managers.bananasPerMonkey * s.monkeys.length);
+      s.sentences = s.lines = 1e12;
+      s.currency = cost - 1;
+      expect(upgradeManager(s, 0)).toBe(false); // Sentences and Lines don't buy it (Justin, 2026-12-15)
+      s.currency = cost;
       expect(managerMultiplier(s, s.monkeys[1])).toBe(1);
       expect(upgradeManager(s, 0)).toBe(true);
-      expect(s.sentences).toBe(0);
+      expect(s.currency).toBe(0);
       expect(managerMultiplier(s, s.monkeys[1])).toBeCloseTo(1 + managers.bonusPerLevel);
       expect(managerUpgradeCost(s, s.monkeys[0])).toBe(cost * managers.upgradeCostGrowth);
 
@@ -2478,7 +2478,7 @@ describe('manager speed', () => {
     const s = startedGame(0);
     s.departments = ['comedy'];
     s.monkeys = Array.from({ length: managers.minDepartmentMonkeys + 1 }, createMonkey);
-    s.sentences = 1e9;
+    s.sentences = s.currency = 1e9;
     expect(buyRoom(s, 'office', 'comedy')).toBe(true);
     expect(toggleManager(s, 0)).toBe(true);
     const boss = s.monkeys[0];

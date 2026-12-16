@@ -1012,7 +1012,7 @@ function buyUpgrade(i: number, act: UpgradeAct): string {
     case 'raise':
       return buyTyping(i, 'typewriter');
     case 'manager':
-      return upgradeManager(state, i) ? `${name}'s department works harder.` : 'Not enough Sentences.';
+      return upgradeManager(state, i) ? `${name}'s department works harder.` : 'Not enough Bananas.';
     case 'level':
       return buyLevel(state, i) ? '' : `Not enough ${theme.currency}.`;
     case 'seniority':
@@ -1757,7 +1757,7 @@ function handleKey(str: string | undefined, key: { name?: string; ctrl?: boolean
             message = `${monkeyName(state, i)} is the ${dept} manager now.`;
             upgrading = null;
           } else message = `${monkeyName(state, i)} can't be promoted: ${why}.${/office|door|desk/.test(why) ? ' See the office map ([o]).' : ''}`;
-        } else if (u.kind === 'manager') message = upgradeManager(state, i) ? `${monkeyName(state, i)}'s department works harder.` : 'Not enough Sentences.';
+        } else if (u.kind === 'manager') message = upgradeManager(state, i) ? `${monkeyName(state, i)}'s department works harder.` : 'Not enough Bananas.';
         else message = buyTyping(i, u.kind === 'typewriter' ? 'typewriter' : 'skill') || (u.kind === 'skill' ? `${monkeyName(state, i)} types faster.` : '');
       }
     } else {

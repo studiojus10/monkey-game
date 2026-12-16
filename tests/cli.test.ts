@@ -96,7 +96,7 @@ const plain = (text: string) => text.replace(/\x1b\[[\d;]+m/g, '');
 /** Plain text with each run of spaces as one, for checking shop rows whatever their column widths. */
 const squash = (text: string) => plain(text).replace(/ +/g, ' ');
 /** The plain text of the highlighted (shaded) lines of a screen. */
-const shaded = (text: string) => text.split('\n').filter((l) => l.includes('\x1b[48;5;236m')).map(plain).join('\n');
+const shaded = (text: string) => text.split('\n').filter((l) => l.includes('\x1b[48;5;240m')).map(plain).join('\n');
 
 /** A state past the opening choices: the test play and the letter I. */
 function started() {
@@ -237,13 +237,13 @@ describe('terminal screen', () => {
     expect(closed).toContain('[up/down] choose a monkey   [enter] details'); // the main keys only: the navigation bar goes everywhere
     expect(closed).toContain('[/] all keys');
     expect(closed).toContain('[up/down] choose a monkey   [enter] details   [h] pet the monkey   [space] open shop   [/] all keys   [q] quit');
-    expect(renderScreen(s, '', null, 0, -1, 0, 0)).toMatch(/\x1b\[48;5;236mM-1 *\x1b\[49m/); // the chosen monkey's name
+    expect(renderScreen(s, '', null, 0, -1, 0, 0)).toMatch(/\x1b\[48;5;240mM-1 *\x1b\[49m/); // the chosen monkey's name
     const open = plain(renderScreen(s, '', 'staff'));
     expect(open).toContain('Hire a monkey');
     expect(open).toContain('[up/down] choose   [enter] buy   [[/]] store   [esc] back   [/] all keys');
     expect(open).not.toContain('SPEED'); // the shop takes the whole screen
     expect(open).toContain('\n Typewriters   Upgrades   Staff   Hats   Payroll \n'); // furniture is sold on the office map, research on its own page, scenes on the script page
-    expect(renderScreen(s, '', 'staff', 0, 0)).toMatch(/\x1b\[48;5;236m \[1\] Hire a monkey/); // the cursor's item
+    expect(renderScreen(s, '', 'staff', 0, 0)).toMatch(/\x1b\[48;5;240m \[1\] Hire a monkey/); // the cursor's item
     expect(renderScreen(s, '', 'staff')).not.toContain(highlight(' [1]'));
     expect(renderScreen(s, '', 'staff')).toContain(bold(inverse(' Staff '))); // the open store
     s.currency = 30; // enough for Faster typing, and a Word for a letter key: a * on those stores
@@ -449,10 +449,10 @@ describe('shop popup', () => {
 
   it('shades a highlighted row, keeping its colours (green for something you can buy)', () => {
     const lit = highlight(affordable(' [1] Plant  * 100 Bananas'));
-    expect(lit).toBe(`\x1b[48;5;236m${affordable(' [1] Plant  * 100 Bananas')}\x1b[49m`);
+    expect(lit).toBe(`\x1b[48;5;240m${affordable(' [1] Plant  * 100 Bananas')}\x1b[49m`);
     expect(lit).not.toContain('\x1b[7m');
-    expect(highlight(`a${roomTagLike}b`)).toContain('\x1b[49m\x1b[48;5;236mb'); // the shade outlasts codes that clear the background
-    expect(inverseSpan(affordable('[1] Plant'), 0, 3)).toBe(`\x1b[32m\x1b[48;5;236m[1]\x1b[49m Plant\x1b[39m`);
+    expect(highlight(`a${roomTagLike}b`)).toContain('\x1b[49m\x1b[48;5;240mb'); // the shade outlasts codes that clear the background
+    expect(inverseSpan(affordable('[1] Plant'), 0, 3)).toBe(`\x1b[32m\x1b[48;5;240m[1]\x1b[49m Plant\x1b[39m`);
     expect(forLightBackground(lit)).toContain('\x1b[48;5;255m');
   });
 });
@@ -1676,7 +1676,7 @@ describe('upgrade popups', () => {
     expect(box[3]).toMatch(/Typing/);
     expect(box[4]).toMatch(/Clown +skill 0\/5 +10 Bananas/);
     expect(box.join('\n')).toContain('Fool');
-    expect(columnBox('x', typists.cols, { col: 0, row: 1 }, '', 100).join('\n')).toContain(`\x1b[48;5;236m${typists.cols[0].cells[1][0]}`); // the chosen monkey
+    expect(columnBox('x', typists.cols, { col: 0, row: 1 }, '', 100).join('\n')).toContain(`\x1b[48;5;240m${typists.cols[0].cells[1][0]}`); // the chosen monkey
     const managers = upgradeColumns(s, 'manager');
     expect(managers.cols.map((c) => c.heading)).toEqual(['Typing']);
     expect(plain(managers.cols[0].cells[0].join('\n'))).toMatch(/Boss: level 0 -> 1\nbananas x1.0 -> x1.3\nword slots 0 -> 1/);

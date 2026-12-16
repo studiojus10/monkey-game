@@ -95,7 +95,7 @@ if (process.env.SIM_MONKEY_GROWTH) monkeyShop.costGrowth = Number(process.env.SI
 // Letters a second simulated one by one (the game itself does maxSimulatedLettersPerSecond;
 // fewer runs faster, but Lines and Sentences, which need real letters, come slower): SIM_CAP=4000
 const simCap = Number(process.env.SIM_CAP ?? 300);
-// ...or any number in config.ts: SIM_SET='wordSlots.baseCost=2,managers.sentencesPerMonkey=20'
+// ...or any number in config.ts: SIM_SET='wordSlots.baseCost=2,managers.bananasPerMonkey=2e6'
 for (const pair of (process.env.SIM_SET ?? '').split(',').filter(Boolean)) {
   const [path, value] = pair.split('=');
   const keys = path.split('.');
@@ -199,9 +199,9 @@ function shop(): void {
       .filter((x) => x.price > 0)
       .sort((a, b) => a.price - b.price);
     if (buyable[0] && s.lines >= buyable[0].price * 2 && buySection(s, buyable[0].p.id)) bought = true;
-    // Manager upgrades with spare Sentences.
+    // Manager upgrades with spare Bananas.
     for (const i of s.monkeys.flatMap((m, k) => (m.manager ? [k] : []))) {
-      if (s.sentences >= managerUpgradeCost(s, s.monkeys[i]) * 2 && upgradeManager(s, i)) bought = true;
+      if (s.currency >= managerUpgradeCost(s, s.monkeys[i]) * 2 && upgradeManager(s, i)) bought = true;
     }
     // Word slots come with manager levels; typewriter keys come on their own.
     // A little furniture with spare points, and better hats with spare Sentences.

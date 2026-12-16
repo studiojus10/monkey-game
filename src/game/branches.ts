@@ -226,17 +226,17 @@ export function branchManagerAct(state: GameState): string {
       if (m.level < levelCap(m)) buys.push({ cost: levelCost(m), buy: () => buyLevel(state, i), what: 'level' });
       else if (raiseOpen(m)) buys.push({ cost: typewriterCost(m), buy: () => buyTypewriter(state, i), what: 'raise' });
     }
+    if (m.manager) buys.push({ cost: managerUpgradeCost(state, m), buy: () => upgradeManager(state, i), what: 'manager level' });
     if (seniorityDue(m)) buys.push({ cost: seniorityCost(m), buy: () => buySeniority(state, i), what: 'seniority' });
   });
   const best = buys.filter((b) => b.cost <= budget).sort((a, b) => a.cost - b.cost)[0];
   if (best) return best.buy() ? best.what : '';
   // Then the branch's own Sentences and Lines (Justin, 2026-12-15: by now the office runs without the player):
-  // a manager's level or a typist's training course, else the cheapest new text for an open department.
+  // a typist's training course, else the cheapest new text for an open department.
   const sentenceBudget = state.sentences * branchRules.reserve;
   const sentenceBuys: { cost: number; buy: () => boolean; what: string }[] = [];
   state.monkeys.forEach((m, i) => {
     if (isTemp(m)) return;
-    if (m.manager) sentenceBuys.push({ cost: managerUpgradeCost(state, m), buy: () => upgradeManager(state, i), what: 'manager level' });
     if (canTrain(state, i)) sentenceBuys.push({ cost: trainingCost(m.training), buy: () => buyTraining(state, i), what: 'training' });
   });
   const course = sentenceBuys.filter((b) => b.cost <= sentenceBudget).sort((a, b) => a.cost - b.cost)[0];

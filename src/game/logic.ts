@@ -3181,15 +3181,15 @@ export function sentenceBase(boss: MonkeyState): number {
   return 1 + managers.sentencePerLevel * boss.managerLevel * managerFade(boss);
 }
 
-/** Sentences price of a manager's next Manager level: grows with its department's size and each level. */
+/** Bananas price of a manager's next Manager level: grows with its department's size and each level. */
 export function managerUpgradeCost(state: GameState, m: MonkeyState): number {
   const team = isStaff(m) ? staffMembers(state, m.department).length : departmentMonkeys(state, monkeyGenre(state, m)).length;
-  const each = isStaff(m) ? staffManagers.sentencesPerMonkey : managers.sentencesPerMonkey;
+  const each = isStaff(m) ? staffManagers.bananasPerMonkey : managers.bananasPerMonkey;
   return Math.ceil(each * team * Math.pow(managers.upgradeCostGrowth, m.managerLevel));
 }
 
 /**
- * Raises a manager's Manager level with Sentences (Justin, 2026-12-04: "one
+ * Raises a manager's Manager level with Bananas (Sentences until 2026-12-15) (Justin, 2026-12-04: "one
  * upgrade that did both the bonus and the word slot"): a typing manager's
  * department's bananas and Sentences, how quickly it changes slots, and at
  * the levels slotsAtLevel says, one more word slot; a staff manager's
@@ -3199,8 +3199,8 @@ export function upgradeManager(state: GameState, index: number): boolean {
   const m = state.monkeys[index];
   if (!m?.manager || isTemp(m)) return false;
   const cost = managerUpgradeCost(state, m);
-  if (state.sentences < cost) return false;
-  state.sentences -= cost;
+  if (state.currency < cost) return false;
+  state.currency -= cost;
   m.managerLevel++;
   if (!isStaff(m)) {
     const genre = monkeyGenre(state, m);

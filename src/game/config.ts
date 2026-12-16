@@ -1608,8 +1608,9 @@ export const managers = {
   // points of every monkey in the manager's department (x1.1, x1.2, ...),
   // sentencePerLevel to its Sentences base and speedPerLevel to its slot
   // speed. Upgrades are expensive, since one upgrades the whole department:
-  // the n-th costs sentencesPerMonkey Sentences per monkey in the department
-  // x upgradeCostGrowth^(n-1). Placeholders.
+  // the n-th costs bananasPerMonkey Bananas per monkey in the department
+  // x upgradeCostGrowth^(n-1) (Justin, 2026-12-15: Bananas, not Sentences, since Sentences dry up once the
+  // alphabet is full and left the word slots out of reach for good). Placeholders.
   bonusPerLevel: 0.25, // x2.5 (Justin, 2026-10-20: with half-size departments, make manager upgrades more lucrative)
   // Sentences (Justin, 2026-10-18): a manager multiplies the Sentences its
   // department's chains pay, like the word combo: x1 plus sentencePerLevel for
@@ -1619,8 +1620,10 @@ export const managers = {
   sentencePerLevel: 0.25,
   sentenceGood: 0.2,
   sentenceBad: 0.1,
-  sentencesPerMonkey: 50,
-  upgradeCostGrowth: 2,
+  bananasPerMonkey: 1_000_000,
+  // Justin 2026-12-15: the first text after about a week. Sim seed 1 (bot, no player): x1.5 38h, x1.6 ~60h,
+  // x1.65 92h, x1.7 125h, x1.8 well past 200h, x2 stalls (the last, longest lines need ~14 slots, level 40).
+  upgradeCostGrowth: 1.75,
   // Managers change their department's word slots one at a time, one change
   // every secondsPerSlot seconds divided by their speed (Justin, 2026-10-16:
   // "they should change the slots one at a time with a certain delay in
@@ -1642,7 +1645,7 @@ export const managers = {
  * Managers of staff departments (Justin, 2026-12-04): R&D, Monkey Resources,
  * Marketing and Codebreaking each take one manager on top of their workers,
  * promoted from its own Senior workers like a typing manager (tier 2). It
- * keeps its desk in the department's room. Its Manager level (Sentences, as a
+ * keeps its desk in the department's room. Its Manager level (Bananas, as a
  * typing manager's) raises its department's work by perLevel each level, and
  * every managers.slotEvery levels gives a perk: R&D one more project in its
  * queue, Monkey Resources one more candidate, Marketing one more published
@@ -1654,7 +1657,7 @@ export const staffManagers = {
   departments: ['research', 'hr', 'marketing', 'codebreaking'],
   minWorkers: 3, // workers a staff department needs before one can be promoted
   perLevel: { research: 0.1, hr: 0.01, marketing: 0.1, codebreaking: 0.1 } as Record<string, number>, // research speed, happiness, royalties, tries
-  sentencesPerMonkey: 50, // Manager level price, as typing managers' (managers.sentencesPerMonkey, upgradeCostGrowth)
+  bananasPerMonkey: 1_000_000, // Manager level price, as typing managers' (managers.bananasPerMonkey, upgradeCostGrowth)
 };
 
 /** Letters per typewriter line until a front end sets its own (the terminal sets it to reach the screen's edge). */

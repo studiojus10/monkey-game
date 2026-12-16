@@ -1063,8 +1063,8 @@ export function upgradeColumns(state: GameState, kind: UpgradeKind): { cols: { h
         const now = 1 + managers.bonusPerLevel * m.managerLevel;
         const cost = managerUpgradeCost(state, m);
         const slots = slotsAtLevel(m.managerLevel);
-        const cell = [`${monkeyName(state, i)}: level ${m.managerLevel} -> ${m.managerLevel + 1}`, `bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}`, slotsAtLevel(m.managerLevel + 1) > slots ? `word slots ${slots} -> ${slots + 1}` : nextSlotText(m.managerLevel), `${formatPrice(cost)} Sentences`];
-        cells.push(state.sentences >= cost ? cell.map(affordable) : cell);
+        const cell = [`${monkeyName(state, i)}: level ${m.managerLevel} -> ${m.managerLevel + 1}`, `bananas x${now.toFixed(1)} -> x${(now + managers.bonusPerLevel).toFixed(1)}`, slotsAtLevel(m.managerLevel + 1) > slots ? `word slots ${slots} -> ${slots + 1}` : nextSlotText(m.managerLevel), `${formatPrice(cost)} Bananas`];
+        cells.push(state.currency >= cost ? cell.map(affordable) : cell);
         who.push(i);
       }
       cols.push({ heading: departmentName(state, g), cells });
@@ -1202,7 +1202,7 @@ export function upgradeCells(state: GameState, dept: string): { heading: string;
       can = false;
     } else if (m.manager) {
       // One Manager level (Justin, 2026-12-04): its bonus every level, and word slots (or a staff perk) every few.
-      cells.push([priced(`${name} (${jobTitle(m)}): ${managerLevelEffect(m)}, level ${m.managerLevel} -> ${m.managerLevel + 1}`, managerUpgradeCost(state, m), state.sentences, 'Sentences')]);
+      cells.push([priced(`${name} (${jobTitle(m)}): ${managerLevelEffect(m)}, level ${m.managerLevel} -> ${m.managerLevel + 1}`, managerUpgradeCost(state, m), state.currency, 'Bananas')]);
       who.push({ i, act: 'manager', can });
       can = false;
     } else if (hasStaffLevel(m) || isTypist(m)) {
