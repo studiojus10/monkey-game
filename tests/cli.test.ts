@@ -62,6 +62,7 @@ import { startedGame } from './start';
 import type { Genre } from '../src/game/plays';
 import { formatAmount, formatPrice } from '../src/format';
 import { sellEverything, withUnlocks } from './unlocks';
+import { renderPortrait } from '../src/cli/portrait';
 
 sellEverything();
 
@@ -347,6 +348,23 @@ describe('the Research page', () => {
 });
 
 describe('the roster', () => {
+  it("draws the chosen monkey's portrait on the right, in its hat and dye, when the screen is wide enough", () => {
+    const s = started();
+    s.monkeys[0].hat = 'tophat';
+    s.monkeys[0].hatColor = 'red';
+    const portrait = renderPortrait(s.monkeys[0]);
+    expect(portrait.some((l) => l.includes('\x1b[31m') && l.includes('_____'))).toBe(true); // the hat, dyed red
+    expect(plain(portrait.join('\n'))).toContain('Top hat');
+    const bare = renderPortrait({ ...s.monkeys[0], hat: '' });
+    expect(bare).toHaveLength(portrait.length); // as tall with no hat
+    expect(plain(bare.join('\n'))).toContain('no hat');
+    const wide = plain(renderRoster(s, 0, '', 100));
+    expect(wide).toContain('(|   (_)   |)');
+    expect(wide.split('\n').every((l) => l.length <= 100)).toBe(true);
+    expect(plain(renderRoster(s, 0, '', 40))).not.toContain('(_)'); // too narrow: the list alone
+  });
+
+
   it('lists monkeys by department then hire order, and shows the chosen one in detail', async () => {
     const s = started();
     s.departments = ['comedy'];
