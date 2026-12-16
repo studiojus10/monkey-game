@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { letterGifts as letterGiftList, maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, furniturePricing, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll, rent, wordSlots } from '../src/game/config';
 import {
   applyOfflineProgress,
+  goalBlocker,
+  setGoal,
   moveRoomBy,
   newRoomCells,
   roomFitsAt,
@@ -22,7 +24,6 @@ import {
   pieceSize,
   footprint,
   fitsAt,
-  canReachDesk,
   wearHat,
   moveHat,
   dyeHat,
@@ -68,8 +69,6 @@ import {
   roomFull,
   roomMaxSize,
   sellSquare,
-  roomHireCost,
-  takeApplicant,
   sellRoom,
   sellRoomBlocker,
   roomRefund,
@@ -78,10 +77,8 @@ import {
   bestExpansion,
   expansionSquares,
   furnishOffice,
-  hasDeskSpace,
   roomDesks,
   squareCost,
-  departmentRoom,
   canSeatMonkey,
   buyFasterTyping,
   buyTypewriter,
@@ -132,8 +129,6 @@ import {
   achievementOpen,
   typingUpgradeCost,
   buySection,
-  chooseStarterPlay,
-  starterGenre,
   departmentChoices,
   manage,
   managerLine,
@@ -141,8 +136,6 @@ import {
   managerSpeed,
   slotDelay,
   departmentMonkeys,
-  departmentsWithRoom,
-  departmentTypists,
   assignMonkey,
   managerMultiplier,
   managerUpgradeCost,
@@ -150,21 +143,12 @@ import {
   upgradeManager,
   dictionaryFor,
   departmentGenres,
-  departmentPicks,
-  monkeyGenre,
-  moveMonkey,
-  moveMonkeyTo,
-  deskOf,
   posts,
   postCost,
-  postOf,
-  hireFor,
-  nextDepartmentAt,
   monkeySpeed,
   nextMonkeyCost,
   pointsMultiplier,
   sectionPrice,
-  starterPlays,
   getPlay,
   openDepartment,
   currentWork,
@@ -334,11 +318,11 @@ describe('typing', () => {
     const s = startedGame(0);
     Object.assign(s.monkeys[0], plainMonkey); // average stats
     chooseFirstLetter(s, 'i');
-    tick(s, 10, rng);
-    expect(s.currency).toBe(10 * typing.baseLettersPerSecond);
+    tick(s, 8, rng);
+    expect(s.currency).toBe(8 * typing.baseLettersPerSecond);
     tick(s, 0.25 / typing.baseLettersPerSecond, rng);
     tick(s, 0.75 / typing.baseLettersPerSecond, rng);
-    expect(s.currency).toBe(10 * typing.baseLettersPerSecond + 1);
+    expect(s.currency).toBe(8 * typing.baseLettersPerSecond + 1);
   });
 
   it('starts a fresh line when the line is full', () => {
@@ -461,10 +445,10 @@ describe('buying letters', () => {
       s.letters.push('N'); // A AN NA NAN NANA ANNA NAAN: 7 short words (I needs I)
       expect(shortWords(s.letters)).toBe(7);
       s.letterWords = 1;
-      expect(letterCost(s)).toBe(4); // 60% of 7 is 5 in all, 1 paid
+      expect(letterCost(s)).toBe(3); // 50% of 7 is 4 in all, 1 paid
       s.letterWords = -1; // a save from before Words prices: the letters but the last count as paid
       expect(lettersSpent(s)).toBe(1);
-      expect(letterCost(s)).toBe(4);
+      expect(letterCost(s)).toBe(3);
     } finally {
       setWordList([]);
     }
@@ -477,15 +461,15 @@ describe('buying letters', () => {
     s.letters.push('A', 'N');
     s.currency = 0;
     s.words = 0;
-    expect(letterCost(s)).toBe(2); // 60% of A and I
+    expect(letterCost(s)).toBe(1); // 50% of A and I
     expect(buyLetter(s, 't')).toBe(false); // no Words
     s.words = 5;
     expect(buyLetter(s, 'I')).toBe(false);
     expect(buyLetter(s, '!')).toBe(false);
     expect(buyLetter(s, 't')).toBe(true);
     expect(s.letters).toEqual(['I', 'A', 'N', 'T']);
-    expect(s.words).toBe(3);
-    expect(s.letterWords).toBe(2);
+    expect(s.words).toBe(4);
+    expect(s.letterWords).toBe(1);
     expect(s.currency).toBe(0);
     expect(buyLetter(s, 'T')).toBe(false);
   });
@@ -573,9 +557,9 @@ describe('monkeys', () => {
     chooseFirstLetter(s, 'i');
     s.monkeys.push(createMonkey(), createMonkey());
     for (const m of s.monkeys) Object.assign(m, plainMonkey);
-    tick(s, 10, rng);
-    expect(s.currency).toBe(3 * 10 * typing.baseLettersPerSecond);
-    for (const m of s.monkeys) expect(m.line).toHaveLength(10 * typing.baseLettersPerSecond);
+    tick(s, 8, rng);
+    expect(s.currency).toBe(3 * 8 * typing.baseLettersPerSecond);
+    for (const m of s.monkeys) expect(m.line).toHaveLength(8 * typing.baseLettersPerSecond);
   });
 
   it('long absences with many monkeys are estimated past the simulation limit', () => {
@@ -844,7 +828,7 @@ describe('word slots', () => {
   it("come with a manager's levels: the first at level 1, then one every slotEvery levels, at the first free position", () => {
     const s = setup();
     try {
-      s.sentences = 1e12;
+      s.currency = 1e12;
       expect(slotsAtLevel(0)).toBe(0);
       expect(upgradeManager(s, 1)).toBe(true);
       expect(s.slots.map((x) => x.position)).toEqual([1]);
@@ -854,7 +838,7 @@ describe('word slots', () => {
       expect(slotsAtLevel(1000)).toBe(wordSlots.maxSlots);
       const none = startedGame(0);
       none.letters = [...letters];
-      none.sentences = 1e12;
+      none.currency = 1e12;
       expect(upgradeManager(none, 0)).toBe(false); // no manager, no slots
       expect(none.slots).toEqual([]);
     } finally {
@@ -1001,65 +985,34 @@ describe('departments, the scene shop and milestones', () => {
     for (const ch of text) typeLetter(s, monkey, () => (letters.indexOf(ch) + 0.5) / letters.length);
   };
 
-  it('starts with a department and a free scene from its genre', () => {
-    try {
-      setPlays([one, two]);
-      const s = startedGame(0);
-      expect(departmentPicks(s)).toBe(1);
-      expect(openDepartment(s, 'tragedy')).toBe(true);
-      expect(openDepartment(s, 'comedy')).toBe(false); // the next one needs more monkeys
-      expect(starterPlays(s).map((p) => p.id)).toEqual(['two']);
-      expect(chooseStarterPlay(s, 'one')).toBe(false); // wrong genre
-      expect(chooseStarterPlay(s, 'two')).toBe(true);
-      expect(chooseStarterPlay(s, 'two')).toBe(false); // only once
-      expect(s.owned).toEqual(['two']);
-      // Each later Shakespeare department gets its own free pick, like the first.
-      expect(starterGenre(s)).toBeUndefined();
-      s.departments.push('comedy');
-      expect(starterGenre(s)).toBe('comedy');
-      expect(starterPlays(s).map((p) => p.id)).toEqual(['one']);
-      expect(chooseStarterPlay(s, 'two')).toBe(false);
-      expect(chooseStarterPlay(s, 'one')).toBe(true);
-      expect(starterGenre(s)).toBeUndefined();
-      expect(s.owned).toEqual(['two', 'one']);
-    } finally {
-      setPlays([]);
-    }
-  });
-
-  it('opens more departments as monkeys grow; each monkey writes only its own genre', () => {
+  it('has one Typing Department that types only its goal; the next goal waits until it is finished (Justin, 2026-12-15)', () => {
     try {
       setWordList([]);
       setPlays([one, two]);
       const s = startedGame(0);
       s.departments = ['comedy'];
       s.owned = ['one', 'two'];
+      s.goal = 'two'; // a tragedy, typed by the department that opened with a comedy
       s.letters = [...letters];
-      expect(departmentGenres(s)).toEqual(['comedy', 'tragedy']); // an owned play counts (old saves)
-      s.owned = ['one'];
-      expect(nextDepartmentAt(s)).toBe(departmentRules.monkeysToOpen[1]);
-      while (s.monkeys.length < departmentRules.monkeysToOpen[1]) s.monkeys.push(createMonkey());
-      expect(departmentPicks(s)).toBe(1);
-      expect(openDepartment(s, 'tragedy')).toBe(true);
-      expect(departmentPicks(s)).toBe(0);
-      roomFor(s, 'tragedy');
-      s.owned = ['one', 'two'];
-
-      typeAll(s, 'NAYMYLORDX', 0); // monkey 0 is in comedies: the tragedy's line doesn't count
-      expect(s.completed.two ?? []).toEqual([]);
-      expect(moveMonkey(s, 0)).toBe(true);
-      expect(monkeyGenre(s, s.monkeys[0])).toBe('tragedy');
+      expect(departmentGenres(s)).toEqual(['comedy']);
+      expect(departmentChoices(s)).toEqual([]);
+      expect(openDepartment(s, 'tragedy')).toBe(false);
+      typeAll(s, 'AYMYLORDX', 0); // the comedy's line isn't the goal
+      expect(s.completed.one ?? []).toEqual([]);
+      expect(goalBlocker(s, 'one')).toBe('finish Two first');
+      expect(setGoal(s, 'one')).toBe(false);
       typeAll(s, 'NAYMYLORDX', 0);
       expect(s.completed.two).toEqual([0]);
-      s.completed.one = [];
-      typeAll(s, 'AYMYLORDX', 0); // and now comedies don't
-      expect(s.completed.one).toEqual([]);
+      expect(s.playsDone).toContain('two');
+      expect(setGoal(s, 'one')).toBe(true);
+      typeAll(s, 'AYMYLORDX', 0);
+      expect(s.completed.one).toContain(0);
     } finally {
       setPlays([]);
     }
   });
 
-  it('prices texts in Lines by their unowned lines, sells them only whole, and only for open departments', () => {
+  it('prices texts in Lines by their unowned lines, and sells them only whole', () => {
     try {
       setPlays([one, two]);
       const s = startedGame(0);
@@ -1073,7 +1026,6 @@ describe('departments, the scene shop and milestones', () => {
       s.currency = 1e9;
       expect(buySection(s, 'one')).toBe(false); // Bananas don't buy texts
       s.lines = 1000;
-      expect(buySection(s, 'two')).toBe(false); // no tragedies department
       expect(buySection(s, 'one')).toBe(true);
       expect(s.owned).toEqual(['one']); // the play covers the scene owned before (old saves)
       expect(s.lines).toBe(1000 - price);
@@ -1148,8 +1100,6 @@ describe('departments, the scene shop and milestones', () => {
 });
 
 describe('the sonnet department', () => {
-  const comedy = { id: 'c', title: 'C', genre: 'comedy' as const, lines: [[1, 1, 'A', 'No.']] as [number, number, string, string][] };
-  const tragedy = { id: 't', title: 'T', genre: 'tragedy' as const, lines: [[1, 1, 'A', 'Lo.']] as [number, number, string, string][] };
   const sonnets = {
     id: 'sonnets',
     title: 'The Sonnets',
@@ -1164,24 +1114,6 @@ describe('the sonnet department', () => {
   const typeAll = (s: ReturnType<typeof startedGame>, text: string) => {
     for (const ch of text) typeLetter(s, 0, () => (letters.indexOf(ch) + 0.5) / letters.length);
   };
-
-  it('opens only after every play genre, at the last monkey threshold', () => {
-    try {
-      setPlays([comedy, tragedy, sonnets]);
-      const s = startedGame(0);
-      s.departments = ['comedy'];
-      while (s.monkeys.length < departmentRules.monkeysToOpen[1]) s.monkeys.push(createMonkey());
-      expect(departmentChoices(s)).toEqual(['tragedy']);
-      expect(openDepartment(s, 'sonnet')).toBe(false);
-      expect(openDepartment(s, 'tragedy')).toBe(true);
-      expect(departmentChoices(s)).toEqual(['sonnet']);
-      expect(openDepartment(s, 'sonnet')).toBe(false); // not enough monkeys yet
-      while (s.monkeys.length < departmentRules.monkeysToOpen[2]) s.monkeys.push(createMonkey());
-      expect(openDepartment(s, 'sonnet')).toBe(true);
-    } finally {
-      setPlays([]);
-    }
-  });
 
   it('pays Lines for verse lines and finished sonnets, with no Sentences or scene bonuses', () => {
     try {
@@ -1244,21 +1176,21 @@ describe('manager monkeys', () => {
     }
   });
 
-  it('upgrades cost Sentences by department size and raise the points of every monkey in the department', () => {
+  it('upgrades cost Bananas by department size and raise the points of every monkey in the department', () => {
     try {
       const s = setup();
       while (s.monkeys.length <= managers.minDepartmentMonkeys) s.monkeys.push(createMonkey());
       expect(upgradeManager(s, 0)).toBe(false); // not a manager
       toggleManager(s, 0);
       const cost = managerUpgradeCost(s, s.monkeys[0]);
-      expect(cost).toBe(managers.sentencesPerMonkey * s.monkeys.length);
-      s.currency = s.lines = 1e12;
-      s.sentences = cost - 1;
-      expect(upgradeManager(s, 0)).toBe(false); // bananas and Lines don't buy it
-      s.sentences = cost;
+      expect(cost).toBe(managers.bananasPerMonkey * s.monkeys.length);
+      s.sentences = s.lines = 1e12;
+      s.currency = cost - 1;
+      expect(upgradeManager(s, 0)).toBe(false); // Sentences and Lines don't buy it (Justin, 2026-12-15)
+      s.currency = cost;
       expect(managerMultiplier(s, s.monkeys[1])).toBe(1);
       expect(upgradeManager(s, 0)).toBe(true);
-      expect(s.sentences).toBe(0);
+      expect(s.currency).toBe(0);
       expect(managerMultiplier(s, s.monkeys[1])).toBeCloseTo(1 + managers.bonusPerLevel);
       expect(managerUpgradeCost(s, s.monkeys[0])).toBe(cost * managers.upgradeCostGrowth);
 
@@ -1355,7 +1287,7 @@ describe('department limits and slots', () => {
   const comedy = { id: 'c', title: 'C', genre: 'comedy' as const, lines: [[1, 1, 'A', 'Ay, my lord.']] as [number, number, string, string][] };
   const tragedy = { id: 't', title: 'T', genre: 'tragedy' as const, lines: [[1, 1, 'A', 'No, my lord.']] as [number, number, string, string][] };
 
-  it('caps each department at 10 typists plus a manager; you choose where new monkeys go', () => {
+  it('caps the Typing Department at its typists plus a manager, and opens no other', () => {
     try {
       setPlays([comedy, tragedy]);
       const s = startedGame(0);
@@ -1372,59 +1304,7 @@ describe('department limits and slots', () => {
       expect(departmentMonkeys(s, 'comedy')).toHaveLength(departmentRules.maxTypists + 1);
       expect(toggleManager(s, 0)).toBe(false); // no seat to go back to
 
-      expect(openDepartment(s, 'tragedy')).toBe(true);
-      roomFor(s, 'tragedy');
-      expect(buyMonkey(s)).toBe(true); // only tragedies have room: automatic
-      expect(monkeyGenre(s, s.monkeys[s.monkeys.length - 1])).toBe('tragedy');
-      s.monkeys.splice(1, 1); // a seat opens in comedies too
-      expect(departmentsWithRoom(s)).toEqual(['comedy', 'tragedy']);
-      expect(buyMonkey(s)).toBe(false); // two choices: the player must pick
-      expect(buyMonkey(s, 'tragedy')).toBe(true);
-      expect(moveMonkey(s, 1)).toBe(true); // tragedies have room
-      expect(departmentTypists(s, 'tragedy')).toBe(3);
-    } finally {
-      setPlays([]);
-    }
-  });
-
-  it('holds an earned monkey until you pick its department, when there is a choice', () => {
-    try {
-      setPlays([comedy, tragedy]);
-      const s = startedGame(0);
-      s.departments = ['comedy', 'tragedy'];
-      roomFor(s, 'tragedy');
-      s.unassignedMonkeys = 1;
-      expect(assignMonkey(s)).toBe(false); // two departments with room
-      expect(assignMonkey(s, 'tragedy')).toBe(true);
-      expect(s.unassignedMonkeys).toBe(0);
-      expect(monkeyGenre(s, s.monkeys[1])).toBe('tragedy');
-      expect(assignMonkey(s, 'tragedy')).toBe(false); // none waiting
-    } finally {
-      setPlays([]);
-    }
-  });
-
-  it('gives each department its own word slots', () => {
-    try {
-      setWordList([]);
-      setPlays([comedy, tragedy]);
-      const s = startedGame(0);
-      s.departments = ['comedy', 'tragedy'];
-      s.owned = ['c', 't'];
-      s.letters = 'AYMLORDNXEISTH'.split('');
-      s.lines = 100;
-      s.monkeys.push({ ...createMonkey(), manager: true }, { ...createMonkey(), manager: true, department: 'tragedy' });
-      expect(addSlot(s, 'comedy')).toBe(true);
-      expect(addSlot(s, 'tragedy')).toBe(true);
-      expect(s.slots.map((x) => x.position)).toEqual([1, 1]); // each starts at its own 1st position
-      expect(setSlotWord(s, 0, 'AY')).toBe(true);
-      expect(setSlotWord(s, 1, 'AY')).toBe(false); // not a word in the tragedy's department
-      expect(setSlotWord(s, 1, 'NO')).toBe(true);
-      s.monkeys.push({ ...createMonkey(), department: 'tragedy' });
-      typeLetter(s, 0, () => 0);
-      typeLetter(s, 3, () => 0);
-      expect(s.monkeys[0].line[0].text).toBe('AY');
-      expect(s.monkeys[3].line[0].text).toBe('NO');
+      expect(openDepartment(s, 'tragedy')).toBe(false); // one Typing Department per branch (Justin, 2026-12-15)
     } finally {
       setPlays([]);
     }
@@ -1607,13 +1487,6 @@ describe('manager line choice', () => {
 });
 
 describe('office space', () => {
-  const comedy = { id: 'c', title: 'C', genre: 'comedy' as const, lines: [[1, 1, 'A', 'No.']] as [number, number, string, string][] };
-  const tragedy = { id: 't', title: 'T', genre: 'tragedy' as const, lines: [[1, 1, 'A', 'Lo.']] as [number, number, string, string][] };
-  const genreRoom = (s: ReturnType<typeof startedGame>, g: string) => {
-    s.currency = s.sentences = 1e12;
-    expect(buyRoom(s, 'department', g as never)).toBe(true);
-    return s.office[s.office.length - 1];
-  };
 
   it('starts with one small room and a desk for the first monkey; floor space caps the monkeys', () => {
     const s = startedGame(0);
@@ -1714,101 +1587,6 @@ describe('office space', () => {
     expect(s.squaresBought).toBe(0); // its bought square went with it
     expect(s.stored.furniture.plant).toBe(1);
     expect(s.furniture.some((f) => f.room === lounge.id)).toBe(false);
-  });
-
-  it("a new department's room comes with a free monkey, picked from three, once per department", () => {
-    try {
-      setPlays([comedy, tragedy]);
-      const s = startedGame(0);
-      expect(openDepartment(s, 'comedy')).toBe(true);
-      s.departments.push('tragedy');
-      const before = s.monkeys.length;
-      const hire = nextMonkeyCost(s);
-      expect(roomHireCost(s, 'department', 'tragedy')).toBe(Math.ceil(hire * monkeyShop.departmentHire)); // a little less than a hire: the room costs Sentences too
-      s.currency = 0;
-      expect(buyRoom(s, 'department', 'tragedy')).toBe(false); // it costs Bananas too
-      const room = genreRoom(s, 'tragedy');
-      expect(nextMonkeyCost(s)).toBeGreaterThan(hire); // and counts as a hire
-      expect(s.applicants).toHaveLength(3);
-      expect(s.applicantsFor).toBe('tragedy');
-      expect(takeApplicant(s, 0)).toBe(true);
-      expect(s.monkeys).toHaveLength(before + 1);
-      expect(s.monkeys[before].department).toBe('tragedy');
-      expect(roomDesks(s, room)).toHaveLength(1);
-      // Sold empty and built again: no second free monkey.
-      expect(moveMonkey(s, before)).toBe(true);
-      expect(sellRoom(s, room.id)).toBe(true);
-      expect(roomHireCost(s, 'department', 'tragedy')).toBe(0);
-      genreRoom(s, 'tragedy');
-      expect(s.applicants).toEqual([]);
-    } finally {
-      setPlays([]);
-    }
-  });
-
-  it('gives each department its own room, where its monkeys get desks', () => {
-    try {
-      setPlays([comedy, tragedy]);
-      const s = startedGame(0);
-      s.letters = ['A'];
-    s.monkeys[0].seniority = 1; // hiring opens with the first seniority step
-      s.lines = 1e9;
-      s.currency = s.sentences = 1e30;
-      expect(openDepartment(s, 'comedy')).toBe(true);
-      expect(departmentRoom(s, 'comedy')).toBe(s.office[0]); // the first department takes the starter room
-      s.departments.push('tragedy');
-      expect(hasDeskSpace(s, 'tragedy')).toBe(false); // no room yet
-      expect(buyMonkey(s, 'tragedy')).toBe(false);
-      expect(buyRoom(s, 'department', 'comedy')).toBe(false); // already has one
-      const room = genreRoom(s, 'tragedy');
-      expect(buyMonkey(s, 'tragedy')).toBe(true);
-      expect(roomDesks(s, room)).toHaveLength(1);
-      expect(moveMonkey(s, s.monkeys.length - 1)).toBe(true); // back to comedies: the desk moves too
-      expect(roomDesks(s, room)).toHaveLength(0);
-      expect(roomDesks(s, s.office[0])).toHaveLength(2);
-    } finally {
-      setPlays([]);
-    }
-  });
-
-  it('lists every department as a post with its count, and moves a monkey to any of them with its desk', () => {
-    try {
-      setPlays([comedy, tragedy]);
-      const s = startedGame(0);
-      s.letters = ['A'];
-    s.monkeys[0].seniority = 1; // hiring opens with the first seniority step
-      s.currency = s.sentences = 1e30;
-      expect(openDepartment(s, 'comedy')).toBe(true);
-      s.departments.push('tragedy');
-      expect(posts(s).map((p) => [p.id, p.have, p.max, p.blocked])).toEqual([
-        ['comedy', 1, departmentRules.maxTypists, ''],
-        ['tragedy', 0, departmentRules.maxTypists, 'room needed'],
-      ]);
-      const room = genreRoom(s, 'tragedy');
-      const post = posts(s).find((p) => p.id === 'tragedy')!;
-      expect(postCost(s, post)).toBe(nextMonkeyCost(s, 'tragedy'));
-      expect(hireFor(s, post)).toBe(true);
-      expect(postOf(s, s.monkeys[1])).toBe('tragedy');
-      expect(moveMonkeyTo(s, 1, 'tragedy')).toBe(false); // already there
-      expect(moveMonkeyTo(s, 1, 'comedy')).toBe(true);
-      expect(roomDesks(s, room)).toHaveLength(0);
-      expect(roomDesks(s, s.office[0])).toHaveLength(2);
-      // A monkey takes its own desk along; everyone else stays at theirs, and it sits at the one it brought.
-      expect(hireFor(s, posts(s).find((p) => p.id === 'comedy')!)).toBe(true);
-      expect(hireFor(s, post)).toBe(true);
-      const seats = s.monkeys.map((_, k) => s.furniture[deskOf(s, k)!]);
-      expect(moveMonkeyTo(s, 1, 'tragedy')).toBe(true);
-      expect(roomDesks(s, s.office[0])).toHaveLength(2);
-      expect(roomDesks(s, room)).toHaveLength(2);
-      expect(s.furniture).not.toContain(seats[1]);
-      expect([0, 2, 3].map((k) => s.furniture[deskOf(s, k)!])).toEqual([seats[0], seats[2], seats[3]]);
-      expect(s.furniture[deskOf(s, 1)!].room).toBe(room.id);
-      s.researchOpen = true;
-      expect(posts(s, false).find((p) => p.id === research.id)?.blocked).toBe('lab needed');
-      expect(posts(s, false).some((p) => p.job === 'managing')).toBe(false); // moves don't offer managers' chairs
-    } finally {
-      setPlays([]);
-    }
   });
 
   it('holds an earned monkey until there is a square for its desk', () => {
@@ -2536,10 +2314,9 @@ describe('doors and hallways', () => {
   it('places each new room apart from rooms of its kind, with a hallway or a door straight in back to the first room', () => {
     const s = startedGame(0);
     s.currency = s.sentences = 1e30;
-    s.departments = ['comedy', 'tragedy', 'history'];
+    s.departments = ['comedy'];
     for (let i = 0; i < 4; i++) expect(buyRoom(s, 'break')).toBe(true);
-    expect(buyRoom(s, 'department', 'tragedy')).toBe(true);
-    expect(buyRoom(s, 'department', 'history')).toBe(true);
+    expect(buyRoom(s, 'office', 'comedy')).toBe(true);
     expect(s.halls.length).toBeGreaterThan(0);
     for (const r of s.office) expect(isConnected(s, r)).toBe(true);
     // Rooms of one kind never share a wall; a break room and a department's room that do have a door between them.
@@ -2584,17 +2361,6 @@ describe('doors and hallways', () => {
     autoConnect(s);
     expect(isConnected(s, lounge)).toBe(true);
 
-    s.departments = ['comedy', 'tragedy'];
-    const room = addRoom(s, 'department', 'tragedy', 3, 3);
-    s.monkeys.push({ ...createMonkey(), department: 'tragedy' });
-    const m = s.monkeys[1];
-    expect(canReachDesk(s, m)).toBe(true);
-    const doors = s.doors.filter((d) => room.cells.some(([x, y]) => x === d.x && y === d.y));
-    s.doors = s.doors.filter((d) => !doors.includes(d));
-    expect(canReachDesk(s, m)).toBe(false);
-    tick(s, 10, rng);
-    expect(m.progress).toBe(0); // it can't get to its desk to type
-    expect(currentSpeed(s, m)).toBe(0);
   });
 
   it('picks a door up out of a wall and puts it in another', () => {
@@ -2712,7 +2478,7 @@ describe('manager speed', () => {
     const s = startedGame(0);
     s.departments = ['comedy'];
     s.monkeys = Array.from({ length: managers.minDepartmentMonkeys + 1 }, createMonkey);
-    s.sentences = 1e9;
+    s.sentences = s.currency = 1e9;
     expect(buyRoom(s, 'office', 'comedy')).toBe(true);
     expect(toggleManager(s, 0)).toBe(true);
     const boss = s.monkeys[0];

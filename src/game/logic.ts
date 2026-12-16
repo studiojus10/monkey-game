@@ -76,6 +76,7 @@ import {
   type Hat,
   type Unlock,
   bank as bankRules,
+  tips as tipRules,
 } from './config';
 import { sellToBank } from './bank';
 import { allGenres, buildPlay, departmentOf, genres, greekLetters, isForeign, playGenres, type Genre, type Play, type PlayData, type Scene } from './plays';
@@ -154,10 +155,11 @@ export function departmentGenres(state: GameState): Genre[] {
   // Called for nearly every letter typed, so it's remembered until departments or the script change.
   const memo = genreMemo.get(state);
   if (memo && unchanged(memo.departments, state.departments) && unchanged(memo.owned, state.owned)) return memo.list.slice();
-  const list = state.departments.filter((g): g is Genre => allGenres.includes(g as Genre));
-  for (const k of state.owned) {
-    const g = plays.get(k.split(':')[0])?.genre;
-    if (g && !list.includes(departmentOf(g))) list.push(departmentOf(g));
+  // One Typing Department per branch (Justin, 2026-12-15): its id is the genre it opened with, whatever its goal's genre.
+  const list = state.departments.filter((g): g is Genre => allGenres.includes(g as Genre)).slice(0, 1);
+  if (list.length === 0) {
+    const g = plays.get(state.goal || (state.owned[0] ?? '').split(':')[0])?.genre;
+    if (g) list.push(departmentOf(g));
   }
   genreMemo.set(state, { departments: snapshot(state.departments), owned: snapshot(state.owned), list });
   return list.slice();
@@ -195,6 +197,7 @@ export function nextDepartmentAt(state: GameState): number {
 
 /** Genres you could open a department for next: the play genres first, the Sonnets last. */
 export function departmentChoices(state: GameState): Genre[] {
+  if (departmentGenres(state).length > 0) return []; // one Typing Department per branch (Justin, 2026-12-15)
   const unopened = genresWithPlays().filter((g) => !departmentGenres(state).includes(g));
   const plays = unopened.filter((g) => playGenres.includes(g));
   return plays.length > 0 ? plays : unopened;
@@ -273,7 +276,7 @@ export function levelFactor(m: MonkeyState): number {
 /** A monkey's title: its rank (one per seniority step) and its job (Senior Typist, Lead Researcher, Head Recruiter...). */
 export function jobTitle(m: MonkeyState): string {
   if (m.manager) return 'Manager';
-  if (isBranchManager(m)) return 'Branch manager';
+  if (isBranchManager(m)) return 'Regional manager';
   const job = isResearcher(m) ? 'Researcher' : isHR(m) ? (hr.roles.find((r) => r.id === hrRole(m))?.name ?? 'Recruiter') : isMarketer(m) ? 'Marketer' : isCodebreaker(m) ? 'Codebreaker' : isClerk(m) ? (accountingRules.duties.find((d) => d.id === m.duty)?.name ?? 'Clerk') : isRecorder(m) ? 'Records clerk' : 'Typist';
   const rank = seniorityRules.ranks[Math.min(m.seniority, seniorityRules.ranks.length - 1)];
   return rank ? `${rank} ${job.charAt(0).toLowerCase() === job.charAt(0) ? job : job.charAt(0).toLowerCase() + job.slice(1)}`.replace(/^(\w+) (\w)/, (_, r: string, c: string) => `${r} ${c.toUpperCase()}`) : job;
@@ -418,7 +421,7 @@ export function sectionPrice(state: GameState, play: Play): number {
  */
 export function buySection(state: GameState, playId: string): boolean {
   const play = plays.get(playId);
-  if (!play || state.owned.length === 0 || !departmentGenres(state).includes(departmentOf(play.genre))) return false;
+  if (!play || state.owned.length === 0) return false; // any text: the one Typing Department types whichever is its goal
   const price = sectionPrice(state, play);
   if (price === 0 || state.lines < price) return false;
   state.lines -= price;
@@ -1454,7 +1457,39 @@ function alphabet(state: GameState, genre: Genre | undefined): string[] {
 
 /** The genre a department types now: the Greek department's language once it can type Latin too (see switchClassical), else its own. */
 export function textGenre(state: GameState, department: Genre | undefined): Genre | undefined {
-  return department === 'greek' && latinUnlocked(state) ? state.classical : department;
+  const goal = department && plays.get(state.goal);
+  return goal ? goal.genre : department;
+}
+
+/** The text the branch's Typing Department types (Justin, 2026-12-15): one goal at a time. */
+export function goalText(state: GameState): Play | undefined {
+  return plays.get(state.goal);
+}
+
+/** Whether every line of the goal is written (or there's none), so another text can be the goal. */
+export function goalDone(state: GameState): boolean {
+  const goal = goalText(state);
+  return !goal || state.playsDone.includes(goal.id) || (state.completed[goal.id] ?? []).length >= goal.lines.length;
+}
+
+/** Why text `id` can't be made the goal ('' if it can): owned, not the goal already, and the goal is finished first. */
+export function goalBlocker(state: GameState, id: string): string {
+  const play = plays.get(id);
+  if (!play) return 'no such text';
+  if (state.goal === id) return 'already the goal';
+  if (!play.scenes.every((sc) => ownsScene(state, id, sc))) return 'not owned';
+  if (!goalDone(state)) return `finish ${goalText(state)!.title} first`;
+  return '';
+}
+
+/** Makes text `id` the Typing Department's goal: its slots and its manager's line start over on the new text. */
+export function setGoal(state: GameState, id: string): boolean {
+  if (goalBlocker(state, id)) return false;
+  state.goal = id;
+  state.slots = state.slots.map((x) => ({ ...x, word: '', on: false }));
+  for (const m of state.monkeys) if (m.manager && !isStaff(m)) m.target = null;
+  announce(state, `The Typing Department turns to ${plays.get(id)!.title}.`);
+  return true;
 }
 
 /** Unwritten lines of a play that you own, with every letter they need, shortest first. */
@@ -1476,13 +1511,13 @@ let ownedCache = new Map<string, { key: string; byLetters: Map<string, Pin[]>; w
 
 function ownedLines(state: GameState, department: Genre | undefined): { byLetters: Map<string, Pin[]>; words: string[] } {
   const genre = textGenre(state, department);
-  const key = state.owned.join('|');
+  const key = state.goal + '#' + state.owned.join('|');
   let entry = ownedCache.get(genre ?? '');
   if (entry?.key !== key) {
     const byLetters = new Map<string, Pin[]>();
     const words = new Set<string>();
     for (const play of plays.values()) {
-      if (play.genre !== genre) continue;
+      if (state.goal ? play.id !== state.goal : play.genre !== genre) continue; // only the goal is typed (Justin, 2026-12-15)
       for (const sc of play.scenes) {
         if (!ownsScene(state, play.id, sc)) continue;
         for (const index of sc.lines) {
@@ -1514,8 +1549,8 @@ export function dictionaryFor(state: GameState, department = departmentGenres(st
   let entry = cached.get(genre ?? '');
   // Checking the snapshots first skips building the key on almost every letter.
   const letters = lettersFor(state, genre); // a foreign text's alphabet grows a letter at a time
-  if (entry && unchanged(entry.letters, letters) && unchanged(entry.owned, state.owned)) return entry.dict;
-  const key = [...letters].sort().join('') + '|' + state.owned.join('|');
+  if (entry && entry.key.includes(`|${state.goal}|`) && unchanged(entry.letters, letters) && unchanged(entry.owned, state.owned)) return entry.dict;
+  const key = [...letters].sort().join('') + '|' + state.goal + '|' + state.owned.join('|');
   if (entry?.key !== key) {
     // A foreign text scores only its own words.
     const words = [...(isForeign(genre) ? [] : wordList), ...ownedLines(state, genre).words].filter((w) => !isOneLetterRun(w));
@@ -2660,6 +2695,7 @@ export function deliverManuscript(state: GameState, rng: Rng = Math.random): boo
   if (!play || !openDepartment(state, play.genre)) return false;
   state.owned.push(play.id);
   state.completed[play.id] ??= [];
+  state.goal = play.id;
   state.manuscript = play.id;
   state.manuscriptNote = true;
   announce(state, `A manuscript came through the mail slot: ${play.title}. [p] to read it.`);
@@ -2859,6 +2895,7 @@ function checkMilestones(state: GameState, play: Play, index: number): void {
   if (play.scenes.every(finished) && !state.playsDone.includes(play.id)) {
     state.playsDone.push(play.id);
     state.lastMilestone = { kind: 'play', play: play.id, act: 0, scene: 0, sentences: 0, bonus: 0 };
+    if (play.id === state.goal) announce(state, `${play.title} is finished: choose the Typing Department's next goal on the Texts page.`);
   }
 }
 
@@ -3068,7 +3105,7 @@ export function branchManager(state: GameState): MonkeyState | undefined {
  * are built. A branch has one branch manager.
  */
 export function branchChairBlocker(state: GameState): string {
-  if (branchManager(state)) return 'has a branch manager';
+  if (branchManager(state)) return 'has a regional manager';
   const unopened = departmentChoices(state);
   if (unopened.length > 0 || departmentGenres(state).length === 0) return 'every department open first';
   for (const g of departmentGenres(state)) {
@@ -3085,7 +3122,7 @@ export function branchChairBlocker(state: GameState): string {
 export function noteBranchChair(state: GameState): void {
   if (state.bankOpen || branchChairBlocker(state)) return;
   state.bankOpen = true;
-  announce(state, 'The office runs itself now. A branch manager could take it over, and the Bank is open: new branches cost credits.');
+  announce(state, 'The office runs itself now. A regional manager could take it over, and the Bank is open: new branches cost credits.');
 }
 
 /** Why manager `index` can't be promoted to branch manager ('' if it can): the chair is open and it has the manager upgrades (branches.chair.managerLevels). */
@@ -3105,6 +3142,20 @@ export function branchPromoteBlocker(state: GameState, index: number): string {
  */
 export function promoteToBranchManager(state: GameState, index: number): boolean {
   if (branchPromoteBlocker(state, index)) return false;
+  takeBranchChair(state, index);
+  return true;
+}
+
+/** Why manager `index` can't take over from a regional manager who leaves to open a new branch ('' if it can): it needs the manager upgrades (branches.chair.managerLevels). */
+export function successorBlocker(state: GameState, index: number): string {
+  const m = state.monkeys[index];
+  if (!m || !isTypingManager(m) || isTemp(m)) return 'not a manager';
+  const need = branchRules.chair.managerLevels;
+  return m.managerLevel >= need ? '' : `needs ${need} manager upgrades`;
+}
+
+/** Puts manager `index` in the regional manager's chair, no questions asked (see promoteToBranchManager). */
+export function takeBranchChair(state: GameState, index: number): void {
   const m = state.monkeys[index];
   stepDown(state, m);
   m.department = branchRules.id;
@@ -3112,7 +3163,6 @@ export function promoteToBranchManager(state: GameState, index: number): boolean
   m.level = 0;
   state.branchWait = branchRules.actionSeconds;
   manage(state);
-  return true;
 }
 
 /** Points multiplier from a monkey's department manager: x1 plus bonusPerLevel per upgrade. */
@@ -3131,15 +3181,15 @@ export function sentenceBase(boss: MonkeyState): number {
   return 1 + managers.sentencePerLevel * boss.managerLevel * managerFade(boss);
 }
 
-/** Sentences price of a manager's next Manager level: grows with its department's size and each level. */
+/** Bananas price of a manager's next Manager level: grows with its department's size and each level. */
 export function managerUpgradeCost(state: GameState, m: MonkeyState): number {
   const team = isStaff(m) ? staffMembers(state, m.department).length : departmentMonkeys(state, monkeyGenre(state, m)).length;
-  const each = isStaff(m) ? staffManagers.sentencesPerMonkey : managers.sentencesPerMonkey;
+  const each = isStaff(m) ? staffManagers.bananasPerMonkey : managers.bananasPerMonkey;
   return Math.ceil(each * team * Math.pow(managers.upgradeCostGrowth, m.managerLevel));
 }
 
 /**
- * Raises a manager's Manager level with Sentences (Justin, 2026-12-04: "one
+ * Raises a manager's Manager level with Bananas (Sentences until 2026-12-15) (Justin, 2026-12-04: "one
  * upgrade that did both the bonus and the word slot"): a typing manager's
  * department's bananas and Sentences, how quickly it changes slots, and at
  * the levels slotsAtLevel says, one more word slot; a staff manager's
@@ -3149,8 +3199,8 @@ export function upgradeManager(state: GameState, index: number): boolean {
   const m = state.monkeys[index];
   if (!m?.manager || isTemp(m)) return false;
   const cost = managerUpgradeCost(state, m);
-  if (state.sentences < cost) return false;
-  state.sentences -= cost;
+  if (state.currency < cost) return false;
+  state.currency -= cost;
   m.managerLevel++;
   if (!isStaff(m)) {
     const genre = monkeyGenre(state, m);
@@ -3441,6 +3491,7 @@ export function tick(state: GameState, seconds: number, rng: Rng = Math.random, 
   for (const m of state.monkeys) m.worked += seconds;
   noteManagerChairs(state);
   noteBranchChair(state);
+  noteTips(state);
   endTemps(state, seconds);
   for (const m of state.monkeys) m.petHappiness = Math.max(0, m.petHappiness - (petting.fadePerMinute * seconds) / 60);
   manage(state, shiftPhase('day', state.clock).kind === 'work' ? seconds : 0, rng); // managers rest on the day shift's breaks
@@ -3543,8 +3594,11 @@ function foreignValue(state: GameState, lang: string, what: string): number {
   if (what === 'letters') return foreignLetters(state, lang).length;
   if (what === 'words') return (vocabulary.get(lang) ?? []).filter((w) => (state.stats.words[w] ?? 0) > 0).length;
   if (what === 'lines') return [...plays.values()].filter((p) => p.genre === lang).reduce((n, p) => n + (state.completed[p.id]?.length ?? 0), 0);
-  const dept = departmentOf(lang as Genre);
-  const team = state.monkeys.filter((m) => isTypist(m) && !isTemp(m) && monkeyGenre(state, m) === dept);
+  // The Typing Department counts while its goal is in this language (Justin, 2026-12-15: one department per branch).
+  const typing = departmentGenres(state)[0];
+  const goalLang = textGenre(state, typing);
+  const dept = goalLang && departmentOf(goalLang) === departmentOf(lang as Genre) ? typing : undefined;
+  const team = dept ? state.monkeys.filter((m) => isTypist(m) && !isTemp(m) && monkeyGenre(state, m) === dept) : [];
   const texts = [...plays.values()].filter((p) => p.genre === lang).map((p) => p.id);
   switch (what) {
     case 'typists': return team.length;
@@ -3670,7 +3724,7 @@ export function researchers(state: GameState): number[] {
 
 /** Whether an R&D lab can be built on the office map: a manager has been hired and there's no lab yet. Building it opens R&D. */
 export function canBuildLab(state: GameState): boolean {
-  return !labRoom(state) && state.monkeys.some((m) => m.manager);
+  return !labRoom(state) && (state.opensAll || state.monkeys.some((m) => m.manager));
 }
 
 /** Whether the research that opens a staff department is done (see research.projects' opens). */
@@ -4019,8 +4073,7 @@ export function unlockGreek(state: GameState): boolean {
   if (!play || !scrollFound(state) || state.owned.some((k) => k.startsWith(`${play.id}:`))) return false;
   for (const sc of play.scenes) state.owned.push(`${play.id}:${sc.key}`);
   state.completed[play.id] ??= [];
-  if (!state.departments.includes('greek')) state.departments.push('greek');
-  announce(state, `The scroll is in Greek: a Greek department opened to type and translate it.`);
+  announce(state, `The scroll is in Greek: the Typing Department can make it its goal (Texts) once its text is finished.`);
   return true;
 }
 
@@ -4423,8 +4476,8 @@ export function deliverTelegrams(state: GameState, seconds: number, rng: Rng = M
     state.telegramWait = Math.max(0, state.telegramWait - seconds);
     if (state.telegramWait > 0) return false;
   } else {
-    const all = genresWithPlays();
-    if (all.length === 0 || !all.every((g) => state.safes[g]?.open)) return false;
+    const found = Object.values(state.safes); // one Typing Department, one manager's office, one safe (Justin, 2026-12-15)
+    if (found.length === 0 || !found.every((x) => x.open) || officesWithoutSafe(state).length > 0) return false;
   }
   const n = state.telegrams.length;
   state.telegrams.push({ key: randomKey(enigma.leads + n, rng), tested: 0, keyAt: 1 + Math.floor(rng() * telegramSettings(n)), read: false });
@@ -4444,7 +4497,7 @@ export function marketers(state: GameState): number[] {
 
 /** Whether Marketing's office can be built on the office map: a Folio has been published (Justin, 2026-12-03) and there's no Marketing office yet. */
 export function canBuildMarketing(state: GameState): boolean {
-  return !marketingRoom(state) && state.published.length > 0;
+  return !marketingRoom(state) && (state.opensAll || state.published.length > 0);
 }
 
 /** Whether a play can be published as a Folio: every line of it written, and not published yet. */
@@ -5353,13 +5406,10 @@ export function latinUnlocked(state: GameState): boolean {
 export function unlockLatin(state: GameState): boolean {
   const play = plays.get(translation.latinText);
   if (!play || !libraryRoom(state) || latinUnlocked(state)) return false;
-  const opened = state.departments.includes('greek');
   for (const sc of play.scenes) state.owned.push(`${play.id}:${sc.key}`);
   state.completed[play.id] ??= [];
-  if (!opened) state.departments.push('greek');
   if (!state.shelved.includes(play.id)) state.shelved.push(play.id);
-  announce(state, `A book in Latin was waiting on the ${library.name}'s first shelf: ${play.title}.`);
-  announce(state, opened ? 'The Greek department is now the Classical department: it can type Latin too (Staff store).' : 'A Classical department opened to type it: build its room on the office map.');
+  announce(state, `A book in Latin was waiting on the ${library.name}'s first shelf: ${play.title}. The Typing Department can make it its goal.`);
   return true;
 }
 
@@ -5476,4 +5526,31 @@ export function recordChain(state: GameState, words: readonly string[], found = 
       shelveBooks(state);
     }
   }
+}
+
+/** Whether a tutorial tip's moment has come (see tips in config.ts). */
+function tipDue(state: GameState, id: string): boolean {
+  switch (id) {
+    case 'office': return state.monkeys.length >= 2;
+    case 'monkeys': return state.monkeys.length >= 3;
+    case 'manager': return state.managerChairs.length > 0;
+    case 'lab': return canBuildLab(state);
+    case 'hr': return canBuildHR(state);
+    case 'accounting': return canBuildAccounting(state);
+    case 'marketing': return canBuildMarketing(state);
+    case 'codebreaking': return canBuildCodebreaking(state);
+    case 'library': return canBuildLibrary(state);
+    case 'goal': return !!state.goal && state.playsDone.includes(state.goal);
+    case 'bank': return state.bankOpen;
+    default: return false;
+  }
+}
+
+/** Shows the first tutorial tip whose moment has come and that hasn't been shown (Justin, 2026-12-15), one at a time. */
+export function noteTips(state: GameState): void {
+  if (state.tip || !state.settings.tips) return;
+  const next = tipRules.find((t) => !state.tipsSeen.includes(t.id) && tipDue(state, t.id));
+  if (!next) return;
+  state.tip = next.id;
+  state.tipsSeen.push(next.id);
 }

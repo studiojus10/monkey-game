@@ -16,6 +16,11 @@ import { fileURLToPath } from 'node:url';
 import * as config from '../src/game/config';
 import { hats, monkeyShop, sentenceRules, departmentRules, furnitureKinds, typewriterKeys, managers } from '../src/game/config';
 import {
+  canBuildLab,
+  takeApplicant,
+  researchList,
+  researchBlocker,
+  startResearch,
   availablePlays,
   buyTraining,
   buyFasterTyping,
@@ -90,7 +95,7 @@ if (process.env.SIM_MONKEY_GROWTH) monkeyShop.costGrowth = Number(process.env.SI
 // Letters a second simulated one by one (the game itself does maxSimulatedLettersPerSecond;
 // fewer runs faster, but Lines and Sentences, which need real letters, come slower): SIM_CAP=4000
 const simCap = Number(process.env.SIM_CAP ?? 300);
-// ...or any number in config.ts: SIM_SET='wordSlots.baseCost=2,managers.sentencesPerMonkey=20'
+// ...or any number in config.ts: SIM_SET='wordSlots.baseCost=2,managers.bananasPerMonkey=2e6'
 for (const pair of (process.env.SIM_SET ?? '').split(',').filter(Boolean)) {
   const [path, value] = pair.split('=');
   const keys = path.split('.');
@@ -177,6 +182,13 @@ function shop(): void {
       if (!savingForManager && (g ? s.currency >= nextMonkeyCost(s, g) && buyMonkey(s, g) : s.currency >= nextMonkeyCost(s) && buyMonkey(s))) bought = true;
     }
     while (s.unassignedMonkeys > 0 && assignMonkey(s, departmentsWithRoom(s)[0])) bought = true;
+    // R&D, as a player would: the lab once it can be built (its first researcher comes free), then any project
+    // its team can start, cheapest first (key packs are free).
+    if (canBuildLab(s) && s.sentences >= roomCost(s, 'lab') * 2 && buyRoom(s, 'lab')) bought = true;
+    if (s.applicants.length > 0 && takeApplicant(s, 0)) bought = true;
+    for (const p of [...researchList(s)].sort((x, y) => x.cost - y.cost)) {
+      if (!researchBlocker(s, p) && s.currency >= p.cost * 2 && startResearch(s, p.id)) bought = true;
+    }
     // Training with Sentences: the least-trained typist first.
     const trainee = s.monkeys.map((_, i) => i).filter((i) => !s.monkeys[i].manager).sort((a, b) => s.monkeys[a].training - s.monkeys[b].training)[0];
     if (trainee !== undefined && s.sentences >= trainingCost(s.monkeys[trainee].training) && buyTraining(s, trainee)) bought = true;
@@ -187,9 +199,9 @@ function shop(): void {
       .filter((x) => x.price > 0)
       .sort((a, b) => a.price - b.price);
     if (buyable[0] && s.lines >= buyable[0].price * 2 && buySection(s, buyable[0].p.id)) bought = true;
-    // Manager upgrades with spare Sentences.
+    // Manager upgrades with spare Bananas.
     for (const i of s.monkeys.flatMap((m, k) => (m.manager ? [k] : []))) {
-      if (s.sentences >= managerUpgradeCost(s, s.monkeys[i]) * 2 && upgradeManager(s, i)) bought = true;
+      if (s.currency >= managerUpgradeCost(s, s.monkeys[i]) * 2 && upgradeManager(s, i)) bought = true;
     }
     // Word slots come with manager levels; typewriter keys come on their own.
     // A little furniture with spare points, and better hats with spare Sentences.
@@ -239,6 +251,7 @@ while (t < end) {
   for (const n of [1, 5, 20]) if (s.scenesDone.length >= n) mark(`${n} scenes finished`, t);
   for (const n of [1, 3]) if (s.actsDone.length >= n) mark(`${n} acts finished`, t);
   if (s.playsDone.length >= 1) mark('first play finished', t);
+  for (const id of s.researched) mark(`researched ${id}`, t);
   for (const n of [1, 3, 5, 10]) if (s.keys.length >= n) mark(`${n} typewriter keys`, t);
   if (s.slots.length >= 1) mark('first word slot', t);
   for (const w of [4, 6, 8]) if (s.stats.longestWord.length >= w) mark(`first ${w}-letter word`, t);

@@ -18,12 +18,12 @@ import {
   departmentGenres,
   keyboard,
   latinUnlocked,
-  switchClassical,
+  setGoal,
   textGenre,
   managerLine,
   buySection,
 } from '../src/game/logic';
-import { departmentName, renderScreen } from '../src/cli/screen';
+import { renderScreen } from '../src/cli/screen';
 import { deserialize, serialize } from '../src/game/save';
 import { startedGame } from './start';
 import { renderBook, renderLibrary } from '../src/cli/library';
@@ -118,59 +118,44 @@ describe('the Library', () => {
 });
 
 describe('saves', () => {
-  it('keep the Greek department and Greek words', () => {
+  it('keep Greek words', () => {
     const s = started();
-    s.departments.push('greek');
     s.stats.longestWord = 'ΑΡΧΗ';
     const back = deserialize(serialize(s))!;
-    expect(back.departments).toContain('greek');
     expect(back.stats.longestWord).toBe('ΑΡΧΗ');
   });
+
 });
 
 describe('the Latin book', () => {
   const natura = { id: 'natura', title: 'Cicero, De natura deorum', genre: 'latin' as const, lines: [[1, 1, '', 'Cum multae res in philosophia'] as [number, number, string, string]], english: ['There are many things in philosophy'] };
   const scroll = { id: 'metaphysics-1-4', title: 'Scroll', genre: 'greek' as const, lines: [[1, 4, '', 'ΟΥΚ ΑΛΛΑ'] as [number, number, string, string]] };
 
-  it('waits on the Library\'s first shelf and makes the Greek department the Classical department', () => {
+  it('waits on the Library\'s first shelf, a text the Typing Department can make its goal (Justin, 2026-12-15)', () => {
     const s = started();
     setPlays([play('a'), natura, scroll]);
-    s.departments.push('greek');
     s.playsDone.push('a');
-    expect(departmentName(s, 'greek')).toBe('Greek');
     buyRoom(s, 'library');
     expect(latinUnlocked(s)).toBe(true);
     expect(s.shelved).toEqual(['a', 'natura']);
-    expect(departmentName(s, 'greek')).toBe('Classical');
-    expect(departmentGenres(s)).not.toContain('latin');
-    expect(s.lately.news.map((n) => n.text).join(' ')).toContain('Classical department');
+    expect(departmentGenres(s)).toHaveLength(1);
+    expect(s.lately.news.map((n) => n.text).join(' ')).toContain('make it its goal');
     expect(plain(renderScreen(s, '', null, 120))).toContain('De natura deorum');
   });
 
-  it('types Greek until switched to Latin, with Latin letters and lines', () => {
+  it('is typed in Latin letters once it is the goal', () => {
     const s = started();
     setPlays([play('a'), natura, scroll]);
-    s.owned.push('metaphysics-1-4:1.4');
-    s.departments.push('greek');
+    s.goal = 'a';
     s.playsDone.push('a');
     s.foreignLetters = { greek: [...codebreaking.order.greek], latin: [...codebreaking.order.latin] }; // every letter known
     buyRoom(s, 'library');
-    expect(textGenre(s, 'greek')).toBe('greek');
-    expect(managerLine(s, 'greek')?.play).toBe('metaphysics-1-4');
-    expect(switchClassical(s)).toBe(true);
-    expect(textGenre(s, 'greek')).toBe('latin');
-    expect(keyboard(s, 'greek').map((k) => k.text)).toContain('P');
-    expect(keyboard(s, 'greek').map((k) => k.text)).not.toContain('Α');
-    expect(managerLine(s, 'greek')?.play).toBe('natura');
+    const dept = departmentGenres(s)[0];
+    expect(setGoal(s, 'natura')).toBe(true);
+    expect(textGenre(s, dept)).toBe('latin');
+    expect(keyboard(s, dept).map((k) => k.text)).toContain('P');
+    expect(keyboard(s, dept).map((k) => k.text)).not.toContain('Α');
+    expect(managerLine(s, dept)?.play).toBe('natura');
     expect(buySection(s, 'natura')).toBe(false); // already owned
-  });
-
-  it('opens the Classical department itself when there is no Greek department yet', () => {
-    const s = started();
-    setPlays([play('a'), natura, scroll]);
-    s.playsDone.push('a');
-    buyRoom(s, 'library');
-    expect(s.departments).toContain('greek');
-    expect(departmentName(s, 'greek')).toBe('Classical');
   });
 });

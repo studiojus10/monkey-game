@@ -25,7 +25,6 @@ import {
   safeAt,
   storeFurniture,
   deliverTelegrams,
-  genresWithPlays,
   projectsLeft,
   telegramCipher,
   telegramSettings,
@@ -33,12 +32,13 @@ import {
   unreadTelegram,
   setPlays,
   unlockGreek,
-  departmentGenres,
   getPlay,
   ownsScene,
   keyboard,
   dictionaryFor,
   typeLetter,
+  addRoom,
+  setGoal,
 } from '../src/game/logic';
 import { deserialize, serialize } from '../src/game/save';
 import { createMonkey, type GameState } from '../src/game/state';
@@ -60,9 +60,8 @@ function offices(): GameState {
   s.departments = ['comedy', 'tragedy'];
   s.monkeys[0].department = 'comedy';
   s.currency = s.sentences = 1e15;
-  expect(buyRoom(s, 'department', 'tragedy')).toBe(true);
   expect(buyRoom(s, 'office', 'comedy')).toBe(true);
-  expect(buyRoom(s, 'office', 'tragedy')).toBe(true);
+  addRoom(s, 'office', 'tragedy', 2, 2); // a second manager's office (old saves; a branch has one Typing Department now)
   expect(buyFurniture(s, 'safe', 'office')).toBe(true);
   expect(buyFurniture(s, 'safe', 'office')).toBe(true);
   return s;
@@ -141,18 +140,19 @@ describe('safes', () => {
     // The Texts page's Codes tab lists each safe with its combination once cracked.
     expect(textsTabs(s)).toContain('codes');
     const codes = plainText(renderContents(s, null, 0, '', 0, 'codes'));
-    expect(codes).toContain(`Comedies safe  ${s.safes.comedy.combo}`);
+    expect(codes).toContain(`Typing safe  ${s.safes.comedy.combo}`);
     expect(codes).toContain(s.safes.tragedy.combo);
     expect(codebreakTargets(s)).toEqual([]);
     s.monkeys.push({ ...createMonkey(), department: codebreaking.id });
     expect(codebreakers(s)).toEqual([1, 2]);
   });
 
-  it('open the Greek department with the scroll, whose monkeys type Greek that turns into English', () => {
+  it('give the Typing Department the scroll to make its goal: it types Greek that turns into English', () => {
     const text = JSON.parse(readFileSync('data/plays/metaphysics-1-4.json', 'utf8')) as PlayData;
     setPlays([text]);
     try {
       const s = offices();
+      const play0 = getPlay(translation.firstText)!;
       findSafe(s, safeIn(s, 'comedy'));
       s.researched.push('dept-codebreaking'); // R&D opens it
       buyRoom(s, 'codebreaking');
@@ -162,7 +162,7 @@ describe('safes', () => {
       expect(scrollFound(s)).toBe(true);
       expect(unlockGreek(s)).toBe(true);
       expect(unlockGreek(s)).toBe(false);
-      expect(departmentGenres(s)).toContain('greek');
+      expect(setGoal(s, play0.id)).toBe(true); // the Typing Department's goal
       const play = getPlay(translation.firstText)!;
       expect(play.scenes.every((sc) => ownsScene(s, play.id, sc))).toBe(true);
       // Greek monkeys start with two Greek letters (Justin, 2026-12-05); more come one at a time.
@@ -224,7 +224,6 @@ function telegramsCome() {
   expect(buyRoom(s, 'codebreaking')).toBe(true);
   expect(hireCodebreaker(s)).toBe(true);
   expect(deliverTelegrams(s, 1)).toBe(false); // not while a safe is locked
-  expect(genresWithPlays()).toEqual(['comedy', 'tragedy']);
   findSafe(s, safeIn(s, 'tragedy'));
   crackSafes(s, 1e9, () => 0);
   crackSafes(s, 1e9, () => 0);

@@ -1,5 +1,6 @@
-import { codebreaking, codeMessages as codeMessageRules, fanMail as fanMailRules, managers, accounting, accountingTraits, branches as branchRules, desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
-import { earlyShopKeys, furnishOffice, slotCost } from './logic';
+import { tips as tipRules, codebreaking, codeMessages as codeMessageRules, fanMail as fanMailRules, managers, accounting, accountingTraits, branches as branchRules, desk, folio, managerOffice, office as officeRules, furnitureKinds, hatColors, hats, hr, monkeyStats, petting, research, traits, typing, workday } from './config';
+import { earlyShopKeys, furnishOffice, getPlay, slotCost } from './logic';
+import { departmentOf } from './plays';
 import { addWindow, layOutOffice, tidyDoors } from './layout';
 import { branchKeys, monkeyNameFor, createInitialState, createMonkey, type CodeMessage, type Door, type FanMail, type FanSender, type GameState, type MonkeyState, type Pin, type Room, type SafeState, type TelegramState, type Stats, type WeekStats } from './state';
 
@@ -559,6 +560,10 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       furniture: (Array.isArray(s.furniture) ? s.furniture : [])
         .filter((f) => f && (f.kind === desk.id || furnitureKinds.some((k) => k.id === f.kind)) && typeof f.room === 'string' && Number.isInteger(f.x) && Number.isInteger(f.y))
         .map((f) => ({ kind: f.kind, room: f.room, x: f.x, y: f.y, ...(f.turned === true ? { turned: true } : {}) })),
+      goal: typeof s.goal === 'string' ? s.goal : '',
+      opensAll: s.opensAll === true,
+      tipsSeen: strings(s.tipsSeen),
+      tip: typeof s.tip === 'string' && tipRules.some((t) => t.id === s.tip) ? s.tip : '',
       departments: strings(s.departments).filter((g) => ['comedy', 'history', 'tragedy', 'sonnet', 'greek'].includes(g)),
       owned: oldPlay ? [oldPlay] : strings(s.owned),
       completed,
@@ -608,6 +613,7 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
         scientific: s.settings?.scientific === true,
         screenAtTop: s.settings?.screenAtTop === true,
         mouse: s.settings?.mouse !== false,
+        tips: s.settings?.tips !== false,
       },
       stats,
       achievements: strings(s.achievements),
@@ -661,6 +667,13 @@ export function deserialize(raw: string | null, now = Date.now()): GameState {
       const whole = deserialize(JSON.stringify({ version: SAVE_VERSION, state: { ...s, ...(b.fields as object), branches: [] } }), now);
       state.branches.push({ name: b.name, fields: Object.fromEntries(branchKeys.map((k) => [k, whole[k]])) as Partial<GameState>, ranUntil: num(b.ranUntil, now) });
     }
+    // Saves from before one Typing Department (Justin, 2026-12-15): the first department's first unfinished text is the goal.
+    if (!state.goal && state.departments.length > 0) {
+      const ids = [...new Set(state.owned.map((k) => k.split(':')[0]))];
+      const inFirst = (id: string) => { const g = getPlay(id)?.genre; return !!g && departmentOf(g) === state.departments[0]; };
+      state.goal = ids.find((id) => inFirst(id) && !state.playsDone.includes(id)) ?? ids.find(inFirst) ?? ids[0] ?? '';
+    }
+    state.departments = state.departments.slice(0, 1);
     // Saves from before rooms get an office that seats their monkeys.
     if (state.office.length === 0) furnishOffice(state);
     // Saves from before hallways had each room on its own grid: lay them out and connect them.

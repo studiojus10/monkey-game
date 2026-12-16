@@ -278,6 +278,10 @@ export interface GameState {
   candidatesIn: number; // seconds until HR draws a new list of candidates (0: at the next tick)
   squaresBought: number; // squares added to rooms, which raises the price of the next
   furniture: Furniture[]; // pieces bought, where they stand
+  tipsSeen: string[]; // tutorial tips shown (see tips in config.ts), company-wide
+  tip: string; // the tip showing now, until closed ('' for none)
+  opensAll: boolean; // a branch opened from another (Justin, 2026-12-15): every department can be built from the start, the rooms' rising price the only limit
+  goal: string; // the text the branch's one Typing Department types (Justin, 2026-12-15); '' before the first
   departments: string[]; // genres with a department, in the order opened: the first at the start, more as monkeys grow
   owned: string[]; // script bought: "play", "play:act" or "play:act.scene"; empty until the free starter scene
   completed: Record<string, number[]>; // play id -> completed line indices
@@ -341,11 +345,12 @@ export interface Settings {
   scientific: boolean; // big numbers as 1.23e45 instead of short names
   mouse: boolean; // clicks and the scroll wheel work (on by default); off lets the terminal select text
   screenAtTop: boolean; // the game sits at the top of the terminal; off (the default) keeps it at the bottom
+  tips: boolean; // tutorial tips pop up at major unlocks (Justin, 2026-12-15)
   homeDepartment: string; // the department whose monkeys the home screen shows ('' or a closed one: the first)
 }
 
 export function createSettings(): Settings {
-  return { autoPlaceFurniture: true, lightBackground: false, homeDepartment: '', scientific: false, screenAtTop: false, mouse: true };
+  return { autoPlaceFurniture: true, lightBackground: false, homeDepartment: '', scientific: false, screenAtTop: false, mouse: true, tips: true };
 }
 
 /** Lifetime statistics, for the statistics page. They never affect play. */
@@ -451,17 +456,19 @@ export interface BranchRecord {
 }
 
 /**
- * The fields each branch has its own of (Justin, 2026-12-04): its Bananas,
- * office, monkeys and what they work on. Everything else belongs to the
- * whole company: Words, Sentences, Lines, credits, letters, texts and lines
- * written, finished research, the Library's books, the inventory,
- * achievements, stats and options.
+ * The fields the whole company shares (Justin, 2026-12-15): credits and the
+ * Bank, the branches themselves, achievements (and the free letters they
+ * gave), options, the opening, which happens once, and the Library's books
+ * (every office's Library is one). Everything else is
+ * each branch's own (branchKeys): a new branch starts it over, and the
+ * branches left behind keep theirs.
  */
-export const branchKeys = [
-  'currency', 'office', 'halls', 'doors', 'windows', 'researchOpen', 'managerChairs', 'safes', 'codebreakFocus', 'codebreakQueue', 'codeMessage', 'codeMessages', 'messageWait', 'telegrams', 'telegramWait',
-  'researching', 'researchQueue', 'fanMail', 'researchersHired', 'candidates', 'temps', 'bananaRate', 'applicants', 'applicantsFor', 'freeHires', 'candidatesIn',
-  'squaresBought', 'furniture', 'departments', 'pinned', 'lastLine', 'slots', 'monkeys', 'monkeysBought', 'unassignedMonkeys', 'lastWord',
-  'lastWordPoints', 'lately', 'clock', 'payroll', 'rent', 'night', 'branchWait', 'branchAuto',
+export const companyKeys = [
+  'introSeen', 'player', 'playerPresses', 'newspaper', 'newspaperNote', 'manuscriptNote', 'manuscript',
+  'settings', 'achievements', 'letterGifts', 'credits', 'bankOpen', 'interestLevel',
+  'tipsSeen', 'tip', // tips are learned once
+  'shelved', 'galleries', 'recordBooks', 'recordDraft', // the Library connects every office (Justin, 2026-12-15)
+  'branchName', 'branches', 'branchesOpened', 'lastSaved',
 ] as const satisfies readonly (keyof GameState)[];
 
 export function createInitialState(now = Date.now()): GameState {
@@ -514,6 +521,10 @@ export function createInitialState(now = Date.now()): GameState {
     candidatesIn: 0,
     squaresBought: 0,
     furniture: [{ kind: 'desk', room: 'r1', x: 0, y: 0 }],
+    tipsSeen: [],
+    tip: '',
+    opensAll: false,
+    goal: '',
     departments: [],
     owned: [],
     completed: {},
@@ -570,3 +581,6 @@ export function createInitialState(now = Date.now()): GameState {
     lastSaved: now,
   };
 }
+
+/** The fields each branch has its own of: every field but the company's (companyKeys). */
+export const branchKeys: readonly (keyof GameState)[] = (Object.keys(createInitialState(0)) as (keyof GameState)[]).filter((k) => !(companyKeys as readonly string[]).includes(k));

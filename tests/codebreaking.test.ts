@@ -149,16 +149,20 @@ describe('foreign alphabets, a letter at a time (Justin, 2026-12-05 and 2026-12-
     expect(greek).toHaveLength(11);
     for (const [id] of greek) expect(achievements.some((a) => a.id === id && a.group === 'greek'), id).toBe(true);
     const s = startedGame(0);
-    s.departments = ['comedy', 'greek'];
-    s.monkeys.push({ ...createMonkey(), department: 'greek', hat: 'cap', training: 1 }, { ...createMonkey(), department: 'greek', typewriter: 1 });
-    expect(L.achievementValue(s, 'foreign:greek:typists')).toBe(2);
+    L.setPlays([{ id: 'scroll', title: 'Scroll', genre: 'greek', lines: [[1, 1, '', 'ΟΥΚ']] }]);
+    s.departments = ['comedy'];
+    s.monkeys.push({ ...createMonkey(), department: 'comedy', hat: 'cap', training: 1 }, { ...createMonkey(), department: 'comedy', typewriter: 1 });
+    expect(L.achievementValue(s, 'foreign:greek:typists')).toBe(0); // not while the goal is in English
+    s.goal = 'scroll';
+    expect(L.achievementValue(s, 'foreign:greek:typists')).toBe(3);
     expect(L.achievementValue(s, 'foreign:greek:training')).toBe(1);
     expect(L.achievementValue(s, 'foreign:greek:typewriter')).toBe(1);
     expect(L.achievementValue(s, 'foreign:greek:hats')).toBe(0); // not every one yet
-    s.monkeys[2].hat = 'cap';
+    for (const m of s.monkeys) m.hat = 'cap';
     expect(L.achievementValue(s, 'foreign:greek:hats')).toBe(1);
     s.owned.push('generatione:1.1');
     expect(L.achievementValue(s, 'foreign:greek:generatione')).toBe(1);
+    L.setPlays([]);
   });
 
   it("keep a Greek group of achievements hidden until the Greek text turns up", () => {

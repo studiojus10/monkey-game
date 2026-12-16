@@ -133,8 +133,10 @@ export const letterShop = {
   // Then "maybe 10 letters maximum on the first day": early letters cost a bigger share.
   // 2026-12-04 sim (seed 1): 10 letters ~12h, 14 at day 2, 19 day 3, 22 day 4-5, 26 ~5.6 days
   // (before: 13 ~4h, 18 ~33h, 26 ~100h). A price above the short words monkeys can find stalls for days.
-  wordShare: 0.35, // placeholder
-  earlyShare: 0.6, // the share up to earlyLetters letters, falling to wordShare over shareFall more letters
+  // 2026-12-15 (Justin: ~25% faster, then "letters done around 50 hours"): 0.35 / 0.6 before; sim seed 1
+  // (noisy): 22 letters ~26-37h, all 26 ~41-47h.
+  wordShare: 0.21, // placeholder
+  earlyShare: 0.5, // the share up to earlyLetters letters, falling to wordShare over shareFall more letters
   earlyLetters: 10,
   shareFall: 8,
   shortWordLength: 5,
@@ -315,7 +317,7 @@ export const seniority = {
 export const tiers = [
   { name: 'Staff', seniority: 0 },
   { name: 'Manager', seniority: 1 },
-  { name: 'Branch manager', seniority: 1 }, // and branches.chair's needs
+  { name: 'Regional manager', seniority: 1 }, // and branches.chair's needs (called branch manager in the code)
 ];
 
 /**
@@ -363,7 +365,7 @@ export const branches = {
  * payroll). The code still calls the grade `typewriter`.
  */
 export const typing = {
-  baseLettersPerSecond: 0.5,
+  baseLettersPerSecond: 0.625, // 0.5 until 2026-12-15 (Justin: early game ~25% faster)
   speedPerLevel: 1.25,
   upgradeBaseCost: 10,
   upgradeCostGrowth: 1.5,
@@ -736,12 +738,12 @@ export const research = {
     // Departments (Justin, 2026-11-25): R&D opens first, with the first
     // manager; every other staff department's unlock makes its research
     // project show up, and finishing that lets its room be built.
-    { id: 'dept-hr', name: 'Monkey resources', text: 'Opens the Monkey Resources Department.', hours: 8, cost: 10_000_000, opens: 'hr' },
+    { id: 'dept-hr', name: 'Monkey resources', text: 'Opens the Monkey Resources Department.', hours: 6, cost: 5_000_000, opens: 'hr' },
     // Marketing opens with the first Folio published, not research (Justin, 2026-12-03).
     // Accounting is an early/mid game project after Monkey Resources (Justin, 2026-12-04): finishing it opens Accounting (state.accountingOpen).
-    { id: 'dept-accounting', name: 'Accounting', text: 'Opens the Accounting Department.', hours: 12, cost: 100_000_000, opens: 'accounting', after: 'dept-hr', level: 1 },
-    { id: 'dept-codebreaking', name: 'Codebreaking', text: 'Opens the Codebreaking Department.', hours: 12, cost: 1e10, opens: 'codebreaking', needs: 'safe', level: 2 },
-    { id: 'dept-records', name: 'Records', text: 'Opens the Records Department.', hours: 24, cost: 1e12, opens: 'records', needs: 'library', level: 5, team: 2 },
+    { id: 'dept-accounting', name: 'Accounting', text: 'Opens the Accounting Department.', hours: 9, cost: 50_000_000, opens: 'accounting', after: 'dept-hr', level: 1 },
+    { id: 'dept-codebreaking', name: 'Codebreaking', text: 'Opens the Codebreaking Department.', hours: 9, cost: 5e9, opens: 'codebreaking', needs: 'safe', level: 2 },
+    { id: 'dept-records', name: 'Records', text: 'Opens the Records Department.', hours: 18, cost: 5e11, opens: 'records', needs: 'library', level: 5, team: 2 },
     // Typewriter key packs (Justin, 2026-12-04): keys open with the first. No Bananas: time and researchers only.
     { id: 'keys-1', name: 'Key pack: common pairs', text: 'Typewriter keys TH HE IN ER AN RE ON AT ND ST.', hours: 2, cost: 0, keys: 1 },
     { id: 'keys-2', name: 'Key pack: clusters', text: 'Typewriter keys OU QU SH CH ING ION ENT ED ES OR.', hours: 6, cost: 0, keys: 2, after: 'keys-1', level: 1 },
@@ -1606,8 +1608,9 @@ export const managers = {
   // points of every monkey in the manager's department (x1.1, x1.2, ...),
   // sentencePerLevel to its Sentences base and speedPerLevel to its slot
   // speed. Upgrades are expensive, since one upgrades the whole department:
-  // the n-th costs sentencesPerMonkey Sentences per monkey in the department
-  // x upgradeCostGrowth^(n-1). Placeholders.
+  // the n-th costs bananasPerMonkey Bananas per monkey in the department
+  // x upgradeCostGrowth^(n-1) (Justin, 2026-12-15: Bananas, not Sentences, since Sentences dry up once the
+  // alphabet is full and left the word slots out of reach for good). Placeholders.
   bonusPerLevel: 0.25, // x2.5 (Justin, 2026-10-20: with half-size departments, make manager upgrades more lucrative)
   // Sentences (Justin, 2026-10-18): a manager multiplies the Sentences its
   // department's chains pay, like the word combo: x1 plus sentencePerLevel for
@@ -1617,8 +1620,10 @@ export const managers = {
   sentencePerLevel: 0.25,
   sentenceGood: 0.2,
   sentenceBad: 0.1,
-  sentencesPerMonkey: 50,
-  upgradeCostGrowth: 2,
+  bananasPerMonkey: 1_000_000,
+  // Justin 2026-12-15: the first text after about a week. Sim seed 1 (bot, no player): x1.5 38h, x1.6 ~60h,
+  // x1.65 92h, x1.7 125h, x1.8 well past 200h, x2 stalls (the last, longest lines need ~14 slots, level 40).
+  upgradeCostGrowth: 1.75,
   // Managers change their department's word slots one at a time, one change
   // every secondsPerSlot seconds divided by their speed (Justin, 2026-10-16:
   // "they should change the slots one at a time with a certain delay in
@@ -1640,7 +1645,7 @@ export const managers = {
  * Managers of staff departments (Justin, 2026-12-04): R&D, Monkey Resources,
  * Marketing and Codebreaking each take one manager on top of their workers,
  * promoted from its own Senior workers like a typing manager (tier 2). It
- * keeps its desk in the department's room. Its Manager level (Sentences, as a
+ * keeps its desk in the department's room. Its Manager level (Bananas, as a
  * typing manager's) raises its department's work by perLevel each level, and
  * every managers.slotEvery levels gives a perk: R&D one more project in its
  * queue, Monkey Resources one more candidate, Marketing one more published
@@ -1652,7 +1657,7 @@ export const staffManagers = {
   departments: ['research', 'hr', 'marketing', 'codebreaking'],
   minWorkers: 3, // workers a staff department needs before one can be promoted
   perLevel: { research: 0.1, hr: 0.01, marketing: 0.1, codebreaking: 0.1 } as Record<string, number>, // research speed, happiness, royalties, tries
-  sentencesPerMonkey: 50, // Manager level price, as typing managers' (managers.sentencesPerMonkey, upgradeCostGrowth)
+  bananasPerMonkey: 1_000_000, // Manager level price, as typing managers' (managers.bananasPerMonkey, upgradeCostGrowth)
 };
 
 /** Letters per typewriter line until a front end sets its own (the terminal sets it to reach the screen's edge). */
@@ -1729,3 +1734,91 @@ export const maxOfflineLetters = 200_000;
  * progress does), so huge speeds don't slow the game down.
  */
 export const maxSimulatedLettersPerSecond = 4000;
+
+/**
+ * Tutorial tips (Justin, 2026-12-15: "major unlocks can have a popup with a
+ * short explanation"; playtesters didn't find the office or monkey screens,
+ * or that rooms move and doors and hallways can be built). Each shows once,
+ * the first time its moment comes (see noteTips in logic.ts), in this order
+ * of priority. `page`: [enter] goes there. Real instructions, not story.
+ */
+export const tips: { id: string; title: string; text: string[]; page?: 'office' | 'monkeys' | 'research' | 'texts' | 'company' | 'shop' }[] = [
+  {
+    id: 'office',
+    title: 'Your office',
+    text: [
+      'Every monkey needs a desk, and desks need floor space. The Office page ([o], or [tab]) shows the map: your rooms, who sits where, and the furniture.',
+      'On the map you can build rooms [r], grow a room a square at a time [x], move a room [m], put in doors [d] and hallways [h], and buy furniture [f]. Furniture makes monkeys happier and less tired. [/] lists every key.',
+    ],
+    page: 'office',
+  },
+  {
+    id: 'monkeys',
+    title: 'Your monkeys',
+    text: [
+      'The Monkeys page ([m], or [tab]) lists everyone with their job, pay, stats and hat. Choose one and press [enter] to rename it, move it, give it a hat or promote it.',
+      'Faster typing, raises and training are in the shop\'s Upgrades store.',
+    ],
+    page: 'monkeys',
+  },
+  {
+    id: 'manager',
+    title: 'A manager',
+    text: [
+      'The Typing Department can have a manager now. Promote a Senior typist (Staff store) once there is a manager\'s office for it on the office map.',
+      'A manager picks a line within reach and steers its typists toward it with word slots, and its levels raise everyone\'s pay.',
+    ],
+  },
+  {
+    id: 'lab',
+    title: 'Research and Development',
+    text: [
+      'You can build an R&D lab on the office map ([o], then [r]). Researchers work on projects that open new departments and improve the office.',
+      'Projects only move while researchers are at work: hire them in the Staff store. The Research page ([tab]) lists the projects.',
+    ],
+    page: 'office',
+  },
+  {
+    id: 'hr',
+    title: 'Monkey Resources',
+    text: [
+      'A Monkey Resources Department can be built. Its staff find better candidates to hire, show their stats and traits, and bargain prices down.',
+      'It works only with monkeys in it.',
+    ],
+  },
+  {
+    id: 'accounting',
+    title: 'Accounting',
+    text: ['An Accounting Department can be built. Its clerks pay the paychecks and the rent for you, at a discount, so nothing waits on you to sign it.'],
+  },
+  {
+    id: 'marketing',
+    title: 'Marketing',
+    text: ['A Marketing Department can be built. Marketers market the plays you have published as Folios and earn royalties in credits, the real-world money the Bank deals in.'],
+  },
+  {
+    id: 'codebreaking',
+    title: 'Codebreaking',
+    text: ['A Codebreaking Department can be built. Its codebreakers work on one thing at a time: a locked safe, a telegram, a paid message or a foreign alphabet. Choose their focus in the Staff store.'],
+  },
+  {
+    id: 'library',
+    title: 'The Library',
+    text: ['A Library can be built. It shelves every finished text, and full galleries raise your earnings. Every office shares one Library.'],
+  },
+  {
+    id: 'goal',
+    title: 'A finished text',
+    text: ['The Typing Department finished its text. Choose its next goal on the Texts page ([tab]): open a text you own and choose "Make it the goal" in its shop ([space]). New texts cost Lines.'],
+    page: 'texts',
+  },
+  {
+    id: 'bank',
+    title: 'The Bank and new branches',
+    text: [
+      'The office can run itself now. Promote a manager to regional manager on the Company page ([tab]): it hires, promotes and upgrades on its own.',
+      'With a regional manager and enough credits from the Bank, you can open a new branch to type another text. Your manager takes it over, and another manager takes its place here.',
+    ],
+    page: 'company',
+  },
+];
