@@ -6,7 +6,8 @@
   "scripts": {
     "start": "tsx src/cli/main.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "proto:typing": "tsx src/prototypes/cli/typingTest.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
