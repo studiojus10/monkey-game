@@ -8,10 +8,11 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileStorage } from '../../cli/fileStorage';
 import { createKeyStream } from '../../cli/keys';
+import { dim } from '../../cli/style';
 import { setLexicon } from '../../game/grammar';
 import { Dictionary } from '../../game/words';
-import { advance, approaches, currentDanger, cycleClass, cycleGear, dungeon, giveHeadStart, loadDungeon, moveMonkey, setRunMode, startRun, takeRoom, toggleTeam } from '../dungeon';
-import { officeOrder, renderDungeon, type DungeonView } from './dungeonScreen';
+import { advance, canPlayRoom, classOf, classes, dungeon, giveHeadStart, holdItem, leaveRun, loadDungeon, moveMonkey, setClass, startRun, takeRoom, teamIndexes, toggleTeam } from '../dungeon';
+import { classRows, gearRows, monkeyMenu, officeActions, officeOrder, renderDungeon, runChoices, type DungeonView, type Popup } from './dungeonScreen';
 
 const storage = fileStorage(resolve(process.env.DUNGEON_SAVE ?? 'dungeon.json'));
 const speeds = [1, 60, 600];
@@ -33,7 +34,7 @@ function load(): { state: unknown; ahead: number } {
 const saved = load();
 let ahead = saved.ahead;
 const now = () => Date.now() + ahead;
-const view: DungeonView = { screen: 'office', state: loadDungeon(saved.state, now()), cursor: 0, offerCursor: 0, reportAt: 0, speed: 1 };
+const view: DungeonView = { screen: 'office', state: loadDungeon(saved.state, now()), cursor: 0, offerCursor: 0, runCursor: 0, reportAt: 0, speed: 1 };
 if (!view.state.typed.length) giveHeadStart(view.state, dict);
 const persist = () => storage.write(JSON.stringify({ state: view.state, ahead }, null, 2));
 
@@ -50,69 +51,118 @@ function quit() {
 
 const say = (ok: boolean, yes: string, no: string) => (view.message = ok ? yes : no);
 
-/** Catches up to the clock; a finished run opens its report. */
+function openReports() {
+  view.reportAt = 0;
+  view.screen = 'reports';
+}
+
+/** Catches up to the clock; a run that comes home opens its report. */
 function catchUp() {
   const before = view.state.reports.length;
   advance(view.state, now(), dict);
-  if (view.state.reports.length > before) {
-    view.reportAt = 0;
-    if (view.screen === 'run' || view.screen === 'office') view.screen = 'reports';
+  if (view.state.reports.length > before && !view.popup && (view.screen === 'run' || view.screen === 'office')) openReports();
+}
+
+const popup = (p: Popup) => (view.popup = p);
+const confirm = (id: string, title: string, note: string[] = []) => popup({ id, title, rows: [], cursor: 0, confirm: true, note });
+
+/** Return on the office menu's row. */
+function selectOffice() {
+  const s = view.state;
+  const order = officeOrder(s);
+  if (view.cursor < order.length) {
+    const i = order[view.cursor];
+    const items = monkeyMenu(s, i);
+    if (!items.length) view.message = `${s.monkeys[i].name} is out in the dungeon.`;
+    else popup({ id: 'monkey', title: s.monkeys[i].name, rows: items.map((x) => x.label), cursor: 0, data: i });
+    return;
+  }
+  const a = officeActions(view)[view.cursor - order.length];
+  if (!a) return;
+  if (a.id === 'board') {
+    view.offerCursor = 0;
+    view.screen = 'board';
+  } else if (a.id === 'run') openRun();
+  else if (a.id === 'reports') openReports();
+  else if (a.id === 'stash') view.screen = 'stash';
+  else if (a.id === 'speed') view.speed = speeds[(speeds.indexOf(view.speed) + 1) % speeds.length];
+  else if (a.id === 'jump' && s.run) ahead += Math.max(0, (s.run.mode === 'auto' && s.run.nextAt < s.run.endsAt ? s.run.nextAt : s.run.endsAt) - now());
+  else if (a.id === 'quit') confirm('quit', 'Quit the prototype?');
+}
+
+function openRun() {
+  view.runCursor = 0;
+  view.screen = 'run';
+}
+
+/** Return on a popup's row (or yes on a confirm). */
+function selectPopup(p: Popup) {
+  const s = view.state;
+  const i = p.data ?? -1;
+  view.popup = undefined;
+  if (p.id === 'quit') quit();
+  else if (p.id === 'monkey') {
+    const item = monkeyMenu(s, i)[p.cursor];
+    const m = s.monkeys[i];
+    if (item?.id === 'move') {
+      say(moveMonkey(s, i), `${m.name} moves to ${m.department === 'typing' ? 'Typing' : 'the Expeditions Department'}.`, `The Expeditions Department has ${dungeon.seats} seats.`);
+      view.cursor = officeOrder(s).indexOf(i);
+    } else if (item?.id === 'class') popup({ id: 'class', title: `${m.name}'s class`, rows: classRows(), cursor: Math.max(0, classes.findIndex((c) => c.id === m.class) + 1), data: i, note: [dim('A class changes its stats everywhere, typing included.')] });
+    else if (item?.id === 'team') say(toggleTeam(s, i), m.onTeam ? `${m.name} is on the team.` : `${m.name} is off the team.`, !m.class ? 'It needs a class first.' : `A team is ${dungeon.teamSize} at most.`);
+    else if (item?.id === 'gear') popup({ id: 'gear', title: `${m.name}'s gear`, rows: gearRows(s), cursor: 0, data: i, note: [dim(`Gear counts fully with its class's kind (${classOf(m)?.gear ?? 'none yet'}), half otherwise.`)] });
+  } else if (p.id === 'class') say(setClass(s, i, p.cursor ? classes[p.cursor - 1].id : null), `${s.monkeys[i].name}: ${classOf(s.monkeys[i])?.name ?? 'no class'}.`, 'No change.');
+  else if (p.id === 'gear') say(holdItem(s, i, p.cursor - 1), `${s.monkeys[i].name} holds ${s.monkeys[i].gear?.name ?? 'nothing'}.`, 'No change.');
+  else if (p.id === 'offer') {
+    const name = dungeon.offers[s.offers[view.offerCursor].offer].name;
+    if (p.cursor === 0) confirm('send-play', `Join them in the ${name} dungeon?`, [dim('You play every room now, about a minute.'), dim('Then the run carries on as a timer before the loot comes home.')]);
+    else confirm('send-auto', `Send them into the ${name} dungeon alone?`, [dim('The team decides every room. You hear how it went when they are back.')]);
+  } else if (p.id === 'send-auto' || p.id === 'send-play') {
+    if (startRun(s, view.offerCursor, p.id === 'send-play' ? 'play' : 'auto', now())) openRun();
+  } else if (p.id === 'leave') {
+    say(leaveRun(s, now()), 'The team carries on alone.', 'No change.');
+    view.screen = 'office';
   }
 }
 
-function clockKeys(name: string | undefined, str: string | undefined): boolean {
-  if (name === 'f') view.speed = speeds[(speeds.indexOf(view.speed) + 1) % speeds.length];
-  else if (str === '0') view.speed = 1;
-  else if (name === 'j' && view.state.run && !view.state.run.waiting) ahead += Math.max(0, view.state.run.nextAt - now());
-  else return false;
-  return true;
-}
-
-function onKey(str: string | undefined, key: { name?: string; ctrl?: boolean }) {
+function onKey(_str: string | undefined, key: { name?: string; ctrl?: boolean }) {
   if (key.ctrl && key.name === 'c') quit();
   const s = view.state;
-  view.message = undefined;
   const enter = key.name === 'return' || key.name === 'enter';
   const back = key.name === 'escape' || key.name === 'backspace';
-  const order = officeOrder(s);
-  const i = order[view.cursor];
-  if (clockKeys(key.name, str)) {
-    // clock changed
+  const up = key.name === 'up';
+  const down = key.name === 'down';
+  const step = (at: number, rows: number) => (up ? (at - 1 + rows) % rows : (at + 1) % rows);
+  view.message = undefined;
+  const p = view.popup;
+  if (p) {
+    if (back) view.popup = undefined;
+    else if (enter) selectPopup(p);
+    else if ((up || down) && p.rows.length) p.cursor = step(p.cursor, p.rows.length);
   } else if (view.screen === 'office') {
-    if (key.name === 'q') quit();
-    else if (key.name === 'up') view.cursor = Math.max(0, view.cursor - 1);
-    else if (key.name === 'down') view.cursor = Math.min(order.length - 1, view.cursor + 1);
-    else if (key.name === 'd') {
-      say(moveMonkey(s, i), `${s.monkeys[i].name} moves to ${s.monkeys[i].department === 'typing' ? 'Typing' : 'the Expeditions Department'}.`, s.run?.team.includes(i) ? "It's out on a run." : `The Expeditions Department has ${dungeon.seats} seats.`);
-      view.cursor = officeOrder(s).indexOf(i);
-    } else if (key.name === 'c') say(cycleClass(s, i), 'Class changed.', s.monkeys[i].department === 'typing' ? 'Classes are given in the Expeditions Department: [d] to move it there.' : "It's out on a run.");
-    else if (key.name === 't') say(toggleTeam(s, i), s.monkeys[i].onTeam ? 'On the team.' : 'Off the team.', s.monkeys[i].department === 'typing' ? 'Only the Expeditions Department adventures.' : !s.monkeys[i].class ? 'It needs a class first: [c].' : `A team is ${dungeon.teamSize} at most.`);
-    else if (key.name === 'g') say(cycleGear(s, i), `${s.monkeys[i].name} holds ${s.monkeys[i].gear?.name ?? 'nothing'}.`, 'Only adventurers at home hold gear.');
-    else if (key.name === 'x') view.screen = 'board';
-    else if (key.name === 'r') {
-      view.reportAt = 0;
-      view.screen = 'reports';
-    } else if (key.name === 's') view.screen = 'stash';
-    else if (enter && s.run) view.screen = 'run';
+    const rows = officeOrder(s).length + officeActions(view).length;
+    if (up || down) view.cursor = step(view.cursor, rows);
+    else if (enter) selectOffice();
+    else if (back) confirm('quit', 'Quit the prototype?');
   } else if (view.screen === 'board') {
     if (back) view.screen = 'office';
-    else if (key.name === 'up') view.offerCursor = Math.max(0, view.offerCursor - 1);
-    else if (key.name === 'down') view.offerCursor = Math.min(s.offers.length - 1, view.offerCursor + 1);
-    else if (key.name === 'a' || key.name === 'p') {
-      if (startRun(s, view.offerCursor, key.name === 'a' ? 'auto' : 'play', now())) view.screen = 'run';
-      else view.message = s.run ? 'A team is already out.' : 'Put adventurers on the team first ([t] on the office screen).';
+    else if (up || down) view.offerCursor = step(view.offerCursor, s.offers.length);
+    else if (enter) {
+      if (s.run) view.message = 'A team is already out.';
+      else if (!teamIndexes(s).length) view.message = 'Nobody is on the team yet: select adventurers on the office screen.';
+      else popup({ id: 'offer', title: `${dungeon.offers[s.offers[view.offerCursor].offer].name} dungeon`, rows: ['Join them: play every room now', 'Send them alone: the team decides'], cursor: 0 });
     }
   } else if (view.screen === 'run') {
-    const run = s.run;
-    if (back || !run) view.screen = 'office';
-    else if (key.name === 't') setRunMode(s, 'auto', now());
-    else if (key.name === 'p') setRunMode(s, 'play', now());
-    else if (run.waiting && str && /^[1-9]$/.test(str)) {
-      const a = approaches(s, run.team, currentDanger(run))[Number(str) - 1];
-      if (a) takeRoom(s, a, now());
-      if (!s.run) {
-        view.reportAt = 0;
-        view.screen = 'reports';
+    const choices = runChoices(s);
+    if (!s.run) view.screen = 'office';
+    else if (back) {
+      if (canPlayRoom(s)) confirm('leave', 'Leave the team to finish on its own?', [dim('It decides the rooms left, one every so often.')]);
+      else view.screen = 'office';
+    } else if (canPlayRoom(s) && (up || down)) view.runCursor = step(view.runCursor, choices.length + 1);
+    else if (canPlayRoom(s) && enter) {
+      if (view.runCursor === choices.length) confirm('leave', 'Leave the team to finish on its own?', [dim('It decides the rooms left, one every so often.')]);
+      else if (choices[view.runCursor]) {
+        takeRoom(s, choices[view.runCursor].approach, now());
+        view.runCursor = 0;
       }
     }
   } else if (view.screen === 'reports') {

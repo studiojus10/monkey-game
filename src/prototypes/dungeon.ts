@@ -4,8 +4,12 @@
  * the office's Expeditions Department goes into the dungeon. Before a run the
  * player sees three expeditions, harder ones less likely to succeed and worth
  * more, each with its own dangers that some classes, stats and gear handle
- * better. A run plays out room by room over real hours: either by itself with
- * a report at the end, or played along, choosing how the team takes each room.
+ * better. A run lasts real hours either way (Justin, 2027-01-01). Sent off
+ * alone, the team takes a room every so often, choosing for itself, and what
+ * happened stays hidden until it's back with its report. Joined, the player
+ * plays every room in one sitting of about a minute, choosing how the team
+ * takes each, and the rest of the run's time is a timer before the loot
+ * comes home.
  * A failed run brings nothing home. The story is a mad lib filled with words
  * the office's typists have just typed.
  *
@@ -111,6 +115,8 @@ export const dungeon = {
     win: ['{who} {V} the {danger} {R}. It {V} like a {J} {N}.', '{who} and the {J} {N} {V} past. The {danger} is done.'],
     lose: ['The {danger} {V} {who} with a {J} {N}. A wound.', '{who} {V} {R}, but the {danger} {V} back. A wound.'],
     careful: ['{who} tiptoe {R} around the {danger}, leaving the {J} {N} behind.'],
+    cleared: ['{team} are through the last room, {R}. Now the long {J} walk home.'],
+    turnBack: ['Too hurt to go on, {team} turn back {R}.'],
     success: ['{team} come home {R}, carrying {J} {N}.'],
     fail: ['{team} limp home with nothing but a {J} {N}.'],
   },
@@ -149,20 +155,23 @@ export interface Loot {
 
 export interface Run {
   offer: Offer;
+  /** 'auto': the team takes its rooms as the clock passes; 'play': the player took them (or is taking them) now. */
   mode: 'auto' | 'play';
   team: number[];
   /** The next room to take. */
   at: number;
-  /** When the team reaches the next room. */
+  /** When the team reaches the next room, on its own. */
   nextAt: number;
-  /** Playing along, at a room: the team waits for the player's choice. */
-  waiting: boolean;
+  /** When the run is over and the loot (or nothing) comes home. */
+  endsAt: number;
   wounds: number;
   loot: Loot;
   log: string[];
   startedAt: number;
-  /** Rooms the player chose for. */
+  /** Rooms the player chose for (the rest the team chose itself). */
   chosen: number;
+  /** Typed words the run's story has used, so a joined run (all its rooms in a minute) doesn't repeat them. */
+  used: string[];
 }
 
 export interface Report {
@@ -278,12 +287,11 @@ export function moveMonkey(s: DungeonState, i: number): boolean {
   return true;
 }
 
-/** Gives a monkey in the Expeditions Department the next class (none, then each class in turn). Its class stays if it moves back to Typing. */
-export function cycleClass(s: DungeonState, i: number): boolean {
+/** Gives a monkey in the Expeditions Department a class (null = none). Its class stays if it moves back to Typing. */
+export function setClass(s: DungeonState, i: number, id: string | null): boolean {
   const m = s.monkeys[i];
-  if (!m || m.department !== 'expeditions' || onRun(s, m)) return false;
-  const at = classes.findIndex((c) => c.id === m.class);
-  m.class = at + 1 < classes.length ? classes[at + 1].id : null;
+  if (!m || m.department !== 'expeditions' || onRun(s, m) || (id && !classes.some((c) => c.id === id))) return false;
+  m.class = id;
   if (!m.class) m.onTeam = false;
   return true;
 }
@@ -300,23 +308,15 @@ export function toggleTeam(s: DungeonState, i: number): boolean {
   return true;
 }
 
-/** Hands a monkey the next item of the stash, by kind then rarity (after the last, empty-handed), putting back what it held. */
-export function cycleGear(s: DungeonState, i: number): boolean {
+/** Hands an adventurer item `k` of the stash (-1 = empty-handed), putting back what it held. */
+export function holdItem(s: DungeonState, i: number, k: number): boolean {
   const m = s.monkeys[i];
-  if (!m || m.department !== 'expeditions' || onRun(s, m)) return false;
-  const old = m.gear;
-  m.gear = null;
-  const mine = old ? itemOrder(old) : -1;
-  let best = -1;
-  s.stash.forEach((it, k) => {
-    if (itemOrder(it) > mine && (best < 0 || itemOrder(it) < itemOrder(s.stash[best]))) best = k;
-  });
-  if (best >= 0) m.gear = s.stash.splice(best, 1)[0];
-  if (old) s.stash.push(old);
+  if (!m || m.department !== 'expeditions' || onRun(s, m) || (k >= 0 && !s.stash[k])) return false;
+  const next = k >= 0 ? s.stash.splice(k, 1)[0] : null;
+  if (m.gear) s.stash.push(m.gear);
+  m.gear = next;
   return true;
 }
-
-const itemOrder = (it: Item) => Object.keys(gearKinds).indexOf(it.kind) * 10 + rarities.findIndex((r) => r.id === it.rarity);
 
 /** An item's power: gearPower x rarity, halved when it isn't the holder's class's kind. */
 export function gearPowerFor(m: Monkey): number {
@@ -388,15 +388,15 @@ export function roomChance(s: DungeonState, run: Pick<Run, 'offer' | 'team'>, da
 }
 
 /** The chance a team, choosing by itself, comes home with the loot: played out `trials` times. */
-export function estimateSuccess(s: DungeonState, offer: Offer, members: number[], trials = 300): number {
+export function estimateSuccess(s: DungeonState, offer: Offer, members: number[], plan?: (Approach | null)[], trials = 300): number {
   if (!members.length) return 0;
   let seed = 12345;
   const rng = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
   let wins = 0;
   for (let t = 0; t < trials; t++) {
     let wounds = 0;
-    for (const d of offer.rooms) {
-      const ch = roomChance(s, { offer, team: members }, d, autoApproach(s, members, d));
+    for (const [k, d] of offer.rooms.entries()) {
+      const ch = roomChance(s, { offer, team: members }, d, plan?.[k] ?? autoApproach(s, members, d));
       if (rng() >= ch) wounds++;
       if (wounds > dungeon.health) break;
     }
@@ -429,26 +429,50 @@ const teamName = (s: DungeonState, members: number[]) => {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? 'nobody';
 };
 
-/** Sends the team on offer `i`: automatically (a report at the end) or played along. */
+/** The team on the next run: adventurers put on it, by index. */
+export const teamIndexes = (s: DungeonState) => s.monkeys.map((m, k) => (m.department === 'expeditions' && m.onTeam ? k : -1)).filter((k) => k >= 0);
+
+export const sameApproach = (a: Approach, b: Approach) => JSON.stringify(a) === JSON.stringify(b);
+
+/** A run's length: minutesPerRoom for each room, joined or not. */
+export const runLength = (offer: Offer) => offer.rooms.length * dungeon.minutesPerRoom * MINUTE;
+
+/** Sends the team on offer `i`: alone ('auto') or with the player along ('play'). */
 export function startRun(s: DungeonState, i: number, mode: 'auto' | 'play', now: number, rng: Rng = Math.random): boolean {
   const offer = s.offers[i];
-  const members = s.monkeys.map((m, k) => (m.department === 'expeditions' && m.onTeam ? k : -1)).filter((k) => k >= 0);
+  const members = teamIndexes(s);
   if (s.run || !offer || !members.length) return false;
-  s.run = { offer, mode, team: members, at: 0, nextAt: now + dungeon.minutesPerRoom * MINUTE, waiting: false, wounds: 0, loot: { items: [], materials: {}, cosmetics: [] }, log: [], startedAt: now, chosen: 0 };
-  s.run.log.push(madLib(pick(dungeon.story.depart, rng), s.typed, { team: teamName(s, members), offer: dungeon.offers[offer.offer].name }));
+  s.run = { offer, mode, team: members, at: 0, nextAt: now + dungeon.minutesPerRoom * MINUTE, endsAt: now + runLength(offer), wounds: 0, loot: { items: [], materials: {}, cosmetics: [] }, log: [], startedAt: now, chosen: 0, used: [] };
+  const used = new Set<string>();
+  s.run.log.push(madLib(pick(dungeon.story.depart, rng), s.typed, { team: teamName(s, members), offer: dungeon.offers[offer.offer].name }, used));
+  s.run.used = [...used];
+  return true;
+}
+
+/** Whether the team has taken every room it will (all of them, or it took too many wounds). */
+export const roomsDone = (run: Run) => run.at >= run.offer.rooms.length || run.wounds > dungeon.health;
+
+/** Whether the player can take the next room now: a joined run with rooms left. */
+export const canPlayRoom = (s: DungeonState) => !!s.run && s.run.mode === 'play' && !roomsDone(s.run);
+
+/** Leaves a joined run: the team takes the rooms left by itself, one every minutesPerRoom from now. */
+export function leaveRun(s: DungeonState, now: number): boolean {
+  if (!canPlayRoom(s)) return false;
+  s.run!.mode = 'auto';
+  s.run!.nextAt = Math.min(now + dungeon.minutesPerRoom * MINUTE, s.run!.endsAt);
   return true;
 }
 
 /** The room the team is at (or heading to). */
 export const currentDanger = (run: Run) => run.offer.rooms[run.at];
 
-/** Takes the next room with an approach: a roll, a story line, loot or a wound. */
+/** Takes the next room with an approach: a roll, a story line, loot (home only at the end) or a wound. */
 export function takeRoom(s: DungeonState, a: Approach, now: number, rng: Rng = Math.random, byPlayer = true): boolean {
   const run = s.run;
-  if (!run || run.at >= run.offer.rooms.length) return false;
-  if (!approaches(s, run.team, currentDanger(run)).some((x) => JSON.stringify(x) === JSON.stringify(a))) return false;
+  if (!run || roomsDone(run)) return false;
+  if (!approaches(s, run.team, currentDanger(run)).some((x) => sameApproach(x, a))) return false;
   const d = currentDanger(run);
-  const used = new Set<string>();
+  const used = new Set<string>(run.used);
   const vars = { room: String(run.at + 1), danger: dangerOf(d).name.toLowerCase(), team: teamName(s, run.team), who: a.kind === 'skill' ? s.monkeys[a.who].name : teamName(s, run.team) };
   run.log.push(madLib(pick(dungeon.story.enter, rng), s.typed, vars, used));
   const chance = roomChance(s, run, d, a);
@@ -463,11 +487,11 @@ export function takeRoom(s: DungeonState, a: Approach, now: number, rng: Rng = M
     run.wounds++;
     run.log.push(`${madLib(pick(dungeon.story.lose, rng), s.typed, vars, used)} ${pct}`);
   }
+  run.used = [...used].slice(-dungeon.keepWords);
   if (byPlayer) run.chosen++;
   run.at++;
-  run.waiting = false;
   run.nextAt = now + dungeon.minutesPerRoom * MINUTE;
-  if (run.wounds > dungeon.health || run.at >= run.offer.rooms.length) finishRun(s, now, rng);
+  if (roomsDone(run)) run.log.push(madLib(pick(run.wounds > dungeon.health ? dungeon.story.turnBack : dungeon.story.cleared, rng), s.typed, { team: vars.team }, used));
   return true;
 }
 
@@ -484,7 +508,7 @@ function roomLoot(s: DungeonState, run: Run, rng: Rng, used: Set<string>) {
   }
 }
 
-/** The run ends: loot home if the team made it (nothing if not), a report, new offers. */
+/** The run's time is up: loot home if the team made it (nothing if not), a report, new offers. */
 export function finishRun(s: DungeonState, now: number, rng: Rng = Math.random): void {
   const run = s.run;
   if (!run) return;
@@ -495,24 +519,13 @@ export function finishRun(s: DungeonState, now: number, rng: Rng = Math.random):
     s.stash.push(...run.loot.items);
     for (const [k, v] of Object.entries(run.loot.materials)) s.materials[k] = (s.materials[k] ?? 0) + v;
     s.cosmetics.push(...run.loot.cosmetics);
-    run.log.push(madLib(pick(dungeon.story.success, rng), s.typed, vars));
-  } else run.log.push(madLib(pick(dungeon.story.fail, rng), s.typed, vars));
+    run.log.push(madLib(pick(dungeon.story.success, rng), s.typed, vars, new Set(run.used)));
+  } else run.log.push(madLib(pick(dungeon.story.fail, rng), s.typed, vars, new Set(run.used)));
   const loot = success ? run.loot : { items: [], materials: {}, cosmetics: [] };
-  s.reports.unshift({ offer: dungeon.offers[run.offer.offer].name, success, chosen: run.chosen, rooms: run.at, log: run.log, loot, at: now });
+  s.reports.unshift({ offer: dungeon.offers[run.offer.offer].name, success, chosen: run.chosen, rooms: run.offer.rooms.length, log: run.log, loot, at: now });
   s.reports.splice(20);
   s.run = null;
   s.offers = makeOffers(rng);
-}
-
-/** Hands a played-along run back to the team (or takes it over): from the next room on. */
-export function setRunMode(s: DungeonState, mode: 'auto' | 'play', now: number): boolean {
-  if (!s.run || s.run.mode === mode) return false;
-  s.run.mode = mode;
-  if (mode === 'auto' && s.run.waiting) {
-    s.run.waiting = false;
-    s.run.nextAt = now;
-  }
-  return true;
 }
 
 /** Each typist types random letters; finished words (minWordLength and up) join `typed` for the story. */
@@ -529,16 +542,17 @@ export function typeFor(s: DungeonState, dict: Dictionary, seconds: number, rng:
   s.typed.splice(0, Math.max(0, s.typed.length - dungeon.keepWords));
 }
 
-/** Moves the clock to `now`: the typists type, and a run reaches its rooms (an automatic one takes them; a played-along one waits for the player). */
+/** Moves the clock to `now`: the typists type; a team on its own takes its rooms as they come; a run whose time is up comes home. */
 export function advance(s: DungeonState, now: number, dict: Dictionary | null, rng: Rng = Math.random): void {
   if (now <= s.clock) return;
   if (dict) typeFor(s, dict, (now - s.clock) / 1000, rng);
   s.clock = now;
   let guard = 0;
-  while (s.run && !s.run.waiting && now >= s.run.nextAt && guard++ < 100) {
-    const run = s.run;
-    if (run.mode === 'play') run.waiting = true;
-    else takeRoom(s, autoApproach(s, run.team, currentDanger(run)), run.nextAt, rng, false);
+  while (s.run && s.run.mode === 'auto' && !roomsDone(s.run) && now >= s.run.nextAt && guard++ < 100) takeRoom(s, autoApproach(s, s.run.team, currentDanger(s.run)), s.run.nextAt, rng, false);
+  if (s.run && now >= s.run.endsAt) {
+    // a joined run left unfinished: the team takes what's left as it comes home
+    while (!roomsDone(s.run) && guard++ < 200) takeRoom(s, autoApproach(s, s.run.team, currentDanger(s.run)), s.run.endsAt, rng, false);
+    finishRun(s, s.run.endsAt, rng);
   }
 }
 
@@ -548,5 +562,5 @@ export function loadDungeon(data: unknown, now: number, rng: Rng = Math.random):
   if (!data || typeof data !== 'object') return fresh;
   const d = data as Partial<DungeonState>;
   if (!Array.isArray(d.monkeys) || !d.monkeys.length) return fresh;
-  return { ...fresh, ...d, offers: Array.isArray(d.offers) && d.offers.length === 3 ? d.offers : fresh.offers };
+  return { ...fresh, ...d, run: d.run && typeof d.run.endsAt === 'number' ? { ...d.run, used: Array.isArray(d.run.used) ? d.run.used : [] } : null, offers: Array.isArray(d.offers) && d.offers.length === 3 ? d.offers : fresh.offers };
 }

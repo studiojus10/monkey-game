@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { setLexicon } from '../src/game/grammar';
 import { Dictionary } from '../src/game/words';
-import { advance, approaches, autoApproach, createDungeon, cycleClass, cycleGear, dungeon, estimateSuccess, loadDungeon, madLib, moveMonkey, roomChance, setRunMode, startRun, statsOf, takeRoom, toggleTeam, typingRate, type DungeonState } from '../src/prototypes/dungeon';
-import { renderDungeon, type DungeonView } from '../src/prototypes/cli/dungeonScreen';
+import { advance, approaches, autoApproach, canPlayRoom, createDungeon, dungeon, estimateSuccess, holdItem, leaveRun, loadDungeon, madLib, moveMonkey, roomChance, runLength, setClass, startRun, statsOf, takeRoom, toggleTeam, typingRate, type DungeonState } from '../src/prototypes/dungeon';
+import { officeActions, renderDungeon, runChoices, type DungeonView } from '../src/prototypes/cli/dungeonScreen';
 
 const fixed = (x: number) => () => x;
 const MIN = 60_000;
@@ -21,9 +21,9 @@ test('monkeys start with no class; classes are given only in the Expeditions Dep
   const s = createDungeon(0, fixed(0.3));
   expect(s.monkeys.every((m) => m.class === null)).toBe(true);
   const typist = s.monkeys.findIndex((m) => m.department === 'typing');
-  expect(cycleClass(s, typist)).toBe(false);
+  expect(setClass(s, typist, 'mage')).toBe(false);
   expect(moveMonkey(s, typist)).toBe(true);
-  expect(cycleClass(s, typist)).toBe(true);
+  expect(setClass(s, typist, 'mage')).toBe(true);
   expect(s.monkeys[typist].class).toBe('mage');
 });
 
@@ -32,8 +32,7 @@ test("a class changes a monkey's stats everywhere, typing included, and stays wh
   const i = s.monkeys.findIndex((m) => m.department === 'expeditions');
   const m = s.monkeys[i];
   const before = typingRate(m);
-  cycleClass(s, i); // mage
-  cycleClass(s, i); // rogue: +20 speed
+  setClass(s, i, 'rogue'); // +20 speed
   expect(m.class).toBe('rogue');
   expect(statsOf(m).speed).toBe(m.stats.speed + 20);
   expect(typingRate(m)).toBeGreaterThan(before);
@@ -52,15 +51,15 @@ test('a team needs classes and holds at most teamSize', () => {
   expect(toggleTeam(s, typist)).toBe(true);
 });
 
-test('gear cycles through the stash and back to empty-handed', () => {
+test('gear comes from the stash and goes back to it', () => {
   const s = withTeam();
   const i = s.monkeys.findIndex((m) => m.onTeam);
-  const seen: string[] = [];
-  for (let k = 0; k < 5; k++) {
-    cycleGear(s, i);
-    seen.push(s.monkeys[i].gear?.kind ?? 'none');
-  }
-  expect(seen).toEqual(['wand', 'dagger', 'calculator', 'mop', 'none']);
+  expect(holdItem(s, i, 1)).toBe(true);
+  expect(s.monkeys[i].gear?.kind).toBe('dagger');
+  expect(holdItem(s, i, 0)).toBe(true);
+  expect(s.monkeys[i].gear?.kind).toBe('wand');
+  expect(holdItem(s, i, -1)).toBe(true);
+  expect(s.monkeys[i].gear).toBeNull();
   expect(s.stash).toHaveLength(4);
 });
 
@@ -87,12 +86,17 @@ test('harder expeditions are less likely to succeed', () => {
   expect(est[1]).toBeGreaterThan(est[2]);
 });
 
-test('an automatic run takes its rooms as the clock passes and ends with a report and loot', () => {
+test('a team on its own takes its rooms as the clock passes; the loot comes home only when the time is up', () => {
   const s = withTeam();
   expect(startRun(s, 0, 'auto', 0, fixed(0.01))).toBe(true);
-  advance(s, dungeon.offers[0].rooms * dungeon.minutesPerRoom * MIN, null, fixed(0.01));
+  const end = runLength(s.run!.offer);
+  advance(s, end - 1, null, fixed(0.01));
+  expect(s.run!.at).toBe(dungeon.offers[0].rooms - 1);
+  expect(s.materials).toEqual({});
+  advance(s, end, null, fixed(0.01));
   expect(s.run).toBeNull();
   expect(s.reports[0].success).toBe(true);
+  expect(s.reports[0].chosen).toBe(0);
   expect(Object.values(s.materials).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
   expect(s.offers).toHaveLength(3);
 });
@@ -100,26 +104,36 @@ test('an automatic run takes its rooms as the clock passes and ends with a repor
 test('a failed run brings nothing home', () => {
   const s = withTeam();
   startRun(s, 2, 'auto', 0, fixed(0.99));
-  advance(s, 10 * dungeon.minutesPerRoom * MIN, null, fixed(0.99));
+  advance(s, runLength(s.run!.offer), null, fixed(0.99));
   expect(s.reports[0].success).toBe(false);
   expect(s.materials).toEqual({});
   expect(s.stash).toHaveLength(4);
 });
 
-test('playing along, the team waits at each room for a choice; [t] hands it back', () => {
+test('joining a run: every room is played at once, then the rest of its time is a timer', () => {
   const s = withTeam();
   startRun(s, 1, 'play', 0, fixed(0.01));
-  advance(s, 5 * dungeon.minutesPerRoom * MIN, null, fixed(0.01));
-  expect(s.run!.waiting).toBe(true);
+  advance(s, 2 * dungeon.minutesPerRoom * MIN, null, fixed(0.01)); // the team never moves on without the player
   expect(s.run!.at).toBe(0);
-  const d = s.run!.offer.rooms[0];
-  expect(takeRoom(s, approaches(s, s.run!.team, d).at(-1)!, 5 * dungeon.minutesPerRoom * MIN, fixed(0.01))).toBe(true); // carefully
-  expect(s.run!.at).toBe(1);
-  expect(s.run!.loot.items).toHaveLength(0);
-  setRunMode(s, 'auto', 5 * dungeon.minutesPerRoom * MIN);
-  advance(s, 20 * dungeon.minutesPerRoom * MIN, null, fixed(0.01));
+  for (let k = 0; canPlayRoom(s); k++) expect(takeRoom(s, approaches(s, s.run!.team, s.run!.offer.rooms[s.run!.at])[0], k * 1000, fixed(0.01))).toBe(true);
+  expect(s.run!.at).toBe(dungeon.offers[1].rooms);
+  expect(s.materials).toEqual({});
+  advance(s, runLength(s.run!.offer), null, fixed(0.01));
   expect(s.run).toBeNull();
+  expect(s.reports[0].chosen).toBe(dungeon.offers[1].rooms);
+  expect(s.reports[0].success).toBe(true);
+});
+
+test('leaving a joined run hands the rooms left to the team', () => {
+  const s = withTeam();
+  startRun(s, 1, 'play', 0, fixed(0.01));
+  takeRoom(s, approaches(s, s.run!.team, s.run!.offer.rooms[0]).at(-1)!, 0, fixed(0.01)); // carefully: no loot
+  expect(s.run!.loot.items).toHaveLength(0);
+  expect(leaveRun(s, 0)).toBe(true);
+  expect(canPlayRoom(s)).toBe(false);
+  advance(s, runLength(s.run!.offer), null, fixed(0.01));
   expect(s.reports[0].chosen).toBe(1);
+  expect(s.reports[0].rooms).toBe(dungeon.offers[1].rooms);
 });
 
 test('the story is a mad lib of the newest typed words by part of speech', () => {
@@ -153,9 +167,12 @@ test('a save loads back; a broken one starts fresh', () => {
 test('every screen draws, in ASCII', () => {
   const s = withTeam();
   startRun(s, 1, 'play', 0, fixed(0.01));
-  advance(s, dungeon.minutesPerRoom * MIN, null);
-  const v: DungeonView = { screen: 'office', state: s, cursor: 0, offerCursor: 0, reportAt: 0, speed: 1 };
+  const v: DungeonView = { screen: 'office', state: s, cursor: 0, offerCursor: 0, runCursor: 0, reportAt: 0, speed: 1 };
+  expect(officeActions(v).map((a) => a.id)).toContain('run');
+  expect(runChoices(s).length).toBeGreaterThan(1);
+  const popup = { id: 'x', title: 'A popup', rows: ['One', 'Two'], cursor: 1 };
   for (const screen of ['office', 'board', 'run', 'reports', 'stash'] as const) {
+    expect(renderDungeon({ ...v, screen, popup }, 0)).toContain('A popup');
     const text = renderDungeon({ ...v, screen }, dungeon.minutesPerRoom * MIN).replace(/\x1b\[[0-9;]*m/g, '');
     expect([...text].filter((c) => c > '\x7f')).toEqual([]);
   }
