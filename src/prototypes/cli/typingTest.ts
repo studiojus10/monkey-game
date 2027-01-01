@@ -67,7 +67,7 @@ const seconds = () => Date.now() / 1000;
 
 function draw() {
   const columns = process.stdout.columns || 80;
-  const screen = renderProto(view, seconds(), columns);
+  const screen = renderProto(view, Date.now(), columns);
   process.stdout.write('\x1b[H\x1b[2J' + screen.split('\n').join('\x1b[K\n'));
 }
 

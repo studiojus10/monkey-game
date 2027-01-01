@@ -77,13 +77,17 @@ test('finishing the passage ends the test early', () => {
 
 test('every screen draws in ASCII', () => {
   const v: ProtoView = { screen: 'menu', daily: emptyDailyRecord(), practice: false, letterSet: 0, poolSize: 100, best: 0 };
-  const now = Date.now() / 1000;
-  const screens = [renderProto(v, now, 80)];
-  expect(plain(screens[0])).toContain('[enter] start');
+  const nowMs = Date.now();
+  const now = nowMs / 1000;
+  const screens = [renderProto(v, nowMs, 80)];
+  expect(screens[0]).toContain('\x1b[1m[enter] start');
+  const played = emptyDailyRecord();
+  markPlayed(played, 'typing-test', Date.now());
+  expect(renderProto({ ...v, daily: played }, nowMs, 80)).toContain('\x1b[2m[enter] start');
   v.test = startTest(['HELLO', 'WORLD']);
   press(v.test, 'h', now);
-  for (const s of ['test', 'result', 'letters'] as const) screens.push(renderProto({ ...v, screen: s }, now, 80));
-  screens.push(renderProto({ ...v, screen: 'result', byMonkey: true, monkeyTier: typingTiers[1] }, now, 80));
+  for (const s of ['test', 'result', 'letters'] as const) screens.push(renderProto({ ...v, screen: s }, nowMs, 80));
+  screens.push(renderProto({ ...v, screen: 'result', byMonkey: true, monkeyTier: typingTiers[1] }, nowMs, 80));
   expect(plain(screens[4])).toContain('a monkey took the test');
   for (const s of screens) expect([...plain(s)].filter((c) => c > '\x7f')).toEqual([]);
 });

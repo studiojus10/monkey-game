@@ -36,6 +36,7 @@ function title(columns: number, what: string): string {
   return bold(inverse(name)) + dim('   prototype: nothing here touches your saved game'.slice(0, Math.max(0, columns - name.length)));
 }
 
+/** `now` is epoch ms. */
 export function renderMenu(v: ProtoView, now: number, columns: number): string {
   const open = v.practice || canPlayToday(v.daily, TYPING_TEST_ID, now);
   const set = typingTest.letterSets[v.letterSet];
@@ -53,10 +54,10 @@ export function renderMenu(v: ProtoView, now: number, columns: number): string {
     '',
   ];
   if (v.message) lines.push(yellow(v.message), '');
-  const keys: string[] = [];
-  if (open) keys.push('[enter] start');
-  keys.push('[l] letters', `[p] ${v.practice ? 'daily mode' : 'practice mode'}`, '[m] let a monkey take it', '[r] reset today', '[q] quit');
-  lines.push(keys.map(bold).join('   '));
+  // Justin, 2027-01-01: [enter] stays, greyed out, while today's test is taken.
+  const keys = [open ? bold('[enter] start') : dim('[enter] start')];
+  keys.push(...['[l] letters', `[p] ${v.practice ? 'daily mode' : 'practice mode'}`, '[m] let a monkey take it', '[r] reset today', '[q] quit'].map(bold));
+  lines.push(keys.join('   '));
   return lines.join('\n');
 }
 
@@ -152,9 +153,11 @@ export function renderResult(v: ProtoView, now: number, columns: number, best: n
 }
 
 /** Whichever screen the view is on. */
-export function renderProto(v: ProtoView, now: number, columns: number): string {
+/** `nowMs` is epoch ms: the daily limit follows the calendar, the test's clock counts seconds. */
+export function renderProto(v: ProtoView, nowMs: number, columns: number): string {
+  const now = nowMs / 1000;
   if (v.screen === 'letters') return renderLetters(v, columns);
   if (v.screen === 'test') return renderTest(v, now, columns);
   if (v.screen === 'result') return renderResult(v, now, columns, v.best);
-  return renderMenu(v, now, columns);
+  return renderMenu(v, nowMs, columns);
 }
