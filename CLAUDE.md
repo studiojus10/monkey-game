@@ -11,6 +11,7 @@ The game being built is "Infinite Monkeys"; the full design and build plan are i
 - `npm test` – Vitest (tests live in `tests/`)
 - `npm run proto:typing` – the daily typing test prototype (own save, prototypes.json; `PROTO_SAVE=/tmp/x.json` for a throwaway one)
 - `npm run proto:daynight` – the real-time day and night prototype (own save, daynight.json; `DAYNIGHT_SAVE=/tmp/x.json` for a throwaway one)
+- `npm run proto:dungeon` – the dungeon expeditions prototype (own save, dungeon.json; `DUNGEON_SAVE=/tmp/x.json` for a throwaway one)
 
 CI (`.github/workflows/ci.yml`) runs typecheck and tests on every PR. Run both before pushing.
 
@@ -57,7 +58,8 @@ src/
     daily.ts       shared by every daily minigame: one play per day per game (dayKey, days start at 4 AM local: DAY_START_HOUR), reward tiers (tierFor), autoTier (a monkey plays a skipped day: its usual grade, rarely better or worse)
     typingTest.ts  the daily typing test: word pool from the English texts (owned letters only), passage, scoring (wpm x accuracy squared), reward tiers (placeholders)
     dayNight.ts    the real-time day and night prototype: the office clock follows the player's local time (setWakeHour: the player's own morning), no downtime (the first monkey types around the clock; shifts open at 2 monkeys, a shift x2 while there, +25% when it suits the monkey's chronotype; covered: no shift ever left empty; autoSchedule by hire order, suboptimal), daily wages (one check per day missed, signPaychecks: payday boost) and weekly rent as the clock crosses days (advance), the morning report (needsMorning, finishMorning)
-    cli/           the prototypes' terminal front ends (typingTest.ts and dayNight.ts entries, typingTestScreen.ts and dayNightScreen.ts pure screens)
+    dungeon.ts     the dungeon expeditions prototype: classes (data: stats they add everywhere, gear kind, skill; easy to add more), no class until given in the Expeditions Department (setClass), a team of 3 (toggleTeam), gear with rarities (holdItem), three offers (makeOffers: harder = fewer succeed, more loot) with random dangers that skills counter, runs of real hours (runLength): alone ('auto': advance takes rooms with autoApproach, nothing shown until home) or joined ('play': the player takes every room at once with takeRoom, leaveRun hands the rest back, then a timer), loot only when the time is up, and from a team that turned back only keepShare of it (finishRun, keptLoot), or nothing at all with totalFailChance; a player along sees each room's danger (run.shown) but no outcome until home, estimateSuccess, the story as a mad lib of typists' words (typeFor, madLib). Its screens (cli/dungeonScreen.ts) are arrow-key menus and popups with return and esc, no letter keys (Justin, 2027-01-01)
+    cli/           the prototypes' terminal front ends (typingTest.ts, dayNight.ts and dungeon.ts entries, typingTestScreen.ts, dayNightScreen.ts and dungeonScreen.ts pure screens)
 data/words.txt     ENABLE word list (public domain), one lowercase word per line
 data/lexicon.txt   parts of speech for the grammar check, "WORD TAGS", from the Moby Part-of-Speech list (public domain) via scripts/import-lexicon.ts
 data/plays/        plays as { id, title, genre, lines: [act, scene, speaker, text][] }, from the MIT Shakespeare; Greek and Latin texts (genre 'greek' or 'latin', books as acts, chapters or sections as scenes, plus english per line; all public-domain editions) from scripts/import-classical.ts

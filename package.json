@@ -1,14 +1,15 @@
 {
   "name": "idle-game",
   "private": true,
-  "version": "0.48.0",
+  "version": "0.49.0",
   "type": "module",
   "scripts": {
     "start": "tsx src/cli/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "proto:typing": "tsx src/prototypes/cli/typingTest.ts",
-    "proto:daynight": "tsx src/prototypes/cli/dayNight.ts"
+    "proto:daynight": "tsx src/prototypes/cli/dayNight.ts",
+    "proto:dungeon": "tsx src/prototypes/cli/dungeon.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
