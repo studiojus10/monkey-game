@@ -214,7 +214,7 @@ export function renderBoard(v: DungeonView): string {
   });
   lines.push(dim(`Green dangers: someone on the team has a skill for them. Harder dungeons are less likely, and worth more.`));
   lines.push(dim(`Join the run to play every room now (about a minute); the rest of its time is a timer before the loot comes home.`));
-  lines.push(dim(`A team that takes more than ${dungeon.health} wounds comes home with nothing.`), '');
+  lines.push(dim(`A team that takes more than ${dungeon.health} wounds turns back, keeping only part of what it found (more the further it got), or, ${Math.round(dungeon.totalFailChance * 100)}% of the time, nothing.`), '');
   if (v.message) lines.push(yellow(v.message), '');
   lines.push(menuKeys());
   return lines.join('\n');
@@ -243,18 +243,18 @@ export function renderRun(v: DungeonView, now: number): string {
     lines.push(dim('[esc] back'));
     return lines.join('\n');
   }
-  lines.push(`Rooms [${rooms}]   wounds ${run.wounds}/${dungeon.health}   ${dim(`clock ${clockText(v)}`)}`, '');
-  for (const l of run.log.slice(-12)) lines.push(`  ${l}`);
+  lines.push(`Rooms [${rooms}]   ${dim(`clock ${clockText(v)}`)}`, '');
+  for (const l of run.shown.slice(-12)) lines.push(`  ${l}`);
   lines.push('');
   if (canPlayRoom(s)) {
     lines.push(bold(`Room ${run.at + 1}: a ${dangerOf(currentDanger(run)).name}. How do they take it?`));
     const rows = [...runChoices(s).map((c) => c.label), dim('Leave them to it (the team decides the rest)')];
     rows.forEach((r, k) => lines.push(k === v.runCursor && !v.popup ? highlight(`> ${r}`) : `  ${r}`));
-    lines.push('', dim(`Loot so far, home at the end of the run if they make it: ${[...run.loot.items.map((it) => it.name), ...Object.entries(run.loot.materials).map(([k, n]) => `${n} ${k}`)].join(', ') || 'nothing'}`), '');
+    lines.push('', dim(`How each room goes, and what they find, you hear when they're home. More than ${dungeon.health} wounds and they turn back with only part of it.`), '');
     if (v.message) lines.push(yellow(v.message), '');
     lines.push(menuKeys());
   } else {
-    lines.push(bold(`The rest of the run: ${minutes(run.endsAt - now)} until they are home${run.wounds > dungeon.health ? '' : ' with the loot'}.`), '');
+    lines.push(bold(`Every room is chosen. ${minutes(run.endsAt - now)} until they are home and you hear how it went.`), '');
     if (v.message) lines.push(yellow(v.message), '');
     lines.push(dim('[esc] back'));
   }
@@ -268,7 +268,7 @@ export function renderReports(v: DungeonView): string {
   const r = s.reports[v.reportAt];
   const lines = [title('REPORTS'), ''];
   if (!r) return [...lines, dim('No runs yet.'), '', dim('[esc] back')].join('\n');
-  lines.push(`${bold(`${r.offer} dungeon`)}: ${r.success ? green('made it home') : red('failed, nothing brought home')}   ${dim(r.chosen ? `you played ${r.chosen} of ${r.rooms} rooms` : 'the team went alone')}   ${dim(`report ${v.reportAt + 1} of ${s.reports.length}`)}`, '');
+  lines.push(`${bold(`${r.offer} dungeon`)}: ${r.success ? green('made it home') : red(`turned back after ${r.reached} of ${r.rooms} rooms${r.total ? ', and lost everything' : ''}`)}   ${dim(r.chosen ? `you played ${r.chosen} of ${r.rooms} rooms` : 'the team went alone')}   ${dim(`report ${v.reportAt + 1} of ${s.reports.length}`)}`, '');
   for (const l of r.log) lines.push(`  ${l}`);
   lines.push('', bold('Brought home:'), ...lootText(r.loot), '');
   lines.push(dim('[left/right] older/newer   [esc] back'));

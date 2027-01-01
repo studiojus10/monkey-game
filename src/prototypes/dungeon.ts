@@ -10,7 +10,8 @@
  * plays every room in one sitting of about a minute, choosing how the team
  * takes each, and the rest of the run's time is a timer before the loot
  * comes home.
- * A failed run brings nothing home. The story is a mad lib filled with words
+ * A team that turns back brings home only part of what it found, more the
+ * further it got. The story is a mad lib filled with words
  * the office's typists have just typed.
  *
  * Monkeys have no class until the player gives them one in the Expeditions
@@ -104,6 +105,14 @@ export const dungeon = {
   skillBonus: 20,
   /** Gear's power at Normal: full with the class's own kind, half with another. */
   gearPower: 10,
+  /**
+   * A team that turns back keeps some of what it found (Justin, 2027-01-01:
+   * "limited loot depending on how well/poor they did"): this share of it
+   * for every room of the run it got through before turning back.
+   */
+  failKeepPerRoom: 0.6,
+  /** But a team that turns back has this chance of a total failure: it loses everything (Justin, 2027-01-01). */
+  totalFailChance: 0.25,
   /** Going carefully: this much more power, but the room's loot is left behind. */
   carefulBonus: 15,
   materials: ['Scrap', 'Twine', 'Ink'],
@@ -118,7 +127,8 @@ export const dungeon = {
     cleared: ['{team} are through the last room, {R}. Now the long {J} walk home.'],
     turnBack: ['Too hurt to go on, {team} turn back {R}.'],
     success: ['{team} come home {R}, carrying {J} {N}.'],
-    fail: ['{team} limp home with nothing but a {J} {N}.'],
+    totalFail: ['{team} crawl home {R}, everything lost to a {J} {N}.'],
+    fail: ['{team} limp home with a {J} {N} and what little they could carry.'],
   },
 };
 
@@ -166,10 +176,15 @@ export interface Run {
   endsAt: number;
   wounds: number;
   loot: Loot;
+  /** What happened, for the report. */
   log: string[];
+  /** What a player along sees: the way in and each room's danger, never how it went (Justin, 2027-01-01: no outcome until they're home). */
+  shown: string[];
   startedAt: number;
   /** Rooms the player chose for (the rest the team chose itself). */
   chosen: number;
+  /** Rooms the team really went through (the rest never happened if it turned back). */
+  reached: number;
   /** Typed words the run's story has used, so a joined run (all its rooms in a minute) doesn't repeat them. */
   used: string[];
 }
@@ -180,6 +195,10 @@ export interface Report {
   /** Rooms the player chose for (the rest the team chose itself). */
   chosen: number;
   rooms: number;
+  /** Rooms the team got through before coming home (all of them, or up to the one that turned it back). */
+  reached: number;
+  /** A total failure: turned back and lost everything. */
+  total: boolean;
   log: string[];
   loot: Loot;
   at: number;
@@ -442,15 +461,19 @@ export function startRun(s: DungeonState, i: number, mode: 'auto' | 'play', now:
   const offer = s.offers[i];
   const members = teamIndexes(s);
   if (s.run || !offer || !members.length) return false;
-  s.run = { offer, mode, team: members, at: 0, nextAt: now + dungeon.minutesPerRoom * MINUTE, endsAt: now + runLength(offer), wounds: 0, loot: { items: [], materials: {}, cosmetics: [] }, log: [], startedAt: now, chosen: 0, used: [] };
+  s.run = { offer, mode, team: members, at: 0, nextAt: now + dungeon.minutesPerRoom * MINUTE, endsAt: now + runLength(offer), wounds: 0, loot: { items: [], materials: {}, cosmetics: [] }, log: [], shown: [], startedAt: now, chosen: 0, reached: 0, used: [] };
   const used = new Set<string>();
   s.run.log.push(madLib(pick(dungeon.story.depart, rng), s.typed, { team: teamName(s, members), offer: dungeon.offers[offer.offer].name }, used));
+  s.run.shown.push(s.run.log[0]);
   s.run.used = [...used];
   return true;
 }
 
-/** Whether the team has taken every room it will (all of them, or it took too many wounds). */
-export const roomsDone = (run: Run) => run.at >= run.offer.rooms.length || run.wounds > dungeon.health;
+/** Whether every room has been chosen for (a team that turned back early still gets its orders for the rest, unknowingly). */
+export const roomsDone = (run: Run) => run.at >= run.offer.rooms.length;
+
+/** Whether the team took too many wounds and turned back. */
+export const turnedBack = (run: Run) => run.wounds > dungeon.health;
 
 /** Whether the player can take the next room now: a joined run with rooms left. */
 export const canPlayRoom = (s: DungeonState) => !!s.run && s.run.mode === 'play' && !roomsDone(s.run);
@@ -474,7 +497,18 @@ export function takeRoom(s: DungeonState, a: Approach, now: number, rng: Rng = M
   const d = currentDanger(run);
   const used = new Set<string>(run.used);
   const vars = { room: String(run.at + 1), danger: dangerOf(d).name.toLowerCase(), team: teamName(s, run.team), who: a.kind === 'skill' ? s.monkeys[a.who].name : teamName(s, run.team) };
-  run.log.push(madLib(pick(dungeon.story.enter, rng), s.typed, vars, used));
+  const enter = madLib(pick(dungeon.story.enter, rng), s.typed, vars, used);
+  run.shown.push(enter);
+  if (byPlayer) run.chosen++;
+  if (turnedBack(run)) {
+    // they turned back already: this room never happens, whatever the orders
+    run.used = [...used].slice(-dungeon.keepWords);
+    run.at++;
+    run.nextAt = now + dungeon.minutesPerRoom * MINUTE;
+    return true;
+  }
+  run.log.push(enter);
+  run.reached++;
   const chance = roomChance(s, run, d, a);
   const pct = `(${approachName(s, a)}, ${Math.round(chance * 100)}%)`;
   if (rng() < chance) {
@@ -487,11 +521,11 @@ export function takeRoom(s: DungeonState, a: Approach, now: number, rng: Rng = M
     run.wounds++;
     run.log.push(`${madLib(pick(dungeon.story.lose, rng), s.typed, vars, used)} ${pct}`);
   }
-  run.used = [...used].slice(-dungeon.keepWords);
-  if (byPlayer) run.chosen++;
+  if (turnedBack(run)) run.log.push(madLib(pick(dungeon.story.turnBack, rng), s.typed, { team: vars.team }, used));
   run.at++;
+  if (roomsDone(run) && !turnedBack(run)) run.log.push(madLib(pick(dungeon.story.cleared, rng), s.typed, { team: vars.team }, used));
+  run.used = [...used].slice(-dungeon.keepWords);
   run.nextAt = now + dungeon.minutesPerRoom * MINUTE;
-  if (roomsDone(run)) run.log.push(madLib(pick(run.wounds > dungeon.health ? dungeon.story.turnBack : dungeon.story.cleared, rng), s.typed, { team: vars.team }, used));
   return true;
 }
 
@@ -512,20 +546,39 @@ function roomLoot(s: DungeonState, run: Run, rng: Rng, used: Set<string>) {
 export function finishRun(s: DungeonState, now: number, rng: Rng = Math.random): void {
   const run = s.run;
   if (!run) return;
-  const success = run.wounds <= dungeon.health;
+  const success = !turnedBack(run);
   const vars = { team: teamName(s, run.team) };
+  let loot = run.loot;
+  let total = false;
   if (success) {
-    if (rng() < dungeon.offers[run.offer.offer].cosmeticChance) run.loot.cosmetics.push(pick(dungeon.cosmetics, rng));
-    s.stash.push(...run.loot.items);
-    for (const [k, v] of Object.entries(run.loot.materials)) s.materials[k] = (s.materials[k] ?? 0) + v;
-    s.cosmetics.push(...run.loot.cosmetics);
+    if (rng() < dungeon.offers[run.offer.offer].cosmeticChance) loot.cosmetics.push(pick(dungeon.cosmetics, rng));
     run.log.push(madLib(pick(dungeon.story.success, rng), s.typed, vars, new Set(run.used)));
-  } else run.log.push(madLib(pick(dungeon.story.fail, rng), s.typed, vars, new Set(run.used)));
-  const loot = success ? run.loot : { items: [], materials: {}, cosmetics: [] };
-  s.reports.unshift({ offer: dungeon.offers[run.offer.offer].name, success, chosen: run.chosen, rooms: run.offer.rooms.length, log: run.log, loot, at: now });
+  } else if (rng() < dungeon.totalFailChance) {
+    loot = { items: [], materials: {}, cosmetics: [] };
+    total = true;
+    run.log.push(madLib(pick(dungeon.story.totalFail, rng), s.typed, vars, new Set(run.used)));
+  } else {
+    loot = keptLoot(run);
+    run.log.push(madLib(pick(dungeon.story.fail, rng), s.typed, vars, new Set(run.used)));
+  }
+  s.stash.push(...loot.items);
+  for (const [k, v] of Object.entries(loot.materials)) s.materials[k] = (s.materials[k] ?? 0) + v;
+  s.cosmetics.push(...loot.cosmetics);
+  s.reports.unshift({ offer: dungeon.offers[run.offer.offer].name, success, chosen: run.chosen, rooms: run.offer.rooms.length, reached: run.reached, total, log: run.log, loot, at: now });
   s.reports.splice(20);
   s.run = null;
   s.offers = makeOffers(rng);
+}
+
+/** The share of its loot a team that turned back keeps: failKeepPerRoom of the run for each room it got through (the room that beat it not counted). */
+export const keepShare = (run: Run) => Math.min(1, (dungeon.failKeepPerRoom * Math.max(0, run.reached - 1)) / run.offer.rooms.length);
+
+/** What a team that turned back brings home: keepShare of its materials (rounded down) and of its items (the first found). */
+export function keptLoot(run: Run): Loot {
+  const share = keepShare(run);
+  const materials: Record<string, number> = {};
+  for (const [k, v] of Object.entries(run.loot.materials)) if (Math.floor(v * share) > 0) materials[k] = Math.floor(v * share);
+  return { items: run.loot.items.slice(0, Math.floor(run.loot.items.length * share)), materials, cosmetics: [] };
 }
 
 /** Each typist types random letters; finished words (minWordLength and up) join `typed` for the story. */
@@ -562,5 +615,5 @@ export function loadDungeon(data: unknown, now: number, rng: Rng = Math.random):
   if (!data || typeof data !== 'object') return fresh;
   const d = data as Partial<DungeonState>;
   if (!Array.isArray(d.monkeys) || !d.monkeys.length) return fresh;
-  return { ...fresh, ...d, run: d.run && typeof d.run.endsAt === 'number' ? { ...d.run, used: Array.isArray(d.run.used) ? d.run.used : [] } : null, offers: Array.isArray(d.offers) && d.offers.length === 3 ? d.offers : fresh.offers };
+  return { ...fresh, ...d, run: d.run && typeof d.run.endsAt === 'number' ? { ...d.run, reached: typeof d.run.reached === 'number' ? d.run.reached : 0, used: Array.isArray(d.run.used) ? d.run.used : [], shown: Array.isArray(d.run.shown) ? d.run.shown : [] } : null, offers: Array.isArray(d.offers) && d.offers.length === 3 ? d.offers : fresh.offers };
 }

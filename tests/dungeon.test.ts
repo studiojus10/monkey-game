@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { setLexicon } from '../src/game/grammar';
 import { Dictionary } from '../src/game/words';
-import { advance, approaches, autoApproach, canPlayRoom, createDungeon, dungeon, estimateSuccess, holdItem, leaveRun, loadDungeon, madLib, moveMonkey, roomChance, runLength, setClass, startRun, statsOf, takeRoom, toggleTeam, typingRate, type DungeonState } from '../src/prototypes/dungeon';
+import { advance, approaches, autoApproach, canPlayRoom, finishRun, keptLoot, createDungeon, dungeon, estimateSuccess, holdItem, leaveRun, loadDungeon, madLib, moveMonkey, roomChance, runLength, setClass, startRun, statsOf, takeRoom, toggleTeam, typingRate, type DungeonState } from '../src/prototypes/dungeon';
 import { officeActions, renderDungeon, runChoices, type DungeonView } from '../src/prototypes/cli/dungeonScreen';
 
 const fixed = (x: number) => () => x;
@@ -101,13 +101,46 @@ test('a team on its own takes its rooms as the clock passes; the loot comes home
   expect(s.offers).toHaveLength(3);
 });
 
-test('a failed run brings nothing home', () => {
+test('a team that turns back keeps part of its loot, more the further it got', () => {
   const s = withTeam();
   startRun(s, 2, 'auto', 0, fixed(0.99));
   advance(s, runLength(s.run!.offer), null, fixed(0.99));
   expect(s.reports[0].success).toBe(false);
-  expect(s.materials).toEqual({});
+  expect(s.reports[0].reached).toBe(dungeon.health + 1);
   expect(s.stash).toHaveLength(4);
+  // the share grows with the rooms got through
+  const run = { offer: { offer: 2, rooms: Array(7).fill('trap') }, reached: 2, loot: { items: [], materials: { Scrap: 100 }, cosmetics: [] } } as never;
+  const far = { ...(run as object), reached: 6 } as never;
+  expect(keptLoot(run).materials.Scrap).toBeLessThan(keptLoot(far).materials.Scrap);
+  expect(keptLoot(far).materials.Scrap).toBeLessThan(100);
+});
+
+test('a team that turns back can lose everything', () => {
+  const fail = (totalRoll: number) => {
+    const s = withTeam();
+    startRun(s, 0, 'auto', 0);
+    s.run!.wounds = dungeon.health + 1;
+    s.run!.reached = 3;
+    s.run!.loot.materials = { Scrap: 100 };
+    finishRun(s, 0, fixed(totalRoll));
+    return s;
+  };
+  expect(fail(0.01).reports[0].total).toBe(true);
+  expect(fail(0.01).materials).toEqual({});
+  expect(fail(0.99).reports[0].total).toBe(false);
+  expect(fail(0.99).materials.Scrap).toBeGreaterThan(0);
+});
+
+test('a player along never sees how a room went until the team is home', () => {
+  const s = withTeam();
+  startRun(s, 1, 'play', 0, fixed(0.99)); // every roll fails
+  while (canPlayRoom(s)) takeRoom(s, approaches(s, s.run!.team, s.run!.offer.rooms[s.run!.at])[0], 0, fixed(0.99));
+  expect(s.run!.shown).toHaveLength(1 + dungeon.offers[1].rooms);
+  expect(s.run!.shown.join(' ')).not.toContain('wound');
+  const v: DungeonView = { screen: 'run', state: s, cursor: 0, offerCursor: 0, runCursor: 0, reportAt: 0, speed: 1 };
+  expect(renderDungeon(v, 0)).not.toMatch(/wound/i);
+  advance(s, runLength(s.run!.offer), null, fixed(0.99));
+  expect(s.reports[0].log.join(' ')).toContain('wound');
 });
 
 test('joining a run: every room is played at once, then the rest of its time is a timer', () => {
