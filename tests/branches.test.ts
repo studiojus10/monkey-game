@@ -81,10 +81,10 @@ describe('opening a new branch', () => {
     s.credits = branchCost(s);
     expect(openBranchBlocker(s)).toBe('no manager with 3 upgrades to take over');
     // A Senior typist made manager, with the upgrades: the one who can take over.
-    const heir = s.monkeys[2];
+    const heir = s.monkeys[1];
     Object.assign(heir, { manager: true, tier: 2, seniority: 1, managerLevel: 3 });
-    expect(successors(s)).toEqual([2]);
-    expect(heirChoices(s).map((c) => c.monkey)).toEqual([2]);
+    expect(successors(s)).toEqual([1]);
+    expect(heirChoices(s).map((c) => c.monkey)).toEqual([1]);
     expect(heirTitle(s)).toContain('leaves to open the new branch');
     expect(openBranchBlocker(s)).toBe('');
     s.currency = 5e9;
@@ -94,7 +94,7 @@ describe('opening a new branch', () => {
     s.shelved = ['hamlet'];
     const old = s.monkeys.length;
     expect(openBranch(s, 0, 'midsummer', 1000)).toBe(false); // not a manager
-    expect(openBranch(s, 2, 'midsummer', 1000)).toBe(true);
+    expect(openBranch(s, 1, 'midsummer', 1000)).toBe(true);
     expect(s.credits).toBe(0);
     expect(s.branchesOpened).toBe(1);
     expect(branchCost(s)).toBe(branches.creditCost * branches.costGrowth);
@@ -152,11 +152,11 @@ describe('opening a new branch', () => {
     promoteToBranchManager(s, s.monkeys.length - 1);
     s.bankOpen = true;
     s.credits = branchCost(s);
-    Object.assign(s.monkeys[2], { manager: true, tier: 2, seniority: 1, managerLevel: 3 });
+    Object.assign(s.monkeys[1], { manager: true, tier: 2, seniority: 1, managerLevel: 3 });
     setPlays([{ id: 'c1', title: 'C1', genre: 'comedy', lines: [[1, 1, 'A', 'A.']] }]);
     expect(openBranchBlocker(s)).toBe('');
-    expect(successorBlocker(s, 2)).toBe('');
-    expect(openBranch(s, 2, undefined, 0)).toBe(true);
+    expect(successorBlocker(s, 1)).toBe('');
+    expect(openBranch(s, 1, undefined, 0)).toBe(true);
     const head = s.branches[0];
     head.fields.currency = 1000;
     advanceBranch(s, head, 60_000, () => 0.5);

@@ -64,8 +64,8 @@ describe('typing managers (Justin, 2026-12-04)', () => {
 describe('staff managers (Justin, 2026-12-04)', () => {
   it('come up from a staff department\'s own Senior workers, keep their desk and upgrade with Sentences', () => {
     const s = withRoom('lab');
-    expect(research.maxResearchers).toBe(4);
-    const team = hire(s, 3, L.hireResearcher);
+    expect(research.maxResearchers).toBe(2);
+    const team = hire(s, 2, L.hireResearcher);
     expect(L.staffChairBlocker(s, research.id)).toBe('');
     const i = team[0];
     s.monkeys[team[1]].seniority = 0;
@@ -77,7 +77,7 @@ describe('staff managers (Justin, 2026-12-04)', () => {
     expect(L.deskOf(s, i)).toBe(desk);
     expect(L.researchers(s)).toEqual(team.slice(1)); // workers only
     expect(L.managerOf(s, 'comedy')).toBe(s.monkeys[1]); // the typing manager is still its own
-    hire(s, 2, L.hireResearcher); // 4 workers and the manager
+    const [extra] = hire(s, 1, L.hireResearcher); // 2 workers and the manager
     expect(L.researcherBlocker(s)).toBe('lab full');
     // Its Manager level speeds every researcher, and every slotEvery levels holds one more project in the queue.
     const rate = L.researchRate(s);
@@ -86,16 +86,16 @@ describe('staff managers (Justin, 2026-12-04)', () => {
     expect(L.queueSize(s)).toBe(2);
     expect(L.researchRate(s)).toBeCloseTo(rate * (1 + staffManagers.perLevel.research * managers.slotEvery));
     // Swapping keeps everyone in the lab; the old manager loses its levels.
-    expect(L.canSwapManager(s, team[2])).toBe(true);
-    expect(L.swapManager(s, team[2])).toBe(true);
+    expect(L.canSwapManager(s, extra)).toBe(true);
+    expect(L.swapManager(s, extra)).toBe(true);
     expect(s.monkeys[i].manager).toBe(false);
     expect(s.monkeys[i].managerLevel).toBe(0);
-    expect(L.staffManager(s, research.id)).toBe(s.monkeys[team[2]]);
+    expect(L.staffManager(s, research.id)).toBe(s.monkeys[extra]);
   });
 
   it("R&D counts research points, and its manager starts queued projects as teams come free", () => {
     const s = withRoom('lab');
-    const team = hire(s, 3, L.hireResearcher);
+    const team = hire(s, 2, L.hireResearcher);
     const p = research.projects.find((q) => !q.level && !q.team && !q.after && !q.needs && !q.opens)!;
     expect(L.researchPoints(p)).toBe(p.hours * research.pointsPerHour);
     expect(L.queueBlocker(s, p.id)).toBe('needs a R&D manager');
@@ -115,7 +115,7 @@ describe('staff managers (Justin, 2026-12-04)', () => {
 
   it("Monkey Resources' manager shortlists a candidate and adds candidates and happiness with its levels", () => {
     const s = withRoom('hr');
-    const team = hire(s, 3, (x) => L.hireHR(x));
+    const team = hire(s, 2, (x) => L.hireHR(x));
     L.drawCandidates(s, 1e9, () => 0.3);
     expect(L.managerPick(s, () => 1)).toBe(-1); // no manager yet
     const count = L.candidateCount(s);
@@ -133,7 +133,7 @@ describe('staff managers (Justin, 2026-12-04)', () => {
     L.setPlays([{ id: 'p', title: 'P', genre: 'comedy', lines: [[1, 1, 'A', 'I am'], [1, 1, 'B', 'I']] }]);
     try {
       const s = withRoom('marketing');
-      const team = hire(s, 3, (x) => L.hireMarketer(x));
+      const team = hire(s, 2, (x) => L.hireMarketer(x));
       L.assignMarketing(s);
       const credits = s.credits;
       const bananas = s.currency;
@@ -144,10 +144,11 @@ describe('staff managers (Justin, 2026-12-04)', () => {
       expect(L.playsFor(s.monkeys[team[0]], s)).toBe(0);
       for (let k = 0; k < managers.slotEvery; k++) L.upgradeManager(s, team[0]);
       expect(L.playsFor(s.monkeys[team[0]], s)).toBe(1);
+      const [other] = hire(s, 1, (x) => L.hireMarketer(x)); // 2 marketers and the manager
       // A Correspondent: one at a time, by moving a marketer to the role.
       expect(L.moveMonkeyTo(s, team[1], `${marketing.id}:correspondent`)).toBe(true);
       expect(L.marketingInRole(s, 'correspondent')).toEqual([team[1]]);
-      expect(L.moveMonkeyTo(s, team[2], `${marketing.id}:correspondent`)).toBe(false);
+      expect(L.moveMonkeyTo(s, other, `${marketing.id}:correspondent`)).toBe(false);
       expect(L.playsFor(s.monkeys[team[1]], s)).toBe(0);
       // Fan mail: the manager picks a letter, and the reply fills from the typists' words.
       s.recentWords = ['CAT', 'RUN', 'RED', 'SLOWLY'];
@@ -183,7 +184,7 @@ describe('staff managers (Justin, 2026-12-04)', () => {
 
   it("Codebreaking's manager works out a lock's first characters and picks what cracks soonest", () => {
     const s = withRoom('codebreaking');
-    const team = hire(s, 3, L.hireCodebreaker);
+    const team = hire(s, 2, L.hireCodebreaker);
     expect(L.combinationsLeft(s, 0)).toBe(L.lockCombinations(0));
     L.promoteMonkey(s, team[0]);
     for (let k = 0; k < 2 * managers.slotEvery; k++) L.upgradeManager(s, team[0]);

@@ -130,7 +130,7 @@ describe('promoting a monkey to manager', () => {
 
 describe('demoting a manager', () => {
   it('sends it to a department with an open seat, without its manager upgrades, and its chair stays open', () => {
-    const s = department(managers.minDepartmentMonkeys + 1);
+    const s = department(managers.minDepartmentMonkeys);
     buyRoom(s, 'office', 'comedy');
     expect(promoteMonkey(s, 0)).toBe(true);
     const boss = s.monkeys[0];
@@ -599,7 +599,7 @@ describe('hiring through HR', () => {
     L.drawCandidates(s, 1, () => 0.5);
     expect(s.candidates).toEqual([]); // no HR Department yet
     buyRoom(s, 'office', 'comedy');
-    hireManager(s, 'comedy');
+    expect(promoteMonkey(s, 0)).toBe(true); // a manager, and a typing seat free
     s.researched.push('dept-hr'); // R&D opens it
     buyRoom(s, 'hr');
     L.drawCandidates(s, 1, () => 0.5);
@@ -744,11 +744,11 @@ describe('old saves', () => {
 describe('temps', () => {
   it('come in their own HR list with better stats, priced by what they should make, cannot be upgraded, and leave when their time is up', async () => {
     const L = await import('../src/game/logic');
-    const s = department(4);
+    const s = department(managers.minDepartmentMonkeys);
     s.currency = s.sentences = 1e15;
     s.lines = 1e9;
     buyRoom(s, 'office', 'comedy');
-    hireManager(s, 'comedy');
+    expect(promoteMonkey(s, 0)).toBe(true); // a manager, and a typing seat free
     s.researched.push('dept-hr'); // R&D opens it
     buyRoom(s, 'hr');
     L.hireHR(s);
@@ -769,6 +769,15 @@ describe('temps', () => {
     const hirePrice = L.nextMonkeyCost(s);
     const money = s.currency;
     const price = L.tempPrice(s, 0);
+    // A temp sits in the Temp Annex (Justin, 2027-01-01), built once there's a Monkey Resources room.
+    expect(L.tempBlocker(s)).toBe(`${hr.annexName} needed`);
+    expect(L.hireTemp(s, 0, 'comedy')).toBe(false);
+    const typists = L.departmentTypists(s, 'comedy');
+    expect(L.canBuildAnnex(s)).toBe(true);
+    const sentences = s.sentences;
+    expect(buyRoom(s, 'annex')).toBe(true);
+    s.sentences = sentences;
+    expect(L.roomDesks(s, L.annexRoom(s)!)).toHaveLength(hr.annexDesks);
     expect(L.hireTemp(s, 0, 'comedy')).toBe(true);
     expect(s.currency).toBe(money - price);
     expect(L.nextMonkeyCost(s)).toBe(hirePrice); // not a hire
@@ -776,6 +785,18 @@ describe('temps', () => {
     const i = s.monkeys.length - 1;
     const temp = s.monkeys[i];
     expect(L.isTemp(temp)).toBe(true);
+    expect(L.departmentTypists(s, 'comedy')).toBe(typists); // not in a Typing seat
+    expect(L.workRoom(s, temp)).toBe(L.annexRoom(s));
+    expect(s.furniture[L.deskOf(s, i)!].room).toBe(L.annexRoom(s)!.id);
+    expect(L.tempBlocker(s)).toBe('no free desk');
+    expect(L.hireTemp(s, 0, 'comedy')).toBe(false);
+    // Another desk, for Sentences.
+    const deskCost = L.annexDeskCost(s);
+    expect(deskCost).toBe(hr.annexDeskCost);
+    expect(L.buyAnnexDesk(s)).toBe(true);
+    expect(s.sentences).toBe(sentences - deskCost);
+    expect(L.annexDeskCost(s)).toBe(hr.annexDeskCost * hr.annexDeskGrowth);
+    expect(L.tempBlocker(s)).toBe('');
     expect(L.buyFasterTyping(s, i)).toBe(false);
     expect(L.buyTypewriter(s, i)).toBe(false);
     temp.hat = hats[0].id;
@@ -785,7 +806,7 @@ describe('temps', () => {
     expect(L.endTemps(s, hr.tempHours * 3600 - 1)).toEqual([]);
     expect(L.endTemps(s, 1)).toEqual([temp.name]);
     expect(s.monkeys).toHaveLength(count - 1);
-    expect(s.furniture.filter((f) => f.kind === 'desk')).toHaveLength(desks - 1);
+    expect(s.furniture.filter((f) => f.kind === 'desk')).toHaveLength(desks); // its annex desk stays for the next temp
     expect(s.monkeys.map((_, k) => s.furniture[L.deskOf(s, k)!])).toEqual(seats);
     expect(s.stored.hats[hats[0].id]).toBe(1);
     const back = deserialize(serialize(s));
