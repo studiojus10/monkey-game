@@ -1051,6 +1051,7 @@ export function workRoom(state: GameState, m: MonkeyState): Room | undefined {
   if (isRecorder(m)) return recordsRoom(state);
   if (isClerk(m)) return accountingRoom(state);
   const genre = monkeyGenre(state, m);
+  if (isTemp(m)) return annexRoom(state) ?? departmentRoom(state, genre);
   return (m.manager ? officeOf(state, genre) : undefined) ?? departmentRoom(state, genre);
 }
 
@@ -1805,6 +1806,11 @@ export function deskOf(state: GameState, index: number): number | undefined {
     return room ? roomDesks(state, room)[clerks(state).indexOf(index)] : undefined;
   }
   if (isBranchManager(m)) return undefined;
+  if (isTemp(m)) {
+    // A temp sits at an annex desk (Justin, 2027-01-01), in hire order.
+    const annex = annexRoom(state);
+    return annex ? roomDesks(state, annex)[annexTemps(state).indexOf(index)] : undefined;
+  }
   const genre = monkeyGenre(state, m);
   const office = officeOf(state, genre);
   if (m.manager && office) {
@@ -1813,7 +1819,7 @@ export function deskOf(state: GameState, index: number): number | undefined {
   }
   const room = departmentRoom(state, genre);
   if (!room) return undefined;
-  const team = departmentMonkeys(state, genre).filter((i) => !(state.monkeys[i].manager && office));
+  const team = departmentMonkeys(state, genre).filter((i) => !(state.monkeys[i].manager && office) && !isTemp(state.monkeys[i]));
   const order = [...team.filter((i) => !state.monkeys[i].manager), ...team.filter((i) => state.monkeys[i].manager)];
   return roomDesks(state, room)[order.indexOf(index)];
 }
@@ -1873,6 +1879,7 @@ export function buyRoom(state: GameState, kind: Room['kind'], genre?: Genre, at?
   if (kind === 'library' && !canBuildLibrary(state)) return false;
   if (kind === 'records' && !canBuildRecords(state)) return false;
   if (kind === 'accounting' && !canBuildAccounting(state)) return false;
+  if (kind === 'annex' && !canBuildAnnex(state)) return false;
   state.sentences -= cost;
   state.currency -= hire;
   if (kind === 'office') {
@@ -1881,6 +1888,7 @@ export function buyRoom(state: GameState, kind: Room['kind'], genre?: Genre, at?
     if (square) state.furniture.push({ kind: managerDesk.id, room: room.id, x: square[0], y: square[1] });
   } else addRoom(state, kind, genre ?? '', officeRules.newRoomWidth, officeRules.newRoomHeight, at);
   if (kind === 'lab') state.researchOpen = true; // building the lab opens R&D
+  if (kind === 'annex') for (let k = 0; k < hr.annexDesks; k++) addAnnexDesk(state); // it comes with its first desks
   // Every new department comes with a free first monkey (Justin, 2026-11-27),
   // picked from a few applicants (takeApplicant); once per department.
   const post = kind === 'department' ? (genre ?? '') : roomPost[kind];
@@ -2313,9 +2321,9 @@ export function furnishOffice(state: GameState): void {
   });
 }
 
-/** Typing monkeys (managers not counted) in a department. */
+/** Typing monkeys in a department's seats (managers and temps, who sit in the annex, not counted). */
 export function departmentTypists(state: GameState, genre: Genre | undefined): number {
-  return departmentMonkeys(state, genre).filter((i) => !state.monkeys[i].manager).length;
+  return departmentMonkeys(state, genre).filter((i) => !state.monkeys[i].manager && !isTemp(state.monkeys[i])).length;
 }
 
 /** Whether a new monkey has somewhere to go: a department with room, or (before any department) the first room. */
@@ -2929,7 +2937,7 @@ export function canPromote(state: GameState, index: number): boolean {
   const m = state.monkeys[index];
   if (!m || m.manager || isStaff(m)) return false;
   const team = departmentMonkeys(state, monkeyGenre(state, m));
-  return team.length > managers.minDepartmentMonkeys && !team.some((i) => state.monkeys[i].manager);
+  return team.length >= managers.minDepartmentMonkeys && !team.some((i) => state.monkeys[i].manager);
 }
 
 /** A department's manager, if it has one. */
@@ -4922,15 +4930,67 @@ export function tempPrice(state: GameState, i: number): number {
 
 /** Hires temp `i` into a typing department with room for it: not a hire, so the next hire's price stays, and no letter. */
 export function hireTemp(state: GameState, i: number, genre?: Genre): boolean {
-  const dept = placeFor(state, genre);
+  const dept = genre ?? departmentGenres(state)[0] ?? '';
   const m = tempMonkey(state, i, (dept || undefined) as Genre | undefined);
-  if (dept === null || !m || state.currency < tempPrice(state, i)) return false;
+  if (tempBlocker(state) || !m || state.currency < tempPrice(state, i)) return false;
   state.currency -= tempPrice(state, i);
   const { number: _, name: __, ...fields } = m;
-  addMonkey(state, { ...fields, department: dept });
-  placeDesk(state, (dept || undefined) as Genre | undefined);
+  addMonkey(state, { ...fields, department: dept }); // at the next free annex desk (see deskOf)
   state.temps.splice(i, 1);
   return true;
+}
+
+/** The Temp Annex, if built: where temps sit (Justin, 2027-01-01). */
+export function annexRoom(state: GameState): Room | undefined {
+  return state.office.find((r) => r.kind === 'annex');
+}
+
+/** Whether the Temp Annex can be built on the office map: there's a Monkey Resources room (temps come from it) and no annex yet. */
+export function canBuildAnnex(state: GameState): boolean {
+  return !annexRoom(state) && (state.opensAll || !!hrRoom(state));
+}
+
+/** The temps at work, by index: each takes an annex desk, in this order. */
+export function annexTemps(state: GameState): number[] {
+  return state.monkeys.flatMap((m, i) => (isTemp(m) ? [i] : []));
+}
+
+/** Why a temp can't be hired now, money aside ('' if it can): it needs a free desk in the Temp Annex. */
+export function tempBlocker(state: GameState): string {
+  const annex = annexRoom(state);
+  if (!annex) return `${hr.annexName} needed`;
+  return roomDesks(state, annex).length > annexTemps(state).length ? '' : 'no free desk';
+}
+
+/** Sentences for the next annex desk: annexDeskCost x annexDeskGrowth for each one bought before (the first desks come free with the room). */
+export function annexDeskCost(state: GameState): number {
+  const annex = annexRoom(state);
+  const bought = annex ? Math.max(0, roomDesks(state, annex).length - hr.annexDesks) : 0;
+  return Math.ceil(hr.annexDeskCost * Math.pow(hr.annexDeskGrowth, bought));
+}
+
+/** Why another annex desk can't be bought now, money aside ('' if it can). */
+export function annexDeskBlocker(state: GameState): string {
+  const annex = annexRoom(state);
+  if (!annex) return `${hr.annexName} needed`;
+  return freeSquares(state, annex).length > 0 ? '' : 'no free square';
+}
+
+/** Stands an empty desk on the annex's best free square. */
+function addAnnexDesk(state: GameState): boolean {
+  const annex = annexRoom(state);
+  const square = annex && bestSquares(state, annex, true)[0];
+  if (!annex || !square) return false;
+  state.furniture.push({ kind: desk.id, room: annex.id, x: square[0], y: square[1] });
+  return true;
+}
+
+/** Buys an empty desk for the Temp Annex with Sentences, for one more temp at a time. */
+export function buyAnnexDesk(state: GameState): boolean {
+  const cost = annexDeskCost(state);
+  if (annexDeskBlocker(state) || state.sentences < cost) return false;
+  state.sentences -= cost;
+  return addAnnexDesk(state);
 }
 
 /**
@@ -5168,7 +5228,8 @@ export function swapManager(state: GameState, index: number): boolean {
 /** Takes away the desk a monkey sits at (not a manager's desk), so the others keep theirs. */
 function removeDesk(state: GameState, index: number): void {
   const seat = deskOf(state, index);
-  if (seat !== undefined && state.furniture[seat]?.kind === desk.id) state.furniture.splice(seat, 1);
+  const f = seat === undefined ? undefined : state.furniture[seat];
+  if (seat !== undefined && f?.kind === desk.id && f.room !== annexRoom(state)?.id) state.furniture.splice(seat, 1); // annex desks stay for the next temp
 }
 
 /**
@@ -5309,7 +5370,7 @@ export function isTemp(m: MonkeyState): boolean {
   return m.tempLeft > 0;
 }
 
-/** Temps work their time down; those whose time is up leave, and their desks go with them. Returns the names of those who left. */
+/** Temps work their time down; those whose time is up leave their annex desks empty for the next. Returns the names of those who left. */
 export function endTemps(state: GameState, seconds: number): string[] {
   const left: string[] = [];
   for (let i = state.monkeys.length - 1; i >= 0; i--) {
@@ -5318,7 +5379,6 @@ export function endTemps(state: GameState, seconds: number): string[] {
     m.tempLeft -= seconds;
     if (m.tempLeft > 0) continue;
     left.unshift(monkeyName(state, i));
-    removeDesk(state, i); // its desk goes with it
     letGo(state, i);
   }
   return left;

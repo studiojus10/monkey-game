@@ -46,7 +46,7 @@ describe('Codebreaking works on one focus (Justin, 2026-12-05)', () => {
   });
 
   it("has a manager's queue, one longer every slotEvery levels, filled by the manager itself from autoFillLevel", () => {
-    const s = codebreakingGame(3);
+    const s = codebreakingGame(2);
     s.safes.history = { level: 2, combo: 'ABCDE', tries: 0, open: false, held: '' };
     const boss = L.codebreakers(s)[0];
     L.promoteMonkey(s, boss);

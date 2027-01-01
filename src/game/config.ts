@@ -499,14 +499,14 @@ export interface FurnitureKind {
 }
 
 /** The kinds of room: a department's room (its monkeys' desks), a break room, or a department's manager's office. */
-export type RoomKind = 'department' | 'break' | 'office' | 'lab' | 'hr' | 'marketing' | 'codebreaking' | 'library' | 'records' | 'accounting';
+export type RoomKind = 'department' | 'break' | 'office' | 'lab' | 'hr' | 'marketing' | 'codebreaking' | 'library' | 'records' | 'accounting' | 'annex';
 
 /** The five feng shui elements. A room with all five is balanced. */
 export type Element = 'wood' | 'fire' | 'earth' | 'metal' | 'water';
 export const elements: Element[] = ['wood', 'fire', 'earth', 'metal', 'water'];
 
 /** The desk every monkey gets free, in its department's room. Not sold. */
-export const desk: FurnitureKind = { id: 'desk', name: 'Desk', glyph: '@', cost: 0, costGrowth: 1, drain: 0, rest: 0, happiness: 0, element: 'metal', rooms: ['department', 'lab', 'hr'], description: 'A desk and a typewriter. Typewriters are mostly Metal, and so, some say, are good monkeys.' };
+export const desk: FurnitureKind = { id: 'desk', name: 'Desk', glyph: '@', cost: 0, costGrowth: 1, drain: 0, rest: 0, happiness: 0, element: 'metal', rooms: ['department', 'lab', 'hr', 'annex'], description: 'A desk and a typewriter. Typewriters are mostly Metal, and so, some say, are good monkeys.' };
 
 /**
  * The manager's desk: every manager's office comes with one, and a spare is
@@ -725,7 +725,7 @@ export interface ResearchProject {
 export const research = {
   id: 'research', // a researcher's department
   name: 'R&D',
-  maxResearchers: 4, // plus a manager (Justin, 2026-12-04: "4 researchers and one manager max"); old saves keep any extra
+  maxResearchers: 2, // plus a manager (Justin, 2027-01-01: two workers and a manager per department; was 4); old saves keep any extra
   // Research points (Justin, 2026-12-04: "some kind of research currency or counter that is essentially
   // equivalent to a timer"): a researcher makes pointsPerHour RP an hour of work at x1, and a project costs
   // its hours x pointsPerHour RP. RP count toward their project only.
@@ -766,8 +766,8 @@ export const research = {
     // The Bombe, once a telegram has come (see enigma).
     { id: 'cribs', name: 'Study the telegram', text: 'Finds cribs, words it likely holds: the way in.', hours: 24, cost: 1e12, needs: 'telegram', level: 3 },
     { id: 'bombe', name: 'Build the Bombe', text: 'Codebreaking can test Enigma settings on a telegram.', hours: 72, cost: 1e13, needs: 'telegram', after: 'cribs', level: 5, team: 2 },
-    { id: 'bombe2', name: 'Perfect the Bombe', text: 'Tests settings twice as fast.', hours: 96, cost: 1e14, bombe: 1, needs: 'telegram', after: 'bombe', level: 7, team: 3 },
-    { id: 'bombe3', name: 'More Bombes', text: 'Tests settings +200% faster.', hours: 168, cost: 1e15, bombe: 2, needs: 'telegram', after: 'bombe2', level: 9, team: 3 },
+    { id: 'bombe2', name: 'Perfect the Bombe', text: 'Tests settings twice as fast.', hours: 96, cost: 1e14, bombe: 1, needs: 'telegram', after: 'bombe', level: 7, team: 2 },
+    { id: 'bombe3', name: 'More Bombes', text: 'Tests settings +200% faster.', hours: 168, cost: 1e15, bombe: 2, needs: 'telegram', after: 'bombe2', level: 9, team: 2 },
   ] as ResearchProject[],
 };
 
@@ -783,7 +783,7 @@ export const hr = {
   id: 'hr', // an HR monkey's department
   name: 'Monkey Resources', // HR until 2026-12-04 (Justin)
   short: 'MR', // where space is tight
-  maxStaff: 4, // plus a manager (Justin, 2026-12-04)
+  maxStaff: 2, // plus a manager (Justin, 2027-01-01: two workers and a manager; was 4)
   happierEach: 0.02, // every HR monkey, whatever its role
   // Roles (Justin, 2026-12-03: "HR can have a few different roles"), chosen when hired or moved in (MonkeyState.duty):
   // a Recruiter shows candidates' stats and traits (only while one works), adds a candidate to the list, and its
@@ -832,6 +832,15 @@ export const hr = {
   tempFeelings: ['good', 'loves'],
   // A temp brings the typewriter of the office's best- or second-best-equipped monkey (Justin, 2026-10-18), the second this often.
   tempSecondTypewriter: 0.8,
+  // Temps sit in the Temp Annex (Justin, 2027-01-01: "an annex office that the
+  // player can add a few empty desks to"): a room built once there's a Monkey
+  // Resources room, with annexDesks desks. More desks are bought for Sentences,
+  // annexDeskCost x annexDeskGrowth^(desks bought before). A temp takes a free
+  // annex desk for its stay, not a Typing seat, and leaves the desk behind. Placeholders.
+  annexName: 'Temp Annex',
+  annexDesks: 1,
+  annexDeskCost: 1000,
+  annexDeskGrowth: 3,
 };
 
 /**
@@ -883,7 +892,7 @@ export const safes = {
 export const codebreaking = {
   id: 'codebreaking', // a codebreaker's department
   name: 'Codebreaking',
-  maxStaff: 4, // plus a manager (Justin, 2026-12-04)
+  maxStaff: 2, // plus a manager (Justin, 2027-01-01: two workers and a manager; was 4)
   triesPerSecond: 1,
   // One focus for the whole department (Justin, 2026-12-05): the player picks it. A manager keeps a queue of
   // what comes next, queueBase long plus one every managers.slotEvery levels, and from autoFillLevel fills
@@ -1038,7 +1047,7 @@ export const enigma = {
 export const marketing = {
   id: 'marketing', // a marketing monkey's department
   name: 'Marketing',
-  maxStaff: 4, // plus a manager (Justin, 2026-12-04)
+  maxStaff: 2, // plus a manager (Justin, 2027-01-01: two workers and a manager; was 4)
   // Royalties are paid in credits (Justin, 2026-12-05: Marketing as the "real world" side): perLine credits a
   // second for each line of each play marketed (10 Bananas' worth at the Bank's rate before). Placeholder.
   perLine: 0.00001,
@@ -1478,7 +1487,7 @@ export const achievements: Achievement[] = [
   { id: 'letters-1m', name: 'A million monkeys', text: 'Type a million letters', stat: 'lettersTyped', at: 1_000_000 },
   { id: 'pangram', name: 'Pangram', text: `Spell every letter you own in one chain (${pangram.minLetters}+ letters owned)`, stat: 'pangrams', at: 1, secret: true },
   { id: 'alphabet', name: 'A to Z', text: 'Own all 26 letters', stat: 'lettersOwned', at: 26 },
-  { id: 'full-department', name: 'Full house', text: 'Fill a department with 5 monkeys', stat: 'biggestDepartment', at: 5 },
+  { id: 'full-department', name: 'Full house', text: 'Fill a department with 3 monkeys', stat: 'biggestDepartment', at: 3 },
   { id: 'day-job', name: 'Day job', text: 'Keep the monkeys typing for 24 hours', stat: 'hoursTyping', at: 24 },
   { id: 'crown', name: 'Long live the king', text: 'Crown a monkey', stat: 'wearing:crown', at: 1 },
   { id: 'halo', name: 'Angelic', text: 'Give a monkey a halo', stat: 'wearing:halo', at: 1 },
@@ -1498,7 +1507,7 @@ export const achievements: Achievement[] = [
   { id: 'greek-word', name: "It's all Greek", text: 'Spell your first Greek word', stat: 'foreign:greek:words', at: 1, group: 'greek' },
   { id: 'greek-line', name: 'Lost in translation', text: 'Write your first line of Greek', stat: 'foreign:greek:lines', at: 1, group: 'greek' },
   { id: 'greek-agora', name: 'Agora', text: "Furnish the Greek department's room with 3 pieces of furniture", stat: 'foreign:greek:furniture', at: 3, group: 'greek' },
-  { id: 'greek-scribes', name: 'Scribes', text: 'Hire 3 typists into the Greek department', stat: 'foreign:greek:typists', at: 3, group: 'greek' },
+  { id: 'greek-scribes', name: 'Scribes', text: 'Hire 2 typists into the Greek department', stat: 'foreign:greek:typists', at: 2, group: 'greek' },
   { id: 'greek-archon', name: 'Archon', text: 'Promote a manager in the Greek department', stat: 'foreign:greek:manager', at: 1, group: 'greek' },
   { id: 'greek-tutor', name: 'Tutor', text: 'Buy a Greek typist its first Training course', stat: 'foreign:greek:training', at: 1, group: 'greek' },
   { id: 'greek-stylus', name: 'Bronze stylus', text: 'Give a Greek typist a better typewriter', stat: 'foreign:greek:typewriter', at: 1, group: 'greek' },
@@ -1576,7 +1585,7 @@ export const dye = { cost: 100, costGrowth: 1.5 }; // x per hat already dyed
 export const departmentRules = {
   // Halved (Justin, 2026-10-20: too many departments with too many monkeys get cluttered); managers' upgrades were made bigger to make up for it.
   monkeysToOpen: [0, 5, 10, 15],
-  maxTypists: 5, // typing monkeys per department, plus one manager
+  maxTypists: 2, // typing monkeys per department, plus one manager (Justin, 2027-01-01: try 2 so each monkey matters more; was 5). Old saves keep any extra
 };
 
 /**
@@ -1602,7 +1611,7 @@ export const sonnetRewards = {
  * upgraded with Sentences.
  */
 export const managers = {
-  minDepartmentMonkeys: 3,
+  minDepartmentMonkeys: 2, // = maxTypists: a full department opens its manager's chair (was 3 of 5)
   // One upgrade does it all (Justin, 2026-10-19: "combine the manager
   // upgrades", "make them cost sentences"): each adds bonusPerLevel to the
   // points of every monkey in the manager's department (x1.1, x1.2, ...),
@@ -1655,7 +1664,7 @@ export const managers = {
  */
 export const staffManagers = {
   departments: ['research', 'hr', 'marketing', 'codebreaking'],
-  minWorkers: 3, // workers a staff department needs before one can be promoted
+  minWorkers: 2, // workers a staff department needs before one can be promoted (= maxStaff, Justin 2027-01-01; was 3 of 4)
   perLevel: { research: 0.1, hr: 0.01, marketing: 0.1, codebreaking: 0.1 } as Record<string, number>, // research speed, happiness, royalties, tries
   bananasPerMonkey: 1_000_000, // Manager level price, as typing managers' (managers.bananasPerMonkey, upgradeCostGrowth)
 };

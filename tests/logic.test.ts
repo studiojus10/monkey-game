@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { deserialize, serialize } from '../src/game/save';
 import { letterGifts as letterGiftList, maxSimulatedLettersPerSecond, petting, achievements, combo, departmentRules, managers, managerOffice, sonnetRewards, milestones, scriptShop, lineWidth, maxOfflineLetters, maxOfflineSeconds, maxPinnedLines, monkeyShop, sentenceRules, furnitureKinds, furniturePricing, office, energy, hats, hatColors, dye, research, typewriterKeys, typing, workday, payroll, rent, wordSlots } from '../src/game/config';
 import {
   applyOfflineProgress,
@@ -533,9 +534,8 @@ describe('monkeys', () => {
     expect(nextMonkeyCost(s, 'comedy')).toBe(monkeyCost(0));
     expect(nextMonkeyCost(s, 'tragedy')).toBe(monkeyCost(0));
     expect(buyMonkey(s, 'comedy')).toBe(true);
-    expect(buyMonkey(s, 'comedy')).toBe(true);
-    expect(nextMonkeyCost(s, 'comedy')).toBe(monkeyCost(2));
-    expect(nextMonkeyCost(s, 'tragedy')).toBe(monkeyCost(2)); // comedy hires raise every department's price
+    expect(nextMonkeyCost(s, 'comedy')).toBe(monkeyCost(1));
+    expect(nextMonkeyCost(s, 'tragedy')).toBe(monkeyCost(1)); // comedy hires raise every department's price
     expect(new Set(posts(s).map((p) => postCost(s, p))).size).toBe(1);
   });
 
@@ -1160,10 +1160,10 @@ describe('manager monkeys', () => {
     return s;
   };
 
-  it('can be promoted only in a department of more than 5 monkeys, one per department', () => {
+  it('can be promoted only in a department of minDepartmentMonkeys monkeys, one per department', () => {
     try {
       const s = setup();
-      while (s.monkeys.length < managers.minDepartmentMonkeys) s.monkeys.push(createMonkey());
+      while (s.monkeys.length < managers.minDepartmentMonkeys - 1) s.monkeys.push(createMonkey());
       expect(toggleManager(s, 0)).toBe(false);
       s.monkeys.push(createMonkey());
       expect(toggleManager(s, 0)).toBe(true);
@@ -1308,6 +1308,19 @@ describe('department limits and slots', () => {
     } finally {
       setPlays([]);
     }
+  });
+
+  it('keeps every monkey of an old save whose department is over the cap, but hires no more into it', () => {
+    const s = startedGame(0);
+    s.monkeys[0].seniority = 1;
+    s.departments = ['comedy'];
+    s.letters = ['A'];
+    s.currency = s.sentences = 1e30;
+    while (expansionSquares(s, s.office[0]).length > 0) s.office[0].cells.push(bestExpansion(s, s.office[0])!);
+    for (let k = 0; k < 4; k++) s.monkeys.push({ ...createMonkey(), department: 'comedy' }); // 5 typists, the old size
+    const back = deserialize(serialize(s));
+    expect(back.monkeys).toHaveLength(5);
+    expect(buyMonkey(back)).toBe(false); // full until it's under departmentRules.maxTypists again
   });
 });
 
@@ -1497,10 +1510,14 @@ describe('office space', () => {
     expect(s.office).toHaveLength(1);
     expect(s.office[0].cells).toHaveLength(office.starterWidth * office.starterHeight);
     expect(roomDesks(s, s.office[0])).toHaveLength(1);
-    while (canSeatMonkey(s)) expect(buyMonkey(s)).toBe(true);
-    expect(s.monkeys).toHaveLength(office.starterWidth * office.starterHeight); // a desk on every square
-    expect(roomDesks(s, s.office[0])).toHaveLength(s.monkeys.length);
+    expect(office.starterWidth * office.starterHeight).toBeGreaterThanOrEqual(departmentRules.maxTypists); // room for a full department
+    const room = s.office[0];
+    for (let x = 0; x < office.starterWidth; x++)
+      for (let y = 0; y < office.starterHeight; y++)
+        if (!s.furniture.some((f) => f.room === room.id && f.x === x && f.y === y)) s.furniture.push({ kind: 'desk', room: room.id, x, y }); // spare desks fill the room
+    expect(canSeatMonkey(s)).toBe(false); // the department has a free seat but no free square
     expect(buyMonkey(s)).toBe(false);
+    expect(s.monkeys).toHaveLength(1);
   });
 
   it('grows a room one square at a time, compact unless you choose the square', () => {

@@ -53,7 +53,7 @@ import { renderRoster, rosterActions, rosterActionsFor, rosterKeys, rosterOrder,
 import { columnBox, promptBox, keyBox, cheapestHire, hirePosts, overlay, renderCandidates, renderPostPopup, renderNightReport, nightReportLines } from '../src/cli/hiring';
 import { inventoryRows, renderInventory, renderMonkeyPicker } from '../src/cli/inventory';
 import { achievementPageRows, dictionaryRowFor, renderAchievements, renderDictionary, renderStats } from '../src/cli/stats';
-import { achievements, lately, monkeyNames } from '../src/game/config';
+import { achievements, departmentRules, lately, monkeyNames } from '../src/game/config';
 import { greekLetters, type PlayData } from '../src/game/plays';
 import { endWeek, drainCut, fitsAt, restBoost, posts, postCost, poke, typeLetter, buyRoom, hireManager, promoteMonkey, chooseFirstLetter, chooseStarterPlay, renameMonkey, setPlays, togglePin, openDepartment, noteLately, announce, monkeyName } from '../src/game/logic';
 import { deserialize, load, save, serialize } from '../src/game/save';
@@ -749,11 +749,10 @@ describe('office space on screen', () => {
 
   it('stops hiring when there is no square for a desk, and points to the office map', () => {
     const s = started();
-    s.monkeys.push(createMonkey(), createMonkey(), createMonkey());
-    s.furniture.push({ kind: 'desk', room: 'r1', x: 1, y: 0 }, { kind: 'desk', room: 'r1', x: 0, y: 1 }, { kind: 'desk', room: 'r1', x: 1, y: 1 });
+    s.furniture.push({ kind: 'desk', room: 'r1', x: 1, y: 0 }, { kind: 'desk', room: 'r1', x: 0, y: 1 }, { kind: 'desk', room: 'r1', x: 1, y: 1 }); // spare desks fill the room
     s.currency = s.sentences = 1e30;
     const staff = renderScreen(s, '', 'staff');
-    expect(squash(staff)).toContain('[1] Hire a monkey random stats and trait, you have 4 desk needed\n'); // no price: a desk is what it needs
+    expect(squash(staff)).toContain('[1] Hire a monkey random stats and trait, you have 1 desk needed\n'); // no price: a desk is what it needs
     expect(plain(renderPostPopup(s, 'x', posts(s), -1, true).join('\n'))).toContain('desk needed');
   });
 
@@ -1312,6 +1311,18 @@ describe('hiring screen', () => {
   });
 });
 
+describe('the Temp Annex', () => {
+  it('shows an Annex desk in the Staff store once the annex is built, and the temp item waits for a desk', () => {
+    const s = started();
+    s.currency = s.sentences = 1e30;
+    s.researched.push('dept-hr');
+    expect(buyRoom(s, 'hr')).toBe(true);
+    expect(squash(renderScreen(s, '', 'staff'))).not.toContain('Annex desk');
+    expect(buyRoom(s, 'annex')).toBe(true);
+    expect(squash(renderScreen(s, '', 'staff'))).toContain('Annex desk');
+  });
+});
+
 describe('the department popup', () => {
   it('lists every department with its count and its price for the monkey, blocked ones in red', () => {
     const s = started();
@@ -1319,7 +1330,7 @@ describe('the department popup', () => {
     const box = renderPostPopup(s, 'Which department gets the new monkey?', posts(s), -1, true).map(plain);
     expect(box[0]).toMatch(/^\+-+\+$/);
     expect(box.join('\n')).toContain('| Which department gets the new monkey?');
-    expect(squash(box.join('\n'))).toContain(`[1] Typing (1/5) * ${formatPrice(postCost(s, posts(s)[0]))} Bananas`);
+    expect(squash(box.join('\n'))).toContain(`[1] Typing (1/${departmentRules.maxTypists}) * ${formatPrice(postCost(s, posts(s)[0]))} Bananas`);
     expect(new Set(box.map((r) => r.length)).size).toBe(1); // a neat box
     const screen = overlay('a\nb\nc\nd', box, 80).split('\n');
     expect(screen.slice(0, 2)).toEqual(['a', 'b']);
