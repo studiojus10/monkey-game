@@ -130,7 +130,7 @@ describe('promoting a monkey to manager', () => {
 
 describe('demoting a manager', () => {
   it('sends it to a department with an open seat, without its manager upgrades, and its chair stays open', () => {
-    const s = department(managers.minDepartmentMonkeys + 1);
+    const s = department(managers.minDepartmentMonkeys);
     buyRoom(s, 'office', 'comedy');
     expect(promoteMonkey(s, 0)).toBe(true);
     const boss = s.monkeys[0];
@@ -599,7 +599,7 @@ describe('hiring through HR', () => {
     L.drawCandidates(s, 1, () => 0.5);
     expect(s.candidates).toEqual([]); // no HR Department yet
     buyRoom(s, 'office', 'comedy');
-    hireManager(s, 'comedy');
+    expect(promoteMonkey(s, 0)).toBe(true); // a manager, and a typing seat free
     s.researched.push('dept-hr'); // R&D opens it
     buyRoom(s, 'hr');
     L.drawCandidates(s, 1, () => 0.5);
@@ -744,11 +744,11 @@ describe('old saves', () => {
 describe('temps', () => {
   it('come in their own HR list with better stats, priced by what they should make, cannot be upgraded, and leave when their time is up', async () => {
     const L = await import('../src/game/logic');
-    const s = department(4);
+    const s = department(managers.minDepartmentMonkeys);
     s.currency = s.sentences = 1e15;
     s.lines = 1e9;
     buyRoom(s, 'office', 'comedy');
-    hireManager(s, 'comedy');
+    expect(promoteMonkey(s, 0)).toBe(true); // a manager, and a typing seat free
     s.researched.push('dept-hr'); // R&D opens it
     buyRoom(s, 'hr');
     L.hireHR(s);

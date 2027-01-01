@@ -2929,7 +2929,7 @@ export function canPromote(state: GameState, index: number): boolean {
   const m = state.monkeys[index];
   if (!m || m.manager || isStaff(m)) return false;
   const team = departmentMonkeys(state, monkeyGenre(state, m));
-  return team.length > managers.minDepartmentMonkeys && !team.some((i) => state.monkeys[i].manager);
+  return team.length >= managers.minDepartmentMonkeys && !team.some((i) => state.monkeys[i].manager);
 }
 
 /** A department's manager, if it has one. */
