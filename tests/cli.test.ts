@@ -1311,6 +1311,18 @@ describe('hiring screen', () => {
   });
 });
 
+describe('the Temp Annex', () => {
+  it('shows an Annex desk in the Staff store once the annex is built, and the temp item waits for a desk', () => {
+    const s = started();
+    s.currency = s.sentences = 1e30;
+    s.researched.push('dept-hr');
+    expect(buyRoom(s, 'hr')).toBe(true);
+    expect(squash(renderScreen(s, '', 'staff'))).not.toContain('Annex desk');
+    expect(buyRoom(s, 'annex')).toBe(true);
+    expect(squash(renderScreen(s, '', 'staff'))).toContain('Annex desk');
+  });
+});
+
 describe('the department popup', () => {
   it('lists every department with its count and its price for the monkey, blocked ones in red', () => {
     const s = started();

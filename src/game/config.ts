@@ -499,14 +499,14 @@ export interface FurnitureKind {
 }
 
 /** The kinds of room: a department's room (its monkeys' desks), a break room, or a department's manager's office. */
-export type RoomKind = 'department' | 'break' | 'office' | 'lab' | 'hr' | 'marketing' | 'codebreaking' | 'library' | 'records' | 'accounting';
+export type RoomKind = 'department' | 'break' | 'office' | 'lab' | 'hr' | 'marketing' | 'codebreaking' | 'library' | 'records' | 'accounting' | 'annex';
 
 /** The five feng shui elements. A room with all five is balanced. */
 export type Element = 'wood' | 'fire' | 'earth' | 'metal' | 'water';
 export const elements: Element[] = ['wood', 'fire', 'earth', 'metal', 'water'];
 
 /** The desk every monkey gets free, in its department's room. Not sold. */
-export const desk: FurnitureKind = { id: 'desk', name: 'Desk', glyph: '@', cost: 0, costGrowth: 1, drain: 0, rest: 0, happiness: 0, element: 'metal', rooms: ['department', 'lab', 'hr'], description: 'A desk and a typewriter. Typewriters are mostly Metal, and so, some say, are good monkeys.' };
+export const desk: FurnitureKind = { id: 'desk', name: 'Desk', glyph: '@', cost: 0, costGrowth: 1, drain: 0, rest: 0, happiness: 0, element: 'metal', rooms: ['department', 'lab', 'hr', 'annex'], description: 'A desk and a typewriter. Typewriters are mostly Metal, and so, some say, are good monkeys.' };
 
 /**
  * The manager's desk: every manager's office comes with one, and a spare is
@@ -832,6 +832,15 @@ export const hr = {
   tempFeelings: ['good', 'loves'],
   // A temp brings the typewriter of the office's best- or second-best-equipped monkey (Justin, 2026-10-18), the second this often.
   tempSecondTypewriter: 0.8,
+  // Temps sit in the Temp Annex (Justin, 2027-01-01: "an annex office that the
+  // player can add a few empty desks to"): a room built once there's a Monkey
+  // Resources room, with annexDesks desks. More desks are bought for Sentences,
+  // annexDeskCost x annexDeskGrowth^(desks bought before). A temp takes a free
+  // annex desk for its stay, not a Typing seat, and leaves the desk behind. Placeholders.
+  annexName: 'Temp Annex',
+  annexDesks: 1,
+  annexDeskCost: 1000,
+  annexDeskGrowth: 3,
 };
 
 /**

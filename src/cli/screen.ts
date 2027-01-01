@@ -86,6 +86,10 @@ import {
   royalties,
   hrAtWork,
   tempPrice,
+  tempBlocker,
+  annexRoom,
+  annexDeskBlocker,
+  annexDeskCost,
   labRoom,
   projectOf,
   projectsLeft,
@@ -1368,7 +1372,20 @@ export function storeItems(state: GameState, store: Store, at?: ScriptSpot): Sho
                 id: 'temp',
                 text: 'Hire a temp',
                 effect: `${hr.tempHours}h of a strong typist, priced at ${pct(hr.tempShare)} of what it should make; can't be upgraded`,
-                ...(tempPrices.length > 0 ? { star: state.currency >= Math.min(...tempPrices), cost: [[Math.min(...tempPrices), 'currency']] as [number, Currency][], costFrom: tempPrices.length > 1 } : { blocked: 'none right now' }),
+                ...(tempPrices.length > 0
+                  ? { star: !tempBlocker(state) && state.currency >= Math.min(...tempPrices), cost: [[Math.min(...tempPrices), 'currency']] as [number, Currency][], costFrom: tempPrices.length > 1, ...(tempBlocker(state) ? { blocked: tempBlocker(state) } : {}) }
+                  : { blocked: 'none right now' }),
+              } as ShopItem,
+            ]
+          : []),
+        // Temps sit in the Temp Annex, at desks bought here (Justin, 2027-01-01).
+        ...(annexRoom(state)
+          ? [
+              {
+                id: 'annexdesk',
+                text: 'Annex desk',
+                effect: `a desk in the ${hr.annexName}: one more temp at a time`,
+                ...(annexDeskBlocker(state) ? { blocked: annexDeskBlocker(state) } : { star: state.sentences >= annexDeskCost(state), cost: [[annexDeskCost(state), 'sentences']] as [number, Currency][] }),
               } as ShopItem,
             ]
           : []),
