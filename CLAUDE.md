@@ -9,6 +9,7 @@ The game being built is "Infinite Monkeys"; the full design and build plan are i
 - `npm start` – play in the terminal (`IDLE_SAVE=/tmp/x.json npm start` for a throwaway save)
 - `npm run typecheck` – `tsc --noEmit`
 - `npm test` – Vitest (tests live in `tests/`)
+- `npm run proto:typing` – the daily typing test prototype (own save, prototypes.json; `PROTO_SAVE=/tmp/x.json` for a throwaway one)
 
 CI (`.github/workflows/ci.yml`) runs typecheck and tests on every PR. Run both before pushing.
 
@@ -51,6 +52,10 @@ src/
     fit.ts         fitRows(): a list sized to the window's height (never under minListRows); fitPage(): a list page as main.ts draws it (fitted, wrapped by wrapScreen, brought to the height with a line kept for the message, spread or, while the list scrolls, filled under the list; the script's shop as a panel over it)
     fileStorage.ts SaveStorage backed by a JSON file (atomic write via temp file + rename)
     profiles.ts    save profiles (Options [6], [p] on the opening screens): up to 3 games, save.json then save-2.json and save-3.json, names and the last played in save-profiles.json (readProfiles, profileInfo, renameProfile, copyProfile, deleteProfile); renderProfiles() in screen.ts draws them
+  prototypes/      minigames tried out apart from the main game (Justin, 2027-01-01): never touch the game's state or saves
+    daily.ts       shared by every daily minigame: one play per day per game (dayKey, days start at 4 AM local: DAY_START_HOUR), reward tiers (tierFor), autoScore (a monkey plays a skipped day)
+    typingTest.ts  the daily typing test: word pool from the English texts (owned letters only), passage, scoring (wpm x accuracy), reward tiers (placeholders)
+    cli/           the prototypes' terminal front ends (typingTest.ts entry, typingTestScreen.ts pure screens)
 data/words.txt     ENABLE word list (public domain), one lowercase word per line
 data/lexicon.txt   parts of speech for the grammar check, "WORD TAGS", from the Moby Part-of-Speech list (public domain) via scripts/import-lexicon.ts
 data/plays/        plays as { id, title, genre, lines: [act, scene, speaker, text][] }, from the MIT Shakespeare; Greek and Latin texts (genre 'greek' or 'latin', books as acts, chapters or sections as scenes, plus english per line; all public-domain editions) from scripts/import-classical.ts

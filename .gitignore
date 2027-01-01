@@ -6,3 +6,5 @@ save.json
 save.json.tmp
 save-*.json
 save-*.json.tmp
+prototypes.json
+prototypes.json.tmp
