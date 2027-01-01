@@ -136,7 +136,10 @@ function onKey(str: string | undefined, key: { name?: string; ctrl?: boolean }) 
   } else {
     const open = view.practice || canPlayToday(save.daily, TYPING_TEST_ID, now);
     if (key.name === 'q') quit();
-    else if ((key.name === 'return' || key.name === 'enter') && open) begin();
+    else if (key.name === 'return' || key.name === 'enter') {
+      if (open) begin();
+      else view.message = "You've taken today's test. Press [p] for practice mode, or [r] to open today's test again.";
+    }
     else if (key.name === 'l') view.screen = 'letters';
     else if (key.name === 'p') view.practice = !view.practice;
     else if (key.name === 'r') {
