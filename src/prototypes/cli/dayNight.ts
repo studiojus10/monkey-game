@@ -6,7 +6,7 @@
 import { resolve } from 'node:path';
 import { fileStorage } from '../../cli/fileStorage';
 import { createKeyStream } from '../../cli/keys';
-import { advance, cycleShift, finishMorning, hireMonkey, loadDayNight, needsMorning, nextOfficeHour, payRent, setAuto, setWakeHour, shiftsOpen, signPaychecks, dayNight } from '../dayNight';
+import { advance, markOnline, cycleShift, finishMorning, hireMonkey, loadDayNight, needsMorning, nextOfficeHour, payRent, setAuto, setWakeHour, shiftsOpen, signPaychecks, dayNight } from '../dayNight';
 import { renderDayNight, type DayNightView } from './dayNightScreen';
 
 const storage = fileStorage(resolve(process.env.DAYNIGHT_SAVE ?? 'daynight.json'));
@@ -31,6 +31,7 @@ const persist = () => storage.write(JSON.stringify({ state: view.state, ahead: v
 /** Catches the office up to the clock; a new day shows the morning, whether the player just came back or never left. */
 function catchUp() {
   advance(view.state, now());
+  markOnline(view.state, now());
   if (needsMorning(view.state) && view.screen === 'office') view.screen = 'morning';
 }
 

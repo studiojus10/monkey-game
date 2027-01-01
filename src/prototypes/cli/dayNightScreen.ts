@@ -97,7 +97,8 @@ function paycheckLine(s: DayNightState): string {
   if (!s.owedDays) return `Paychecks: ${dim('all signed')}`;
   const days = s.owedDays === 1 ? '1 day' : `${s.owedDays} days`;
   const text = `Paychecks: ${days} waiting, ${formatAmount(s.wagesOwed)} Bananas`;
-  return s.bananas >= s.wagesOwed ? green(text) : text + dim(' (not enough Bananas yet)');
+  const late = s.lateDays ? red(`   late ${s.lateDays === 1 ? '1 day' : `${s.lateDays} days`}: everyone ${Math.round(s.lateDays * dayNight.latePenalty * 100)}% slower`) : '';
+  return (s.bananas >= s.wagesOwed ? green(text) : text + dim(' (not enough Bananas yet)')) + late;
 }
 
 function rentLine(s: DayNightState): string {
@@ -117,6 +118,7 @@ export function renderMorning(v: DayNightView, now: number): string {
   if (s.owedDays) {
     lines.push(paycheckLine(s));
     lines.push(dim(`  One check for every day since you last signed. Signed today, everyone types 10% faster until tomorrow.`));
+    lines.push(dim(`  Each day you're here and they stay unsigned, everyone types 1% slower until you sign. Days you're away don't count.`));
   } else lines.push(`Paychecks: ${dim('all signed')}`);
   lines.push(rentLine(s), '');
   if (v.message) lines.push(yellow(v.message), '');

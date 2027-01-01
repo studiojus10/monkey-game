@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { advance, covered, createDayNight, cycleShift, dayNight, finishMorning, hireMonkey, loadDayNight, needsMorning, nextOfficeHour, officeHour, officeRate, payRent, setAuto, setWakeHour, signPaychecks } from '../src/prototypes/dayNight';
+import { advance, markOnline, lateFactor, covered, createDayNight, cycleShift, dayNight, finishMorning, hireMonkey, loadDayNight, needsMorning, nextOfficeHour, officeHour, officeRate, payRent, setAuto, setWakeHour, signPaychecks } from '../src/prototypes/dayNight';
 import { renderDayNight, type DayNightView } from '../src/prototypes/cli/dayNightScreen';
 
 const at = (d: number, h: number, m = 0) => new Date(2027, 0, d, h, m).getTime();
@@ -109,4 +109,27 @@ test('every screen draws', () => {
     view.screen = screen;
     expect(plain(renderDayNight(view, at(6, 9)))).toMatch(/^[\x20-\x7e\n]*$/);
   }
+});
+
+test('unsigned checks cost 1% a day, but only for days the game was open', () => {
+  const s = createDayNight(at(4, 9), fixed);
+  // Away for three days: checks pile up, no penalty.
+  advance(s, at(7, 9));
+  markOnline(s, at(7, 9));
+  expect(s.owedDays).toBe(3);
+  expect(s.lateDays).toBe(0);
+  // Back, and leaves them unsigned through two days it's open.
+  advance(s, at(8, 9));
+  markOnline(s, at(8, 9));
+  advance(s, at(9, 9));
+  markOnline(s, at(9, 9));
+  expect(s.lateDays).toBe(2);
+  expect(lateFactor(s)).toBeCloseTo(0.98);
+  expect(officeRate(s, at(9, 10))).toBeCloseTo(0.98);
+  // Then away again for a week: no more late days.
+  advance(s, at(16, 9));
+  markOnline(s, at(16, 9));
+  expect(s.lateDays).toBe(3); // the day it left on counts, the days away don't
+  expect(signPaychecks(s)).toBe(true);
+  expect(s.lateDays).toBe(0);
 });

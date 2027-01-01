@@ -32,6 +32,8 @@ export const dayNight = {
   /** A shift that suits the monkey (early bird on days, night owl on nights) and one that doesn't. */
   fitBonus: 0.25,
   misfit: -0.1,
+  /** Each day checks go unsigned while the player is around cuts work speed this much (Justin, 2027-01-01). */
+  latePenalty: 0.01,
   /** Signing today's paychecks cheers the office up for the rest of the day. */
   paydayBoost: 0.1,
   /** A monkey's wage for a day, in Bananas. */
@@ -86,6 +88,10 @@ export interface DayNightState {
   paidDay: string;
   /** Bananas typed since the last morning, by shift. */
   report: { day: number; night: number };
+  /** The last office day the game was open (a day away doesn't count against unsigned checks). */
+  onlineDay: string;
+  /** Days checks were left unsigned while the player was around: -1% work speed each until signed. */
+  lateDays: number;
 }
 
 const HOUR = 3_600_000;
@@ -128,8 +134,11 @@ export function createDayNight(now: number, rng: () => number = Math.random): Da
     rentOwed: 0,
     paidDay: '',
     report: { day: 0, night: 0 },
+    onlineDay: '',
+    lateDays: 0,
   };
   s.day = officeDay(s, now);
+  s.onlineDay = s.day;
   s.morningSeen = s.day; // the first day starts with the office, nothing to sign yet
   addMonkey(s, rng);
   return s;
@@ -154,12 +163,23 @@ export function monkeyRate(m: ProtoMonkey, hour: number, paid: boolean): number 
   return paid ? r * (1 + dayNight.paydayBoost) : r;
 }
 
+/** The late-paycheck cut on everyone's speed: 1% a day, never below nothing. */
+export const lateFactor = (s: DayNightState) => Math.max(0, 1 - s.lateDays * dayNight.latePenalty);
+
+/**
+ * The game is open now. Called by the front end as the clock runs, after
+ * advance(): only a day the game was open on can count as a late day.
+ */
+export function markOnline(s: DayNightState, ms: number): void {
+  s.onlineDay = officeDay(s, ms);
+}
+
 export const isPaid = (s: DayNightState, ms: number) => s.paidDay === officeDay(s, ms);
 
 export function officeRate(s: DayNightState, ms: number): number {
   const hour = officeHour(s, ms);
   const paid = isPaid(s, ms);
-  return s.monkeys.reduce((sum, m) => sum + monkeyRate(m, hour, paid), 0);
+  return s.monkeys.reduce((sum, m) => sum + monkeyRate(m, hour, paid), 0) * lateFactor(s);
 }
 
 /** Whether both shifts have someone: a monkey around the clock covers both. */
@@ -214,6 +234,8 @@ export function hireMonkey(s: DayNightState, rng: () => number = Math.random): b
 
 /** A new office day: yesterday's paychecks join the ones waiting, and rent every week. */
 function newDay(s: DayNightState, day: string): void {
+  // The day that just ended counts as late if checks were waiting and the player had the game open that day.
+  if (s.owedDays > 0 && s.onlineDay === s.day) s.lateDays += 1;
   s.day = day;
   s.daysOpen += 1;
   s.wagesOwed += s.monkeys.length * dayNight.wage;
@@ -250,6 +272,7 @@ export function signPaychecks(s: DayNightState): boolean {
   s.bananas -= s.wagesOwed;
   s.wagesOwed = 0;
   s.owedDays = 0;
+  s.lateDays = 0;
   s.paidDay = s.day;
   return true;
 }
@@ -304,5 +327,7 @@ export function loadDayNight(data: unknown, now: number): DayNightState {
     rentOwed: num(d.rentOwed, 0),
     paidDay: str(d.paidDay, ''),
     report: { day: num(d.report?.day, 0), night: num(d.report?.night, 0) },
+    onlineDay: str(d.onlineDay, ''),
+    lateDays: num(d.lateDays, 0),
   };
 }
