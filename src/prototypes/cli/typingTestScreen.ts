@@ -3,7 +3,7 @@
  * can be tested. ASCII plus ANSI codes only.
  */
 import { bold, cyan, dim, green, inverse, yellow } from '../../cli/style';
-import { canPlayToday, nextReset, tierFor, type DailyRecord } from '../daily';
+import { canPlayToday, nextReset, tierFor, type DailyRecord, type RewardTier } from '../daily';
 import { testResult, timeLeft, TYPING_TEST_ID, typingTest, typingTiers, type TypingResult, type TypingReward, type TypingTest } from '../typingTest';
 
 export interface ProtoView {
@@ -16,7 +16,8 @@ export interface ProtoView {
   test?: TypingTest;
   /** How the finished test came about: played, or taken by a monkey. */
   byMonkey?: boolean;
-  monkeyScore?: number;
+  /** The grade the monkey got. */
+  monkeyTier?: RewardTier<TypingReward>;
   best: number;
   message?: string;
 }
@@ -35,13 +36,6 @@ function title(columns: number, what: string): string {
   return bold(inverse(name)) + dim('   prototype: nothing here touches your saved game'.slice(0, Math.max(0, columns - name.length)));
 }
 
-function tierTable(highlight?: string): string[] {
-  return typingTiers.map((t) => {
-    const row = `  ${t.grade.padEnd(3)} score ${String(t.min).padStart(3)}+   ${rewardText(t.reward)}`;
-    return t.grade === highlight ? bold(green(row)) : row;
-  });
-}
-
 export function renderMenu(v: ProtoView, now: number, columns: number): string {
   const open = v.practice || canPlayToday(v.daily, TYPING_TEST_ID, now);
   const set = typingTest.letterSets[v.letterSet];
@@ -50,14 +44,12 @@ export function renderMenu(v: ProtoView, now: number, columns: number): string {
     '',
     `Type as many words as you can in ${typingTest.seconds} seconds. Mistakes count against you, even fixed ones.`,
     'A better score earns a better reward. Once a day; a monkey takes it for you on a day you skip.',
+    dim('Rewards are shown only, and applied nowhere in this prototype.'),
     '',
     `Letters:  ${bold(set.name)}  ${dim(set.letters)}  ${dim(`(${v.poolSize} words)`)}`,
     `Mode:     ${v.practice ? bold(yellow('Practice')) + dim(' (no daily limit)') : bold('Daily')}`,
     `Today:    ${open ? (v.practice ? 'any number of tries' : bold(green('ready'))) : `played; next test in ${hoursMinutes(nextReset(now) - now)}`}`,
     `Best:     ${v.best > 0 ? v.best.toFixed(1) : dim('none yet')}`,
-    '',
-    dim('Rewards (shown only, applied nowhere in this prototype):'),
-    ...tierTable(),
     '',
   ];
   if (v.message) lines.push(yellow(v.message), '');
@@ -143,27 +135,18 @@ export function resultLines(result: TypingResult, best: number): string[] {
     `Score:     ${bold(result.score.toFixed(1))}${result.score > best ? bold(green('  new best!')) : ''}`,
     `Grade:     ${bold(green(tier.grade))}`,
     '',
-    `You would earn: ${bold(rewardText(tier.reward))}`,
-    '',
-    ...tierTable(tier.grade),
+    `You earned: ${bold(green(rewardText(tier.reward)))}`,
   ];
 }
 
 export function renderResult(v: ProtoView, now: number, columns: number, best: number): string {
   let body: string[];
   if (v.byMonkey) {
-    const score = v.monkeyScore ?? typingTest.monkeyScore;
-    const tier = tierFor(score, typingTiers);
-    body = [
-      'You skipped it, so a monkey took the test. It did all right.',
-      '',
-      `Score:     ${bold(score.toFixed(1))}`,
-      `Grade:     ${bold(tier.grade)}`,
-      '',
-      `You would earn: ${bold(rewardText(tier.reward))}`,
-      '',
-      ...tierTable(tier.grade),
-    ];
+    const tier = v.monkeyTier ?? tierFor(0, typingTiers);
+    const usual = typingTest.monkeyGrade;
+    const order = typingTiers.map((t) => t.grade);
+    const how = tier.grade === usual ? 'It did all right.' : order.indexOf(tier.grade) > order.indexOf(usual) ? 'It had a very good day!' : 'It had a very bad day.';
+    body = [`You skipped it, so a monkey took the test. ${how}`, '', `Grade:     ${bold(tier.grade)}`, '', `You earned: ${bold(green(rewardText(tier.reward)))}`];
   } else body = resultLines(testResult(v.test!, now), best);
   return [title(columns, 'RESULT'), '', ...body, '', bold(`[enter] back${v.practice ? '   [t] try again' : ''}   [q] quit`)].join('\n');
 }

@@ -19,8 +19,14 @@ export const typingTest = {
   minPool: 12,
   /** Only the most common words make a passage, so it reads like everyday typing, not CARCANET. */
   maxPool: 300,
-  /** The score a monkey gets on a day the player doesn't play (about a C). */
-  monkeyScore: 18,
+  /** The grade a monkey gets on a day the player doesn't play, and the rare days it does better or worse. */
+  monkeyGrade: 'C',
+  monkeyOdds: [
+    { shift: 1, chance: 0.01 },
+    { shift: -1, chance: 0.01 },
+    { shift: 2, chance: 0.001 },
+    { shift: -2, chance: 0.001 },
+  ],
   /** Letter sets to try, standing in for what a player owns at different points. */
   letterSets: [
     { name: 'Whole alphabet', letters: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' },
@@ -39,14 +45,18 @@ export interface TypingReward {
   letterDiscount: number;
 }
 
-/** Score = words per minute x accuracy. Placeholders. */
+/**
+ * Score = words per minute x accuracy squared, so mistakes cost a lot.
+ * Justin, 2027-01-01: "much much harder"; an everyday typist (40 wpm, 95%)
+ * scores about 36, a D. Rewards are placeholders.
+ */
 export const typingTiers: RewardTier<TypingReward>[] = [
   { min: 0, grade: 'D', reward: { speed: 0.05, hours: 2, letterDiscount: 0.05 } },
-  { min: 15, grade: 'C', reward: { speed: 0.1, hours: 4, letterDiscount: 0.1 } },
-  { min: 30, grade: 'B', reward: { speed: 0.15, hours: 6, letterDiscount: 0.15 } },
-  { min: 45, grade: 'A', reward: { speed: 0.2, hours: 8, letterDiscount: 0.2 } },
-  { min: 60, grade: 'S', reward: { speed: 0.25, hours: 12, letterDiscount: 0.25 } },
-  { min: 80, grade: 'S+', reward: { speed: 0.3, hours: 16, letterDiscount: 0.3 } },
+  { min: 45, grade: 'C', reward: { speed: 0.1, hours: 4, letterDiscount: 0.1 } },
+  { min: 70, grade: 'B', reward: { speed: 0.15, hours: 6, letterDiscount: 0.15 } },
+  { min: 95, grade: 'A', reward: { speed: 0.2, hours: 8, letterDiscount: 0.2 } },
+  { min: 120, grade: 'S', reward: { speed: 0.25, hours: 12, letterDiscount: 0.25 } },
+  { min: 150, grade: 'S+', reward: { speed: 0.3, hours: 16, letterDiscount: 0.3 } },
 ];
 
 /** A word the test can use, and how often it turns up in the texts. */
@@ -157,12 +167,12 @@ export interface TypingResult {
   score: number;
 }
 
-/** Words per minute count only characters typed right (5 characters = a word), times accuracy for the score. */
+/** Words per minute count only characters typed right (5 characters = a word); the score is that times accuracy squared. */
 export function testResult(test: TypingTest, now: number): TypingResult {
   let correct = 0;
   for (let i = 0; i < test.typed.length; i++) if (test.typed[i] === test.passage[i]) correct++;
   const elapsed = test.startedAt === undefined ? 0 : test.seconds - timeLeft(test, now);
   const wpm = elapsed > 0 ? correct / 5 / (elapsed / 60) : 0;
   const accuracy = test.presses > 0 ? (test.presses - test.mistakes) / test.presses : 0;
-  return { wpm, accuracy, correct, score: wpm * accuracy };
+  return { wpm, accuracy, correct, score: wpm * accuracy * accuracy };
 }

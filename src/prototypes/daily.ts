@@ -62,11 +62,28 @@ export function tierFor<R>(score: number, tiers: RewardTier<R>[]): RewardTier<R>
   return best;
 }
 
+/** How often a monkey's grade moves from its usual one, by tiers up (+) or down (-). */
+export interface AutoOdds {
+  shift: number;
+  chance: number;
+}
+
 /**
- * A day nobody played: a monkey takes the test instead and scores around
- * `autoScore` (Justin: everything interactive also runs by itself, worse than
- * playing by hand; skipping must not feel like a punishment).
+ * A day nobody played: a monkey plays instead and almost always gets its
+ * usual grade (Justin, 2027-01-01: a C on the typing test; "exceedingly
+ * rarely" better or worse). Everything interactive also runs by itself,
+ * worse than playing by hand, and skipping must not feel like a punishment.
  */
-export function autoScore(base: number, rng: () => number = Math.random): number {
-  return base * (0.9 + 0.2 * rng());
+export function autoTier<R>(tiers: RewardTier<R>[], usual: string, odds: AutoOdds[], rng: () => number = Math.random): RewardTier<R> {
+  const sorted = [...tiers].sort((a, b) => a.min - b.min);
+  let at = Math.max(0, sorted.findIndex((t) => t.grade === usual));
+  let r = rng();
+  for (const o of odds) {
+    if (r < o.chance) {
+      at = Math.min(sorted.length - 1, Math.max(0, at + o.shift));
+      break;
+    }
+    r -= o.chance;
+  }
+  return sorted[at];
 }

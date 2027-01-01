@@ -8,13 +8,13 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileStorage } from '../../cli/fileStorage';
 import { createKeyStream } from '../../cli/keys';
-import { autoScore, canPlayToday, clearPlayed, emptyDailyRecord, markPlayed, type DailyRecord } from '../daily';
-import { backspace, checkTime, isFinished, makePassage, press, startTest, testResult, TYPING_TEST_ID, typingTest, wordPool, type PoolWord } from '../typingTest';
+import { autoTier, canPlayToday, clearPlayed, emptyDailyRecord, markPlayed, type DailyRecord } from '../daily';
+import { typingTiers, backspace, checkTime, isFinished, makePassage, press, startTest, testResult, TYPING_TEST_ID, typingTest, wordPool, type PoolWord } from '../typingTest';
 import { renderProto, type ProtoView } from './typingTestScreen';
 
 interface ProtoSave {
   daily: DailyRecord;
-  typingTest: { best: number; letterSet: number; history: { day: string; score: number; byMonkey?: boolean }[] };
+  typingTest: { best: number; letterSet: number; history: { day: string; score: number; grade?: string; byMonkey?: boolean }[] };
 }
 
 const storage = fileStorage(resolve(process.env.PROTO_SAVE ?? 'prototypes.json'));
@@ -147,8 +147,8 @@ function onKey(str: string | undefined, key: { name?: string; ctrl?: boolean }) 
       if (!open) view.message = "Today's test is already done.";
       else {
         view.byMonkey = true;
-        view.monkeyScore = autoScore(typingTest.monkeyScore);
-        record(view.monkeyScore, true);
+        view.monkeyTier = autoTier(typingTiers, typingTest.monkeyGrade, typingTest.monkeyOdds);
+        record(view.monkeyTier.min, true);
         view.screen = 'result';
       }
     }

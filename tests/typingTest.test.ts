@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { autoScore, canPlayToday, clearPlayed, dayKey, emptyDailyRecord, markPlayed, nextReset, tierFor } from '../src/prototypes/daily';
-import { backspace, checkTime, isFinished, makePassage, press, startTest, testResult, typingTiers, wordPool } from '../src/prototypes/typingTest';
+import { autoTier, canPlayToday, clearPlayed, dayKey, emptyDailyRecord, markPlayed, nextReset, tierFor } from '../src/prototypes/daily';
+import { typingTest, backspace, checkTime, isFinished, makePassage, press, startTest, testResult, typingTiers, wordPool } from '../src/prototypes/typingTest';
 import { renderProto, type ProtoView } from '../src/prototypes/cli/typingTestScreen';
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
@@ -26,10 +26,19 @@ test('each game can be played once a day, on its own', () => {
 
 test('a score reaches the best tier at or under it', () => {
   expect(tierFor(0, typingTiers).grade).toBe('D');
-  expect(tierFor(29.9, typingTiers).grade).toBe('C');
-  expect(tierFor(30, typingTiers).grade).toBe('B');
+  expect(tierFor(69.9, typingTiers).grade).toBe('C');
+  expect(tierFor(70, typingTiers).grade).toBe('B');
   expect(tierFor(500, typingTiers).grade).toBe('S+');
-  expect(autoScore(18, () => 0.5)).toBeCloseTo(18);
+});
+
+test('a monkey almost always gets a C, and exceedingly rarely better or worse', () => {
+  const odds = typingTest.monkeyOdds;
+  expect(autoTier(typingTiers, 'C', odds, () => 0.5).grade).toBe('C');
+  expect(autoTier(typingTiers, 'C', odds, () => 0.005).grade).toBe('B');
+  expect(autoTier(typingTiers, 'C', odds, () => 0.015).grade).toBe('D');
+  expect(autoTier(typingTiers, 'C', odds, () => 0.0205).grade).toBe('A');
+  // Two tiers down from C is past D: it stays D.
+  expect(autoTier(typingTiers, 'C', odds, () => 0.0215).grade).toBe('D');
 });
 
 test('the word pool uses only dictionary words spelled with owned letters, common ones heaviest', () => {
@@ -51,7 +60,7 @@ test('typing scores words per minute of right characters times accuracy', () => 
   expect(r.correct).toBe(5);
   expect(r.wpm).toBeCloseTo(2);
   expect(r.accuracy).toBeCloseTo(5 / 6);
-  expect(r.score).toBeCloseTo(2 * (5 / 6));
+  expect(r.score).toBeCloseTo(2 * (5 / 6) ** 2);
   checkTime(t, 61);
   expect(isFinished(t, 61)).toBe(true);
   press(t, ' ', 62);
@@ -74,7 +83,7 @@ test('every screen draws in ASCII', () => {
   v.test = startTest(['HELLO', 'WORLD']);
   press(v.test, 'h', now);
   for (const s of ['test', 'result', 'letters'] as const) screens.push(renderProto({ ...v, screen: s }, now, 80));
-  screens.push(renderProto({ ...v, screen: 'result', byMonkey: true, monkeyScore: 18 }, now, 80));
+  screens.push(renderProto({ ...v, screen: 'result', byMonkey: true, monkeyTier: typingTiers[1] }, now, 80));
   expect(plain(screens[4])).toContain('a monkey took the test');
   for (const s of screens) expect([...plain(s)].filter((c) => c > '\x7f')).toEqual([]);
 });

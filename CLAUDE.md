@@ -53,8 +53,8 @@ src/
     fileStorage.ts SaveStorage backed by a JSON file (atomic write via temp file + rename)
     profiles.ts    save profiles (Options [6], [p] on the opening screens): up to 3 games, save.json then save-2.json and save-3.json, names and the last played in save-profiles.json (readProfiles, profileInfo, renameProfile, copyProfile, deleteProfile); renderProfiles() in screen.ts draws them
   prototypes/      minigames tried out apart from the main game (Justin, 2027-01-01): never touch the game's state or saves
-    daily.ts       shared by every daily minigame: one play per day per game (dayKey, days start at 4 AM local: DAY_START_HOUR), reward tiers (tierFor), autoScore (a monkey plays a skipped day)
-    typingTest.ts  the daily typing test: word pool from the English texts (owned letters only), passage, scoring (wpm x accuracy), reward tiers (placeholders)
+    daily.ts       shared by every daily minigame: one play per day per game (dayKey, days start at 4 AM local: DAY_START_HOUR), reward tiers (tierFor), autoTier (a monkey plays a skipped day: its usual grade, rarely better or worse)
+    typingTest.ts  the daily typing test: word pool from the English texts (owned letters only), passage, scoring (wpm x accuracy squared), reward tiers (placeholders)
     cli/           the prototypes' terminal front ends (typingTest.ts entry, typingTestScreen.ts pure screens)
 data/words.txt     ENABLE word list (public domain), one lowercase word per line
 data/lexicon.txt   parts of speech for the grammar check, "WORD TAGS", from the Moby Part-of-Speech list (public domain) via scripts/import-lexicon.ts
